@@ -69,7 +69,7 @@ void menu(QPoint point){
  item("New folder\tCtrl+Shift+N",[this]{create("mkdir");});
  item("New file",[this]{create("create");});m.addSeparator();
  item("Copy\tCtrl+C",[this]{copy(false);},any);item("Cut\tCtrl+X",[this]{copy(true);},any);
- item("Paste\tCtrl+V",[this]{paste(QApplication::clipboard()->mimeData(),path,true);},QApplication::clipboard()->mimeData()->hasUrls());
+ item("Paste\tCtrl+V",[this]{paste(QApplication::clipboard()->mimeData(),path,true);},QApplication::clipboard()->mimeData() && QApplication::clipboard()->mimeData()->hasUrls());
  item("Copy path",[=,this]{QStringList a;for(auto n:names)a<<QDir(path).filePath(n);QApplication::clipboard()->setText(any?a.join('\n'):path);});
  item("Rename\tF2",[this]{create("rename");},direct&&names.size()==1);
  item("Move to Trash\tDel",[this]{trash();},direct&&any);m.addSeparator();
@@ -137,7 +137,9 @@ void gitMenu(){
  m.addAction("Refresh Git",this,[this]{refreshGit();});m.exec(branch->mapToGlobal(QPoint(0,branch->height())));
 }
 void plugins(){
- QMenu m(this);QDir dir(pluginPath);
+ QMenu m(this);
+ for(auto base : {QCoreApplication::applicationDirPath()+"/plugins",pluginPath}){
+ QDir dir(base);
  for(auto f:dir.entryInfoList(QDir::Files|QDir::Executable|QDir::NoSymLinks,QDir::Name)){
     m.addAction(f.fileName().replace("&","&&"),this,[=,this]{
       QMessageBox q(QMessageBox::Question,"Trusted extension","",QMessageBox::Cancel|QMessageBox::Yes,this);
@@ -146,6 +148,7 @@ void plugins(){
       auto proc=job({},json({{"version",1},{"directory",path},{"selection",array(selection())}}),[=,this](auto out){display(f.fileName(),QString::fromUtf8(out));}, {}, f.absoluteFilePath());
       QTimer::singleShot(30000,proc,[proc]{proc->kill();});
     });
+ }
  }
  if(m.actions().isEmpty())m.addAction("No extensions installed")->setEnabled(false);
  m.addSeparator();m.addAction("Open extensions folder",this,[this]{QDir().mkpath(pluginPath);addTab(pluginPath);});

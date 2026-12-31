@@ -1,0 +1,100 @@
+namespace bloodfile
+
+// A standalone extension built as a second executable. No Qt ABI dependency.
+@derive(std.Json)
+priv struct Invocation {
+    version: u64
+    directory: str
+    selection: Vec<str>
+}
+
+priv struct Bucket {
+    ext: str
+    count: u64
+    size: u64
+}
+
+priv fn volume(n: u64) -> str {
+    let units: Vec<str> = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+    let level: u64 = 0
+    let value = n.to_f64()
+    while value >= 1024.0 && level < 6 {
+        level += 1
+        value = value / 1024.0
+    }
+    let line = ""
+    std.text.push_f64_trimmed(mut line, value, 1)
+    "$line ${units[level]}"
+}
+
+priv fn distribution(buckets: Vec<Bucket>, total: u64) -> str {
+    let out = ""
+    let limit = if buckets.len() > 40 { 40 } else { buckets.len() }
+    for i in 0..limit {
+        let b = buckets[i]
+        let width = if total == 0 { 0 } else { (30.0 * b.size.to_f64() / total.to_f64()).to_u64() }
+        let bar = std.text.repeat("█", width)
+        let pad = std.text.repeat(" ", 30 - width)
+        out.push("$bar$pad   ${volume(b.size)}   ·   ${b.count} × ${b.ext}\n")
+    }
+    out
+}
+
+priv fn summarize(req: Invocation) -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+    let dir = std.os.DirFd.open_dir(req.directory) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
+    defer dir.close_quiet()
+    let names = req.selection.clone()
+    if names.is_empty() {
+        let entries = dir.list_dir() catch { std.os.Errno { .. } => { return error("Cannot list directory") } }
+        for item in entries {
+            if !item.name.starts_with(".") { names.push(item.name.clone()) }
+        }
+    }
+    let scratch = std.bytes.Bytes.new()
+    let index: std.Map<str, u64> = std.Map.new()
+    let buckets: Vec<Bucket> = []
+    let size: u64 = 0
+    let files: u64 = 0
+    let largest: u64 = 0
+    let top = ""
+    for name in names {
+        if name.starts_with("/") || name.split("/").contains("..") { continue }
+        let st = metadata(dir, name, mut scratch)
+        if (st.mode & 61440) != 32768 { continue }
+        let ext = std.text.ascii_lower_str(std.path.extension(name) ?? "(no extension)")
+        let k = index.get_cloned(ext) ?? buckets.len()
+        if k == buckets.len() {
+            index.insert(ext.clone(), k)
+            buckets.push(Bucket { ext, count: 0, size: 0 })
+        }
+        buckets[k].count += 1
+        buckets[k].size += st.size
+        size += st.size
+        files += 1
+        if files == 1 || largest < st.size {
+            top = name.clone()
+            largest = st.size
+        }
+    }
+    buckets.sort_by { a, b => b.size.cmp(a.size) }
+    let title = "$files files   ·   ${volume(size)}   ·   ${buckets.len()} file types\n\n"
+    std.sys.Stdio.write_out(title)?
+    if files > 0 {
+        std.sys.Stdio.write_out("Largest   $top   (${volume(largest)})\n\n")?
+        std.sys.Stdio.write_out(distribution(buckets, size))?
+    }
+    std.sys.Stdio.write_out("\nDirect files only. Folders and symbolic links excluded.\n")?
+    0
+}
+
+priv fn inventory() -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+        let body = std.sys.Stdio.read_all_bytes(16777216)?
+        let req = std.json.decode_bytes<Invocation>(body.view_of()) catch { std.json.Bad { .. } => { return error("Invalid request") } }
+        if req.version != 1 { return error("Unsupported protocol") }
+        summarize(req)?
+}
+
+test "binary units" {
+    assert volume(1024) == "1 KiB"
+    assert volume(1536) == "1.5 KiB"
+}

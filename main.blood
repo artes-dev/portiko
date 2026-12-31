@@ -12,6 +12,7 @@ priv fn error(message: str) -> u8 needs { std.sys.Stdio } {
 
 priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let cmd = args.get_cloned(0) ?? ""
+    if cmd == "--inventory" { return inventory()? }
     if cmd == "--version" {
         std.sys.Stdio.write_out("Bloodfile 0.1.0\n")?
         return 0

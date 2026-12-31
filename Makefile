@@ -6,7 +6,7 @@ TARGET := build/bloodfile
 VIEW := build/libbloodfile-qt.so
 PREFIX ?= $(HOME)/.local
 
-all: $(TARGET) $(VIEW)
+all: $(TARGET) $(VIEW) bundled
 build:
 	mkdir -p build
 
@@ -26,9 +26,14 @@ check: all
 install: all
 	install -Dm755 $(TARGET) "$(DESTDIR)$(PREFIX)/lib/bloodfile/bloodfile"
 	install -Dm755 $(VIEW) "$(DESTDIR)$(PREFIX)/lib/bloodfile/libbloodfile-qt.so"
+	install -Dm755 "plugins/Storage breakdown" "$(DESTDIR)$(PREFIX)/lib/bloodfile/plugins/Storage breakdown"
 	install -d "$(DESTDIR)$(PREFIX)/bin"
 	ln -sfn ../lib/bloodfile/bloodfile "$(DESTDIR)$(PREFIX)/bin/bloodfile"
 	install -Dm644 bloodfile.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/bloodfile.svg"
 	sed 's|^Exec=.*|Exec="$(PREFIX)/bin/bloodfile" %f|' bloodfile.desktop > build/bloodfile.desktop
 	install -Dm644 build/bloodfile.desktop "$(DESTDIR)$(PREFIX)/share/applications/bloodfile.desktop"
 .PHONY: all check install
+
+.PHONY: bundled
+bundled: | build
+	install -Dm755 "plugins/Storage breakdown" "build/plugins/Storage breakdown"
