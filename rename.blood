@@ -1,0 +1,128 @@
+namespace bloodfile
+
+@derive(std.Json)
+priv struct Request {
+    intent: Intent
+    files: Vec<str>
+}
+
+@derive(std.Json)
+priv struct Step {
+    before: str
+    after: str
+    identity: str
+}
+
+priv struct Candidate {
+    name: str
+    st: std.os.StatxBuf
+}
+
+priv fn identity(st: std.os.StatxBuf) -> str {
+    "${st.dev_major}:${st.dev_minor}:${st.ino}:${st.ctime_sec}:${st.ctime_nsec}"
+}
+
+priv fn compare(a: Candidate, b: Candidate, order: str, reverse: bool) -> Ordering {
+    let x = a.st
+    let y = b.st
+    let result: Ordering = match order {
+        "created" => x.btime_sec.cmp(y.btime_sec).then(x.btime_nsec.cmp(y.btime_nsec))
+        "modified" => x.mtime_sec.cmp(y.mtime_sec).then(x.mtime_nsec.cmp(y.mtime_nsec))
+        "size" => x.size.cmp(y.size)
+        _ => .Equal
+    }
+    let tie = std.text.cmp(a.name, b.name)
+    if reverse { result.reverse().then(tie) } else { result.then(tie) }
+}
+
+priv fn preview(dir: std.os.DirFd, req: Request) -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    let i = req.intent
+    if !["number", "prefix", "suffix", "replace", "lowercase", "find"].to_vec().contains(i.action) {
+        return error("Try “number files by creation date”, “find .pdf”, “prefix 2026-” or “replace old with new”.")
+    }
+    if !["created", "modified", "size", "name"].to_vec().contains(i.order) { return error("Unknown ordering") }
+    if ["prefix", "suffix", "replace"].to_vec().contains(i.action) && i.text.is_empty() { return error("Missing text") }
+    let scratch = std.bytes.Bytes.new()
+    let candidates: Vec<Candidate> = []
+    for name in req.files {
+        if !leaf(name) { return error("Only direct children of this folder are supported") }
+        if !matches(name, i) { continue }
+        let st = metadata(dir, name, mut scratch)
+        if st.mask == 0 { return error("Cannot inspect $name. Refresh and try again.") }
+        if i.action != "find" && (st.mode & 61440) != 32768 { continue }
+        if i.order == "created" && (st.mask & std.os.STATX_BTIME) == 0 {
+            return error("No creation time for $name. Choose modified date instead.")
+        }
+        candidates.push(Candidate { name: name.clone(), st })
+    }
+    candidates.sort_by { a, b => compare(a, b, i.order, i.descending) }
+    let steps: Vec<Step> = []
+    let targets: std.Set<str> = std.Set.new()
+    for c in candidates {
+        let after = proposed(c.name, i, steps.len() + 1)
+        if i.action != "find" {
+            if after == c.name { continue }
+            if !leaf(after) { return error("Invalid destination for ${c.name}") }
+            if !targets.insert(after.clone()) || metadata(dir, after, mut scratch).mask != 0 {
+                return error("Destination already exists or is repeated: $after")
+            }
+        }
+        steps.push(Step { before: c.name.clone(), after, identity: identity(c.st) })
+    }
+    if steps.is_empty() { return error("No matching items to change or select.") }
+    std.sys.Stdio.write_out(std.json.encode(steps))?
+    0
+}
+
+priv fn exclusive(dir: std.os.DirFd, from: str, to: str) -> bool needs { Linux, std.os.Libc } {
+    provide { std.mem.Arena } {
+        let a = std.ffi.CStr.from_str(from) catch { std.Malformed { .. } => { return false } }
+        let b = std.ffi.CStr.from_str(to) catch { std.Malformed { .. } => { return false } }
+        Linux.rename(dir.raw_fd(), a, b) == 0
+    }
+}
+
+// Revalidate the entire snapshot, then recheck each source as late as possible.
+// All forward and compensating moves use RENAME_NOREPLACE.
+priv fn apply_steps(dir: std.os.DirFd, steps: Vec<Step>) -> u8 needs { Linux, std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    let scratch = std.bytes.Bytes.new()
+    let seen: std.Set<str> = std.Set.new()
+    for s in steps {
+        if !leaf(s.before) || !leaf(s.after) || !seen.insert(s.before.clone()) || !seen.insert(s.after.clone()) {
+            return error("Invalid or overlapping edit")
+        }
+        let st = metadata(dir, s.before, mut scratch)
+        if st.mask == 0 || identity(st) != s.identity || metadata(dir, s.after, mut scratch).mask != 0 {
+            return error("Folder changed since preview: ${s.before}. Refresh and try again.")
+        }
+    }
+    let undo: Vec<Step> = []
+    for s in steps {
+        if identity(metadata(dir, s.before, mut scratch)) != s.identity || !exclusive(dir, s.before, s.after) {
+            let failed: Vec<str> = []
+            while !undo.is_empty() {
+                let back = undo.pop() ?? Step { before: "", after: "", identity: "" }
+                if identity(metadata(dir, back.before, mut scratch)) != back.identity || !exclusive(dir, back.before, back.after) {
+                    failed.push(back.before.clone())
+                }
+            }
+            if !failed.is_empty() { return error("Partial rename. Could not restore: ${std.text.join(failed, ", ")}") }
+            return error("Rename failed at ${s.before}. No edits retained.")
+        }
+        let id = identity(metadata(dir, s.after, mut scratch))
+        undo.push(Step { before: s.after.clone(), after: s.before.clone(), identity: id })
+    }
+    std.sys.Stdio.write_out(std.json.encode(undo))?
+    0
+}
+
+priv fn edits(cmd: str, path: str, body: str) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio } fails { std.sys.IoError } {
+    let dir = std.os.DirFd.open_dir(path) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
+    defer dir.close_quiet()
+    if cmd == "--plan" {
+        let req = std.json.decode<Request>(body) catch { std.json.Bad { .. } => { return error("Invalid intent") } }
+        return preview(dir, req)?
+    }
+    let steps = std.json.decode<Vec<Step>>(body) catch { std.json.Bad { .. } => { return error("Invalid plan") } }
+    apply_steps(dir, steps)?
+}

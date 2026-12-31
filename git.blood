@@ -1,0 +1,83 @@
+namespace bloodfile
+
+@derive(std.Json)
+priv struct State {
+    branch: str
+    changes: std.Map<str, str>
+    summary: str
+}
+
+// Keep filenames as NUL-delimited data, including paths with tabs and newlines.
+// Porcelain paths are relative to the root of the working tree.
+priv fn status(raw: str, prefix: str) -> State {
+    let branch = ""
+    let changes: std.Map<str, str> = std.Map.new()
+    let summary = ""
+    let skip = false
+    for line in raw.split("\0") {
+        if skip {
+            skip = false
+            continue
+        }
+        if line.len() < 3 { continue }
+        if line.starts_with("## ") {
+            summary = line[3..].clone()
+            branch = summary.replace("No commits yet on ", "").replace("Initial commit on ", "").split("...")[0].clone()
+            continue
+        }
+        let code = line[0..2].clone()
+        skip = code.contains("R") || code.contains("C")
+        let path = line[3..].clone()
+        if !path.starts_with(prefix) { continue }
+        let parts = path[prefix.len()..].clone().split("/")
+        let key = parts[0]
+        let tag = if parts.len() > 1 { "••" } else { code.trim().clone() }
+        changes.insert(key.clone(), tag)
+    }
+    State { branch, changes, summary }
+}
+
+priv fn git(path: str, a: Action) -> u8 needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let base: Vec<str> = ["git", "--no-pager", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    let argv = base.clone()
+    let args: Vec<str> = match a.verb {
+        "status" => ["status", "--porcelain=v1", "-z", "-b", "--untracked-files=normal", "--ignore-submodules=all"]
+        "log" => ["log", "-50", "--oneline", "--decorate", "--no-show-signature"]
+        "diff" => ["diff", "--no-ext-diff", "--no-textconv", "--no-color"]
+        "staged" => ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color"]
+        "stage" => ["add"]
+        "unstage" => ["restore", "--staged"]
+        _ => { return error("Unsupported Git operation") }
+    }
+    for arg in args { argv.push(arg.clone()) }
+    if (a.verb == "stage" || a.verb == "unstage") && a.files.is_empty() { return error("Select items first") }
+    if a.verb != "status" && a.verb != "log" {
+        argv.push("--")
+        for name in a.files {
+            if !leaf(name) { return error("Invalid Git path") }
+            argv.push(name.clone())
+        }
+    }
+    let result = run(path, argv, 20000000000)
+    let .Ok(raw) = result else {
+        if result is .Err(msg) { return error(msg) }
+        return 1
+    }
+    if a.verb == "status" {
+        let cmd = base.clone()
+        cmd.push("rev-parse")
+        cmd.push("--show-prefix")
+        let .Ok(prefix) = run(path, cmd, 5000000000) else { return error("No Git worktree") }
+        let n = if prefix.ends_with("\n") { prefix.len() - 1 } else { prefix.len() }
+        std.sys.Stdio.write_out(std.json.encode(status(raw, prefix[0..n])))?
+    } else { std.sys.Stdio.write_out(raw)? }
+    0
+}
+
+test "porcelain parsing and renamed paths" {
+    let s = status("## main...origin/main [ahead 1]\0R  d/new\0d/old\0?? d/sub/x\0 M d/a b\0", "d/")
+    assert s.branch == "main"
+    assert (s.changes.get_cloned("new") ?? "") == "R"
+    assert (s.changes.get_cloned("a b") ?? "") == "M"
+    assert !s.changes.contains("old") && s.changes.contains("sub")
+}

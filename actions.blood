@@ -1,0 +1,75 @@
+namespace bloodfile
+
+@derive(std.Json)
+priv struct Action {
+    verb: str
+    files: Vec<str> = []
+    name: str = ""
+}
+
+priv fn run(path: str, argv: Vec<str>, timeout: u64) -> Result<str, str> needs { std.sys.Process } {
+    let cmd = std.sys.argv_command(argv)
+    cmd.stdout = .Capture
+    cmd.cwd = path.clone()
+    cmd.timeout_ns = timeout
+    let out = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output } => {
+            return .Err(if output.stderr.is_empty() { "Command failed: ${cmd.program}" } else { output.stderr.clone() })
+        }
+        std.sys.IoError { .. } => { return .Err("Cannot run ${cmd.program} or operation timed out") }
+    }
+    .Ok(out.stdout.clone())
+}
+
+priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let dir = std.os.DirFd.open_dir(path) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
+    defer dir.close_quiet()
+    if a.verb == "mkdir" || a.verb == "create" || a.verb == "rename" {
+        if !leaf(a.name) { return error("Enter a single valid filename") }
+        if a.verb == "mkdir" {
+            dir.mkdir_at_bytes(a.name, 511) catch { std.os.Errno { .. } => { return error("Cannot create folder. Check name and permissions.") } }
+        } else if a.verb == "create" {
+            let file = std.sys.Fs.open(std.path.join(path, a.name), .CreateNew) catch {
+                std.sys.IoError { .. } => { return error("Cannot create file. Check name and permissions.") }
+            }
+            std.sys.Fs.close(move file)?
+        } else {
+            if a.files.len() != 1 || !leaf(a.files[0]) || !exclusive(dir, a.files[0], a.name) {
+                return error("Rename refused. Check for conflicts and permissions.")
+            }
+        }
+        return 0
+    }
+    if a.files.is_empty() { return error("Select at least one file") }
+    let scratch = std.bytes.Bytes.new()
+    let seen: std.Set<str> = std.Set.new()
+    let argv: Vec<str> = []
+    if a.verb == "trash" {
+        argv = ["gio", "trash", "--"]
+    } else if a.verb == "copy" || a.verb == "move" {
+        // GNU -nT never merges an existing directory or follows a destination symlink.
+        for source in a.files {
+            let n = source.split("/")
+            let name = n[n.len() - 1]
+            if !source.starts_with("/") || !leaf(name) || !seen.insert(name.clone()) ||
+                metadata(dir, name, mut scratch).mask != 0 {
+                return error("Duplicate or invalid destination: $name")
+            }
+        }
+        for source in a.files {
+            let n = source.split("/")
+            let dest = std.path.join(path, n[n.len() - 1])
+            let command: Vec<str> = if a.verb == "copy" { ["cp", "-anT", "--", source.clone(), dest] }
+                else { ["mv", "-nT", "--", source.clone(), dest] }
+            if run(path, command, 0) is .Err(reason) { return error(reason) }
+            if a.verb == "move" && std.sys.Fs.exists(source)? { return error("Move skipped: $source") }
+        }
+        return 0
+    } else { return error("Unsupported file operation") }
+    for f in a.files {
+        if !leaf(f) { return error("Invalid selection") }
+        argv.push(std.path.join(path, f))
+    }
+    if run(path, argv, 0) is .Err(message) { return error(message) }
+    0
+}
