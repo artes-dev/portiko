@@ -304,6 +304,11 @@ elif command!="reload":
     });
     expect(!find(barMenu("view"), "choose") && !prefs.contains(toolkit.key + "/manifest"),
            "Removed command still registered");
+    expect(!find(barMenu("tools"), "largest"), "Background-only storage command shown for selection");
+    w.list->clearSelection();
+    invoke("tools", "largest");
+    expect(QTest::qWaitFor([&] { return w.selection() == QStringList{"render.json"}; }, 3000),
+           "Bundled storage command did not select the largest file");
     w.toggleMenuBar();
     expect(w.menuBar->isHidden() && !prefs.value("menuBar").toBool(), "Menu bar did not hide");
     puts("Native extension menus, selection filters, dispatch, results, split panes and removal passed");

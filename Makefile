@@ -48,6 +48,7 @@ bundled: $(MD) $(MD).json | build
 	install -Dm755 scripts/setup-ai build/setup-ai
 	install -Dm644 scripts/bootstrap.py build/bootstrap.py
 	install -Dm755 "plugins/Storage breakdown" "build/plugins/Storage breakdown"
+	install -Dm644 "plugins/Storage breakdown.json" "build/plugins/Storage breakdown.json"
 
 $(MD): $(wildcard plugins/markdown/*.blood) plugins/markdown/package.lock
 	mkdir -p $(@D)

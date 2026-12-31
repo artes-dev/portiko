@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "File checksums",
+  "commands": [
+    {
+      "id": "sha256",
+      "label": "Calculate SHA-256…",
+      "icon": "code",
+      "menus": ["context", "actions", "tools"],
+      "when": "files"
+    }
+  ]
+}

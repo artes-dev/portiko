@@ -247,6 +247,22 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("5 B", plugin("build/plugins/Storage breakdown"))
         self.assertIn(hashlib.sha256(b"hello").hexdigest(), plugin("plugins/digest.py"))
 
+    def test_storage_commands(self):
+        data = dict(version=1, directory=str(self.path), selection=[], command="largest")
+        self.assertEqual(json.loads(self.execute("inventory", data)), [])
+        (self.path / ".hidden").write_text("excluded" * 20)
+        (self.path / "zero.txt").touch()
+        self.assertEqual(json.loads(self.execute("inventory", data)), ["zero.txt"])
+        sub = self.path / "docs"
+        sub.mkdir()
+        (sub / "nested.txt").write_text("hello")
+        (self.path / "symlink").symlink_to(sub / "nested.txt")
+        for name in ["z.txt", "a file.txt"]:
+            (self.path / name).write_text("abc")
+        self.assertEqual(json.loads(self.execute("inventory", data)), ["a file.txt"])
+        self.assertIn("1 file   ·   5 B", self.execute("inventory", dict(data, command="report", selection=["docs"])))
+        self.execute("inventory", dict(data, command="unknown"), fail=True)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

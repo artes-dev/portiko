@@ -55,6 +55,8 @@ test -z "$(find "$XDG_DATA_HOME/bloodfile" -mindepth 1 -print -quit)"
 "$prefix/bin/bloodfile" --version
 test -x "$prefix/lib/bloodfile/setup-ai"
 test -x "$prefix/lib/bloodfile/plugins/inspectors/markdown"
+cmp "build/plugins/Storage breakdown.json" "$prefix/lib/bloodfile/plugins/Storage breakdown.json"
+test -f plugins/digest.py.json
 
 printf '[General]\nmode=3\ncloudModel=user-custom\n' > "$config"
 cp "$config" "$work/previous"

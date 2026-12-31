@@ -12,7 +12,7 @@ mkdir -p "$stage/$name"/{build,scripts}
 mkdir -p "$stage/src/plugins"
 cp ./*.blood Makefile "$stage/src/"
 cp -R native assets "$stage/src/"
-cp -R plugins/markdown 'plugins/Storage breakdown' "$stage/src/plugins/"
+cp -R plugins/markdown 'plugins/Storage breakdown' 'plugins/Storage breakdown.json' "$stage/src/plugins/"
 cp -R scripts "$stage/src/"
 ccpath=$(python3 scripts/bootstrap.py --compiler)
 PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all
@@ -22,6 +22,7 @@ PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all
 )
 cp -R assets "$stage/$name/"
 install -Dm755 plugins/digest.py "$stage/$name/plugins/digest.py"
+install -Dm644 plugins/digest.py.json "$stage/$name/plugins/digest.py.json"
 cp scripts/install-files.sh "$stage/$name/scripts/"
 cp install.sh bloodfile.desktop README.md INSTALL.md "$stage/$name/"
 for doc in EXTENSIONS.md LICENSE; do

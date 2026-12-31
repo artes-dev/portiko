@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Storage breakdown",
+  "commands": [
+    {
+      "id": "report",
+      "label": "Storage breakdown…",
+      "icon": "drive",
+      "menus": ["context", "actions", "tools"]
+    },
+    {
+      "id": "largest",
+      "label": "Select largest file",
+      "icon": "file",
+      "menus": ["context", "actions", "tools", "edit"],
+      "when": "background",
+      "result": "select"
+    }
+  ]
+}

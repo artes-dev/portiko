@@ -23,7 +23,7 @@ app="$root/lib/bloodfile"
 for name in bloodfile libbloodfile-qt.so setup-ai 'plugins/Storage breakdown' plugins/inspectors/markdown; do
     install -Dm755 "build/$name" "$app/$name"
 done
-for name in bootstrap.py plugins/inspectors/markdown.json; do
+for name in bootstrap.py 'plugins/Storage breakdown.json' plugins/inspectors/markdown.json; do
     install -Dm644 "build/$name" "$app/$name"
 done
 install -d "$root/bin" "$root/share/applications"

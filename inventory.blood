@@ -40,7 +40,7 @@ priv fn distribution(buckets: Vec<Bucket>, total: u64) -> str {
     out
 }
 
-priv fn summarize(req: Invocation) -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+priv fn summarize(req: Invocation, select_largest: bool) -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
     let dir = std.os.DirFd.open_dir(req.directory) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
     defer dir.close_quiet()
     let names = req.selection.clone()
@@ -60,7 +60,16 @@ priv fn summarize(req: Invocation) -> u8 needs { std.sys.Stdio, std.os.Libc } fa
     for name in names {
         if name.starts_with("/") || name.split("/").contains("..") { continue }
         let st = metadata(dir, name, mut scratch)
+        if !select_largest && req.selection.len() == 1 && (st.mode & 61440) == 16384 {
+            let child = Invocation { version: 1, directory: std.path.join(req.directory, name), selection: [] }
+            return summarize(child, false)?
+        }
         if (st.mode & 61440) != 32768 { continue }
+        if top.is_empty() || largest < st.size || (largest == st.size && name < top) {
+            top = name.clone()
+            largest = st.size
+        }
+        if select_largest { continue }
         let ext = std.text.ascii_lower_str(std.path.extension(name) ?? "(no extension)")
         let k = index.get_cloned(ext) ?? buckets.len()
         if k == buckets.len() {
@@ -71,13 +80,17 @@ priv fn summarize(req: Invocation) -> u8 needs { std.sys.Stdio, std.os.Libc } fa
         buckets[k].size += st.size
         size += st.size
         files += 1
-        if files == 1 || largest < st.size {
-            top = name.clone()
-            largest = st.size
-        }
+    }
+    if select_largest {
+        let selected: Vec<str> = []
+        if !top.is_empty() { selected.push(top) }
+        std.sys.Stdio.write_out(std.json.encode(selected))?
+        return 0
     }
     buckets.sort_by { a, b => b.size.cmp(a.size) }
-    let title = "$files files   ·   ${volume(size)}   ·   ${buckets.len()} file types\n\n"
+    let file_unit = if files == 1 { "file" } else { "files" }
+    let type_unit = if buckets.len() == 1 { "file type" } else { "file types" }
+    let title = "$files $file_unit   ·   ${volume(size)}   ·   ${buckets.len()} $type_unit\n\n"
     std.sys.Stdio.write_out(title)?
     if files > 0 {
         std.sys.Stdio.write_out("Largest   $top   (${volume(largest)})\n\n")?
@@ -91,7 +104,11 @@ priv fn inventory() -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.I
     let body = std.sys.Stdio.read_all_bytes(16777216)?
     let req = std.json.decode_bytes<Invocation>(body.view_of()) catch { std.json.Bad { .. } => { return error("Invalid request") } }
     if req.version != 1 { return error("Unsupported protocol") }
-    summarize(req)?
+    let command = std.json.Cursor.new(body.view_of()).str_or("command", "report") catch {
+        std.json.Bad { .. } => { return error("Invalid command") }
+    }
+    if command != "report" && command != "largest" { return error("Unsupported storage command") }
+    summarize(req, command == "largest")?
 }
 
 test "binary units" {
