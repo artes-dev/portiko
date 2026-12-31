@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "name": "Markdown",
+  "extensions": ["md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdx", "qmd", "rmd"]
+}

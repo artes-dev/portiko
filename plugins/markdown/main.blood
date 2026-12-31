@@ -1,0 +1,60 @@
+namespace markdown
+
+priv fn render(text: str) -> str {
+    // Only rewrite tags emitted by the safe GFM renderer. Raw HTML in the
+    // document has already been escaped. Never send image URLs to the view.
+    let html = md.to_html_with(text, md.Options.gfm())
+    let body = ""
+    let start: u64 = 0
+    while start < html.len() {
+        let pos = html.find_from("<img ", start) ?? html.len()
+        body.push(html[start..pos])
+        if pos == html.len() { break }
+        let end = html.find_from(">", pos) ?? html.len()
+        if end == html.len() { break }
+        let tag = html[pos..end]
+        let alt = tag.find(" alt=\"") ?? tag.len()
+        body.push("<em>[Image")
+        if alt < tag.len() {
+            let tail = tag[alt + 6..]
+            let n = tail.find("\"") ?? 0
+            if n > 0 {
+                body.push(": ")
+                body.push(tail[0..n])
+            }
+        }
+        body.push("]</em>")
+        start = end + 1
+    }
+    // QTextDocument doesn't display form controls.
+    body.replace(r#"<input checked="" disabled="" type="checkbox">"#, "☑")
+        .replace(r#"<input disabled="" type="checkbox">"#, "☐")
+        .replace("<table>", "<table cellspacing=\"0\" cellpadding=\"5\">")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let data = std.sys.Stdio.read_all_bytes(131073)?
+    if data.len() > 131072 { return 1 }
+    let source = data.to_str() catch { std.Malformed { .. } => { return 1 } }
+    std.sys.Stdio.write_out(render(source))?
+    0
+}
+
+test "formats headings and emphasis" {
+    let html = render("# Heading\n\nA **bold** idea")
+    assert html.contains("<h1>Heading</h1>") && html.contains("<strong>bold</strong>")
+}
+
+test "images remain local text and raw HTML is escaped" {
+    let html = render("![logo](https://example.com/logo.jpg) ![pic](secret.png)\n\n<img src='other'>")
+    assert html.contains("[Image: logo]") && html.contains("[Image: pic]")
+    assert !html.contains("<img") && !html.contains("secret.png")
+    assert html.contains("&lt;img")
+}
+
+test "github tables tasks and code" {
+    let html = render("- [x] done\n- [ ] todo\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n~~~\nx < y\n~~~")
+    assert html.contains("☑") && html.contains("☐")
+    assert html.contains("<table ") && html.contains("<td>1</td>")
+    assert html.contains("<pre>") && html.contains("x &lt; y")
+}

@@ -343,6 +343,17 @@ void gitMenu() {
 }
 void plugins() {
     QMenu m(this);
+    for (const auto &extension : inspectors) {
+        auto enabled = m.addAction(extension.name + " inspector");
+        enabled->setCheckable(true);
+        enabled->setChecked(prefs.value(extension.setting, true).toBool());
+        connect(enabled, &QAction::toggled, this, [this, key = extension.setting](bool value) {
+            prefs.setValue(key, value);
+            inspect();
+        });
+    }
+    if (!inspectors.isEmpty())
+        m.addSeparator();
     for (auto base : {QCoreApplication::applicationDirPath() + "/plugins", pluginPath}) {
         QDir dir(base);
         for (auto f : dir.entryInfoList(QDir::Files | QDir::Executable | QDir::NoSymLinks, QDir::Name)) {

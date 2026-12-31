@@ -7,6 +7,7 @@
 #include <QtEndian>
 #include "style.hpp"
 #include "model.hpp"
+#include "inspector.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
 static QString home() {
@@ -82,7 +83,8 @@ struct Window : QWidget {
     QFrame *pane = new QFrame;
     QLabel *heading = label("", "title"), *info = label("", "small"), *notice = label("", "small"),
            *pic = label(""), *details = label("");
-    QPlainTextEdit *preview = new QPlainTextEdit;
+    DocumentView *preview = new DocumentView;
+    const QList<InspectorExtension> inspectors = InspectorExtension::bundled();
     QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *engine, *peek, *send;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
@@ -275,8 +277,6 @@ struct Window : QWidget {
         inspector->addWidget(details);
         inspector->addSpacing(10);
         inspector->addWidget(preview, 1);
-        preview->setReadOnly(true);
-        preview->setStyleSheet("font-family:monospace;font-size:12px;");
         split->setSizes({810, 290});
         split->setChildrenCollapsible(false);
         pane->setVisible(prefs.value("pane", false).toBool());

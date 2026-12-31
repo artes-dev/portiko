@@ -407,13 +407,14 @@ void refreshGit() {
         });
 }
 void inspect() {
+    int id = ++previewId;
+    preview->clear();
     if (pane->isHidden())
         return;
-    int id = ++previewId;
     auto ids = list->selectionModel()->selectedRows();
     pic->clear();
-    preview->clear();
-    preview->hide();
+    details->setToolTip({});
+    pic->show();
     if (ids.size() != 1) {
         quint64 total = 0;
         for (auto i : ids) {
@@ -436,6 +437,14 @@ void inspect() {
                      "\n\nModified    " + date(e.modified) + "\nCreated     " + date(e.created));
     if (e.kind != 0)
         return;
+    QString program;
+    for (const auto &extension : inspectors) {
+        if (extension.extensions.contains(e.ext()) && prefs.value(extension.setting, true).toBool()) {
+            program = extension.program;
+            break;
+        }
+    }
+    const int limit = program.isEmpty() ? 32768 : DocumentView::MaxText;
     QString full = QDir(path).filePath(e.name);
     auto worker = new QFutureWatcher<QPair<QImage, QString>>(this);
     connect(worker, &QFutureWatcherBase::finished, this, [=, this] {
@@ -447,11 +456,15 @@ void inspect() {
             pic->setPixmap(QPixmap::fromImage(image).scaled(qMax(174, pane->width() - 35), 210,
                                                             Qt::KeepAspectRatio, Qt::SmoothTransformation));
         else if (!text.isEmpty()) {
-            preview->show();
-            preview->setPlainText(text);
+            if (!program.isEmpty()) {
+                pic->hide();
+                details->setToolTip(details->text().toHtmlEscaped());
+                details->setText(e.name + "   ·   " + bytes(e.size));
+            }
+            preview->present(text, program, e.size > quint64(limit));
         }
     });
-    worker->setFuture(QtConcurrent::run([full, e]() -> QPair<QImage, QString> {
+    worker->setFuture(QtConcurrent::run([full, e, limit]() -> QPair<QImage, QString> {
         if (e.size < 32000000 &&
             QStringList{"jpg", "jpeg", "png", "bmp", "gif", "webp"}.contains(e.ext())) {
             QImageReader r(full);
@@ -465,7 +478,7 @@ void inspect() {
         QFile f(full);
         if (!f.open(QIODevice::ReadOnly))
             return {};
-        auto d = f.read(32768);
+        auto d = f.read(limit);
         if (d.contains('\0'))
             return {};
         return {{}, QString::fromUtf8(d)};

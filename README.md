@@ -4,7 +4,7 @@ Bloodfile is a keyboard-oriented file explorer for Linux. Open a folder, see the
 
 ## Build and launch
 
-The build uses Blood 0.0.28, Clang 16 or newer, GNU Make, pkg-config, a C++20 compiler and Qt 6 development files for Widgets, Network, Concurrent and SVG. Install the Wayland platform plugin on Wayland. Git, GNU coreutils and GIO provide repository operations, transfers and desktop Trash. A working terminal emulator enables F4. The GGUF and API providers are optional.
+The first build fetches the Markdown package and its locked dependencies using Blood. The build uses Blood 0.0.28, Clang 16 or newer, GNU Make, pkg-config, a C++20 compiler and Qt 6 development files for Widgets, Network, Concurrent and SVG. Install the Wayland platform plugin on Wayland. Git, GNU coreutils and GIO provide repository operations, transfers and desktop Trash. A working terminal emulator enables F4. The GGUF and API providers are optional.
 
 ```sh
 make -j2
@@ -71,9 +71,19 @@ The branch badge shows the current branch and the count of changed entries at th
 
 ### Extensions
 
+#### Markdown inspector
+
+Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. Hover over the filename to see timestamps. The **Extensions → Markdown inspector** checkmark controls automatic previews and is saved across launches.
+
+The bundled [Blood extension](plugins/markdown/main.blood) renders GitHub-style Markdown, including tables, task lists and fenced code. It recognizes the suffixes in [its manifest](plugins/markdown/markdown.json) case-insensitively. MDX, R Markdown and Quarto are treated as text. Code and raw HTML are never executed. Links are inert and images appear as descriptions. The preview runs locally without an AI provider.
+
+The inspector reads up to 128 KiB for these documents and indicates truncation. A failed or slow renderer falls back to source. Automatic renderers live only under `plugins/inspectors` beside the installed application binary. Each has a version-1 JSON manifest and a same-stem executable that reads UTF-8 source on stdin and returns an HTML fragment on stdout. The view caps output at 1 MiB and cancels work after 2.5 seconds or on a new preview.
+
+#### Menu actions
+
 Choose Extensions → Open extensions folder. Place an executable there, such as the included `plugins/digest.py` (Python 3.11+). Reopen the menu to discover it. The bundled **Storage breakdown** reports size by extension for the selection or visible non-hidden direct files when nothing is selected.
 
-Each extension receives one UTF-8 JSON document on stdin. The selection contains relative names, including nested names in a recursive search.
+Each menu action receives one UTF-8 JSON document on stdin. The selection contains relative names, including nested names in a recursive search.
 
 ```json
 {"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
