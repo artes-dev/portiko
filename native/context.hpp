@@ -9,7 +9,18 @@ QStringList absoluteNames(const QStringList &names) const {
     return result;
 }
 void copyLocation(const QStringList &names) {
-    QApplication::clipboard()->setText(names.empty() ? path : absoluteNames(names).join('\n'));
+    QStringList locations;
+    for (const auto &name : names) {
+        if (Locations::isUrl(name))
+            locations << name;
+        else if (QDir::isAbsolutePath(name))
+            locations << publicLocation(name);
+        else if (!remote.isEmpty())
+            locations << Locations::child(remote, name);
+        else
+            locations << QDir(path).filePath(name);
+    }
+    QApplication::clipboard()->setText(names.empty() ? currentFolder() : locations.join('\n'));
     say("Location copied");
 }
 void launch(const QString &program, const QStringList &args, const QString &cwd) {
@@ -17,6 +28,8 @@ void launch(const QString &program, const QStringList &args, const QString &cwd)
         problem("Cannot start " + program);
 }
 void terminal(QString folder = {}) {
+    if (folder.isEmpty() && !requireFolder())
+        return;
     if (folder.isEmpty())
         folder = path;
     auto configured = prefs.value("terminal").toString();
@@ -84,6 +97,13 @@ void openWith(const QString &file) {
     job({"mime", mime.name()}, {}, choose, [choose](QString) { choose({}); }, gio);
 }
 void properties(const QStringList &names) {
+    if (path.isEmpty()) {
+        if (!kioClient().isEmpty() && names.size() <= 1)
+            launch(kioClient(),
+                   {"openProperties", names.isEmpty() ? remote : Locations::child(remote, names.first())},
+                   home());
+        return;
+    }
     auto paths = absoluteNames(names);
     if (paths.isEmpty())
         paths << path;
@@ -208,9 +228,11 @@ void fileContext(QMenu &m, const QStringList &names) {
         });
         if (folder) {
             m.addAction("Open in new tab", this, [this, first] { addTab(first); });
-            m.addAction("Open in new window", this, [this, first] { launch(bin, {first}, path); });
+            m.addAction("Open in new window", this,
+                        [this, first] { launch(bin, {publicLocation(first)}, home()); });
             m.addAction(icon("terminal"), "Open terminal here", this, [this, first] { terminal(first); });
-            m.addAction(icon("pin"), pinned().contains(first) ? "Unpin folder" : "Pin to sidebar", this,
+            m.addAction(icon("pin"),
+                        pinned().contains(publicLocation(first)) ? "Unpin folder" : "Pin to sidebar", this,
                         [this, first] { favorite(first); });
         } else {
             m.addAction("Open with…", this, [this, first] { openWith(first); });
@@ -274,12 +296,24 @@ void pasteAction(QMenu &menu, QString target, QString title) {
     auto data = QApplication::clipboard()->mimeData();
     menu.addAction(title, this,
                    [this, target] { paste(QApplication::clipboard()->mimeData(), target, true); })
-        ->setEnabled(data && data->hasUrls());
+        ->setEnabled(!readOnlyLocation() && data && data->hasUrls());
 }
 void menu(QPoint point, bool generalActions = false) {
     QMenu m(this);
     const auto ctx = extensionContext();
     const auto &names = ctx.names;
+    if (readOnlyLocation()) {
+        if (names.size() == 1)
+            m.addAction("Open", this, [this] { open(active()->currentIndex()); });
+        m.addAction(icon("link"), "Copy location", this, [this, names] { copyLocation(names); });
+        m.addAction(icon("refresh"), "Refresh", this, [this] { load(true); });
+        m.addAction(icon("pin"), pinned().contains(currentFolder()) ? "Unpin" : "Pin to sidebar", this,
+                    [this] { favorite(); });
+        m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
+        fillViewMenu(*m.addMenu("View"));
+        m.exec(point);
+        return;
+    }
     const bool background = names.isEmpty();
     if (!background)
         fileContext(generalActions ? *m.addMenu("Selection") : m, names);
@@ -292,15 +326,18 @@ void menu(QPoint point, bool generalActions = false) {
             m.addAction(icon("link"), "Copy location\tCtrl+Shift+C", this, [this] { copyLocation({}); });
         m.addAction(icon("terminal"), "Open terminal here\tF4", this, [this] { terminal(); });
         m.addAction(icon("pin"),
-                    pinned().contains(path) ? "Unpin this folder\tCtrl+D" : "Pin this folder\tCtrl+D", this,
-                    [this] { favorite(); });
+                    pinned().contains(currentFolder()) ? "Unpin this folder\tCtrl+D"
+                                                       : "Pin this folder\tCtrl+D",
+                    this, [this] { favorite(); });
         m.addSeparator();
         fillViewMenu(*m.addMenu(icon("list"), "View"));
         fillSortMenu(*m.addMenu("Sort by"));
         m.addAction("Select all\tCtrl+A", this, [this] { active()->selectAll(); });
         m.addAction(icon("refresh"), "Refresh\tF5", this, [this] { load(true); });
-        if (generalActions)
+        if (generalActions) {
+            m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
             menuBarToggle(m);
+        }
     }
     addExtensionActions(m, generalActions ? "actions" : "context", ctx);
     m.addSeparator();

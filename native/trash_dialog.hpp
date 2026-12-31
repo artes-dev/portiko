@@ -3,6 +3,12 @@
 
 struct TrashModel : QAbstractTableModel {
     QList<Trash::Item> items;
+    QString mount, address;
+    QString displayPath(const QString &local) const {
+        if (!address.isEmpty() && (local == mount || local.startsWith(mount + "/")))
+            return local == mount ? address : Locations::child(address, local.mid(mount.size() + 1));
+        return local;
+    }
     int rowCount(const QModelIndex &parent = {}) const override {
         return parent.isValid() ? 0 : items.size();
     }
@@ -22,7 +28,7 @@ struct TrashModel : QAbstractTableModel {
             return Entry{item.name(), 0, 0, 0, item.kind}.symbol();
         if (role == Qt::ToolTipRole)
             return item.original.isEmpty() ? "Original location unavailable"
-                                           : item.original.toHtmlEscaped();
+                                           : displayPath(item.original).toHtmlEscaped();
         if (role == Qt::UserRole && col == 2)
             return item.kind ? -1LL : item.size;
         if (role == Qt::UserRole && col == 3)
@@ -32,7 +38,8 @@ struct TrashModel : QAbstractTableModel {
         if (col == 0)
             return item.name();
         if (col == 1)
-            return item.original.isEmpty() ? QString("Unknown") : QFileInfo(item.original).path();
+            return item.original.isEmpty() ? QString("Unknown")
+                                           : displayPath(QFileInfo(item.original).path());
         if (col == 2)
             return item.kind ? QString("—") : bytes(item.size);
         return item.deleted.isValid() ? item.deleted.toString("MMM d, yyyy   HH:mm") : QString("—");
@@ -48,6 +55,11 @@ struct TrashModel : QAbstractTableModel {
 // from Trash internals. All disk access happens off the GUI thread.
 struct TrashDialog : QDialog {
     QStringList volumes;
+    using Sources = QList<QPair<QString, QString>>;
+    QComboBox *source = new PreferenceChoice;
+    QPushButton *up;
+    QList<Trash::Item> trail;
+    bool remote() const { return source->currentIndex() > 0; }
     TrashModel model;
     QSortFilterProxyModel proxy;
     QTreeView *view = new QTreeView;
@@ -58,7 +70,8 @@ struct TrashDialog : QDialog {
     QPushButton *refresh, *restore, *empty, *doneButton;
     bool busy = false, writing = false;
 
-    explicit TrashDialog(QWidget *parent, QStringList drives, bool emptyOnOpen = false)
+    explicit TrashDialog(QWidget *parent, QStringList drives, bool emptyOnOpen = false, Sources shares = {},
+                         QString initial = {})
         : QDialog(parent), volumes(std::move(drives)) {
         setWindowTitle("Trash");
         setObjectName("trashDialog");
@@ -81,6 +94,31 @@ struct TrashDialog : QDialog {
         refresh = button("refresh", "", "Refresh Trash  F5", [this] { load(); });
         heading->addWidget(refresh);
         layout->addLayout(heading);
+
+        auto locations = row();
+        source->setObjectName("trashSource");
+        source->setAccessibleName("Trash location");
+        source->addItem(icon("drive"), "Local Trash");
+        source->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        for (const auto &[name, path] : shares) {
+            source->addItem(icon("cloud"), name + " · Read-only", path);
+            if (Locations::isUrl(name))
+                source->setItemData(source->count() - 1, name, Qt::UserRole + 1);
+        }
+        if (!initial.isEmpty() && !emptyOnOpen)
+            source->setCurrentIndex(qMax(0, source->findData(initial)));
+        source->setVisible(!shares.isEmpty());
+        locations->addWidget(source, 1);
+        up = button("up", "Up", "Parent folder", [this] {
+            if (!busy && !trail.isEmpty()) {
+                trail.removeLast();
+                filter->clear();
+                load();
+            }
+        });
+        up->hide();
+        locations->addWidget(up);
+        layout->addLayout(locations);
 
         proxy.setSourceModel(&model);
         proxy.setFilterKeyColumn(-1);
@@ -141,6 +179,24 @@ struct TrashDialog : QDialog {
         });
         connect(view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
                 [this] { updateControls(); });
+        connect(source, &QComboBox::currentIndexChanged, this, [this] {
+            trail.clear();
+            filter->clear();
+            model.replace({});
+            load();
+        });
+        connect(view, &QTreeView::activated, this, [this](QModelIndex index) {
+            if (!remote() || busy || !index.isValid())
+                return;
+            auto item = model.items.at(proxy.mapToSource(index).row());
+            if (item.kind != 1)
+                return;
+            trail.append(item);
+            filter->clear();
+            load();
+        });
+        connect(new QShortcut(QKeySequence("Alt+Up"), this), &QShortcut::activated, up,
+                &QPushButton::click);
         connect(new QShortcut(QKeySequence::Refresh, this), &QShortcut::activated, this,
                 [this] { load(); });
         connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, filter, [this] {
@@ -164,8 +220,11 @@ struct TrashDialog : QDialog {
         const auto total = model.rowCount();
         auto rows = selected();
         refresh->setEnabled(!busy);
-        empty->setEnabled(!busy && total > 0);
-        restore->setEnabled(!busy && !rows.isEmpty() &&
+        source->setEnabled(!busy);
+        up->setVisible(!trail.isEmpty());
+        up->setEnabled(!busy);
+        empty->setEnabled(!remote() && !busy && total > 0);
+        restore->setEnabled(!remote() && !busy && !rows.isEmpty() &&
                             std::all_of(rows.begin(), rows.end(),
                                         [](const auto &item) { return !item.original.isEmpty(); }));
         doneButton->setEnabled(!writing);
@@ -174,14 +233,18 @@ struct TrashDialog : QDialog {
         auto info = total == 1 ? QString("1 item") : QString("%1 items").arg(total);
         if (!rows.isEmpty())
             info += QString("  ·  %1 selected").arg(rows.size());
+        if (!trail.isEmpty())
+            info = fontMetrics().elidedText(trail.last().name(), Qt::ElideMiddle, 150) + "  ·  " + info;
         summary->setText(info);
         pages->setCurrentIndex(proxy.rowCount() ? 0 : 1);
-        placeholder->setText(total                 ? "No matching items"
-                             : message->isHidden() ? "Trash is empty"
-                                                   : "No items to show");
+        placeholder->setText(total                  ? "No matching items"
+                             : !message->isHidden() ? "No items to show"
+                             : !trail.isEmpty()     ? "Folder is empty"
+                             : remote()             ? "No remote Trash items found"
+                                                    : "Trash is empty");
     }
     void emptyTrash() {
-        if (busy || model.items.isEmpty())
+        if (remote() || busy || model.items.isEmpty())
             return;
         const int n = model.rowCount();
         QMessageBox box(QMessageBox::Warning, "Empty Trash",
@@ -247,13 +310,18 @@ struct TrashDialog : QDialog {
             if (emptyOnOpen)
                 emptyTrash();
         });
-        watcher->setFuture(QtConcurrent::run([paths = volumes, batch = std::move(batch), op] {
-            Result result;
-            for (const auto &item : batch)
-                if (!Trash::apply(item, op))
-                    ++result.failures;
-            result.listing = Trash::scan(paths);
-            return result;
-        }));
+        model.mount = source->currentData().toString();
+        model.address = source->currentData(Qt::UserRole + 1).toString();
+        auto paths = remote() ? QStringList{model.mount} : volumes;
+        auto scope = remote() ? Trash::Scope::Remote : Trash::Scope::Local;
+        watcher->setFuture(QtConcurrent::run(
+            [paths, scope, folder = trail.value(trail.size() - 1), batch = std::move(batch), op] {
+                Result result;
+                for (const auto &item : batch)
+                    if (!Trash::apply(item, op))
+                        ++result.failures;
+                result.listing = folder.bin ? Trash::children(folder) : Trash::scan(paths, scope);
+                return result;
+            }));
     }
 };

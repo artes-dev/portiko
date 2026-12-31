@@ -17,6 +17,8 @@ ExtensionContext extensionContext() const {
 }
 
 void addExtensionActions(QMenu &menu, const QString &placement, const ExtensionContext &ctx) {
+    if (readOnlyLocation())
+        return;
     if (!actionCache)
         actionCache = Extension::actions(pluginPath, prefs);
     bool first = true;
@@ -79,6 +81,8 @@ void plugins() {
 void runExtension(const Extension &e, const ExtensionCommand &cmd, const ExtensionContext &ctx,
                   const QJsonObject &inputs) {
     const auto mode = e.input(prefs);
+    if (!requireFolder())
+        return;
     if (!cmd.matches(ctx, mode) || path != ctx.directory || (cmd.viewFiles && selection() != ctx.names)) {
         problem("This extension command is no longer available for the current selection.");
         return;

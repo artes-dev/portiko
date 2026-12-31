@@ -41,13 +41,15 @@ void populateMenuBar(QMenu &m, const QString &location) {
     const auto ctx = extensionContext();
     const auto &names = ctx.names;
     if (location == "file") {
-        m.addAction(icon("plus"), "New tab\tCtrl+T", this, [this] { addTab(path); });
-        fillNewMenu(*m.addMenu(icon("folder"), "Create new"), ctx);
+        m.addAction(icon("plus"), "New tab\tCtrl+T", this, [this] { addTab(currentFolder()); });
+        auto create = m.addMenu(icon("folder"), "Create new");
+        create->setEnabled(!readOnlyLocation());
+        fillNewMenu(*create, ctx);
         m.addSeparator();
         m.addAction("Properties\tAlt+Enter", this, [this, names] { properties(names); });
         m.addAction("Close tab\tCtrl+W", this, [this] { closeTab(tabs->currentIndex()); });
     } else if (location == "edit") {
-        m.addAction("Cut\tCtrl+X", this, [this] { copy(true); })->setEnabled(!names.isEmpty());
+        m.addAction("Cut\tCtrl+X", this, [this] { copy(true); })->setEnabled(!readOnlyLocation() && !names.isEmpty());
         m.addAction(icon("copy"), "Copy\tCtrl+C", this, [this] {
              copy(false);
          })->setEnabled(!names.isEmpty());
@@ -72,6 +74,7 @@ void populateMenuBar(QMenu &m, const QString &location) {
          })->setEnabled(forward->isEnabled());
         m.addAction(icon("up"), "Parent folder\tAlt+Up", this, [this] { up(); });
         m.addAction(icon("home"), "Home\tAlt+Home", this, [this] { navigate(home()); });
+        m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
         m.addAction(icon("trash"), "Trash", this, [this] { openTrash(); });
         m.addAction("Edit location\tCtrl+L", this, [this] { editPath(); });
     } else if (location == "tools") {

@@ -109,11 +109,17 @@ To switch back, use the desktop ID you saved in place of `bloodfile.desktop`. Fo
 
 ## Requirements and storage
 
-A release archive runs on a matching Linux architecture with compatible glibc, libstdc++, OpenMP and Qt 6 libraries (Widgets, Network, Concurrent, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, curl, CA certificates, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
+A release archive runs on a matching Linux architecture with compatible glibc, libstdc++, OpenMP and Qt 6 libraries (Widgets, Network, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, curl, CA certificates, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
 
 The installer includes Image Tools, Duplicate Finder, Git Companion and Archive Inspector. Image Tools and its tests use Pillow 9.1+ with WebP support. The `--install-deps` option includes `python-pillow` on Arch and CachyOS, `python3-pil` on Debian and Ubuntu, or `python3-pillow` on Fedora. If Pillow is missing the installer warns you and leaves the other features available. All four tools work with `--offline`.
 
 Install Ark for archive actions and a terminal emulator for the terminal shortcut. These desktop integrations are optional.
+
+### Optional desktop services
+
+For the [network and drive features](docs/guide.md#network-folders-and-kio) in the source build, install **KIO Fuse**, the relevant **KIO workers**, **kioclient** and **UDisks2** on the host. On CachyOS or Arch, use `sudo pacman -S --needed kio-fuse kio-extras kde-cli-tools udisks2`. On Debian or Ubuntu, use `sudo apt install kio-fuse kio-extras kde-cli-tools udisks2`. Use a desktop session with a D-Bus session bus and an authorization agent for protected mounts. Local browsing and existing Linux mounts work without these services.
+
+### Local files
 
 | Default path | Contents |
 | --- | --- |

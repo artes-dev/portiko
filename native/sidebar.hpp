@@ -3,6 +3,7 @@
 struct Place {
     QString section, name, symbol, folder, id;
     QString mountId, fs, device;
+    std::optional<Devices::Volume> offline;
     bool canUnmount = false;
     Place(QString section = {}, QString name = {}, QString symbol = {}, QString folder = {})
         : section(section), name(name), symbol(symbol), folder(folder) {
@@ -20,7 +21,9 @@ QStringList pinned() {
 }
 void favorite(QString folder = {}) {
     if (folder.isEmpty())
-        folder = path;
+        folder = currentFolder();
+    else
+        folder = publicLocation(folder);
     if (owner) {
         owner->favorite(folder);
         return;
@@ -58,7 +61,8 @@ static QList<Place> driveEntries(const QByteArray &snapshot) {
         bool block = device.startsWith("/dev/");
         if (block)
             ++users[device];
-        bool net = fs == "fuse.rclone" || fs == "fuse.sshfs" || fs.startsWith("nfs") || fs == "cifs";
+        bool net = fs == "fuse.rclone" || fs == "fuse.sshfs" || fs.startsWith("nfs") || fs == "cifs" ||
+                   fs == "smb3" || fs == "davfs" || fs == "fuse.davfs" || fs == "fuse.s3fs";
         auto folder = decode(fields[4]);
         bool volume = block && (folder.startsWith("/mnt/") || folder.startsWith("/media/") ||
                                 folder.startsWith("/run/media/"));
@@ -88,14 +92,88 @@ static QList<Place> drives() {
     return driveEntries(file.open(QFile::ReadOnly) ? file.readAll() : QByteArray{});
 }
 
-void openTrash(bool empty = false) {
+Devices::Volumes mountable;
+QTimer driveRefresh;
+int driveRequest = 0;
+QStringList knownMounts;
+void refreshDrives(bool explicitRequest = false) {
+    Devices::discover(
+        this, [this, request = ++driveRequest, explicitRequest](Devices::Volumes next, QString error) {
+            if (request != driveRequest)
+                return;
+            if (explicitRequest && !error.isEmpty())
+                say("UDisks2 is unavailable. " + error);
+            QStringList ids;
+            for (const auto &drive : drives())
+                ids << drive.mountId;
+            if (explicitRequest || knownMounts != ids || next != mountable) {
+                knownMounts = ids;
+                mountable = std::move(next);
+                sidebar();
+            }
+        });
+}
+void watchDrives() {
+    driveRefresh.setSingleShot(true);
+    driveRefresh.setInterval(200);
+    connect(&driveRefresh, &QTimer::timeout, this, [this] { refreshDrives(); });
+    for (const auto &drive : drives())
+        knownMounts << drive.mountId;
+    auto bus = QDBusConnection::systemBus();
+    for (auto signal : {"InterfacesAdded", "InterfacesRemoved"})
+        bus.connect(Devices::service, Devices::objectRoot, Devices::manager, signal, &driveRefresh,
+                    SLOT(start()));
+    bus.connect(Devices::service, {}, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                QStringList{Devices::filesystem}, {}, &driveRefresh, SLOT(start()));
+    refreshDrives();
+}
+enum class MountAction { Only, Open, Tab, Split };
+void mountDrive(const Place &item, MountAction action) {
+    if (!item.offline || mutation || (other && other->mutation))
+        return say("Wait for the current operation to finish");
+    QPointer<Window> target = sidebarTarget();
+    mutation = true;
+    say("Mounting " + item.name + "…");
+    Devices::mount(this, *item.offline,
+                   [this, action, target, gen = target->generation](QString folder, QString error) {
+                       mutation = false;
+                       refreshDrives();
+                       if (folder.isEmpty()) {
+                           say("Drive not mounted");
+                           return problem(error);
+                       }
+                       say("Mounted at " + folder);
+                       if (!target || target->generation != gen)
+                           return;
+                       if (action == MountAction::Open)
+                           target->navigate(folder);
+                       else if (action == MountAction::Tab)
+                           target->addTab(folder);
+                       else if (action == MountAction::Split)
+                           openSplit(folder, target);
+                   });
+}
+
+void openTrash(bool empty = false, QString initial = {}) {
     auto host = owner ? owner : this;
     host->highlight("trash:/");
     QStringList volumes;
-    for (const auto &drive : drives())
+    TrashDialog::Sources shares;
+    for (const auto &drive : drives()) {
         if (drive.symbol == "drive" && drive.device.startsWith("/dev/"))
             volumes << drive.folder;
-    TrashDialog dialog(this, volumes, empty);
+        else if (drive.symbol == "cloud")
+            shares.append({drive.folder, drive.folder});
+    }
+    auto target = host->sidebarTarget();
+    if (!target->remote.isEmpty() && !target->readOnlyLocation())
+        shares.append({target->remote, target->path});
+    if (!initial.isEmpty() && std::none_of(shares.begin(), shares.end(),
+                                           [&](const auto &share) { return share.second == initial; })) {
+        host->highlight();
+        return say("This share is no longer mounted");
+    }
+    TrashDialog dialog(this, volumes, empty, shares, initial);
     dialog.exec();
     host->highlight();
 }
@@ -147,6 +225,7 @@ void releaseDrive(const Place &item, bool eject) {
                     browser->navigate(home());
             }
             sidebar();
+            refreshDrives();
             say("Drive disconnected");
         },
         [this](QString message) {
@@ -169,7 +248,7 @@ void editPlace(Place item) {
     name->setObjectName("placeLabel");
     name->setPlaceholderText("Use folder name");
     form->addRow("Label", name);
-    auto folder = new QLineEdit(adding ? sidebarTarget()->path : item.folder);
+    auto folder = new QLineEdit(adding ? sidebarTarget()->currentFolder() : item.folder);
     folder->setObjectName("placeLocation");
     auto line = row();
     line->addWidget(folder);
@@ -208,10 +287,10 @@ void editPlace(Place item) {
         auto dest = folder->text();
         if (dest == "~" || dest.startsWith("~/"))
             dest.replace(0, 1, home());
-        dest = QDir::cleanPath(dest);
+        dest = Locations::isUrl(dest) ? Locations::normalize(dest) : QDir::cleanPath(dest);
         auto entries = pinned();
-        if (!QDir::isAbsolutePath(dest) || !QFileInfo(dest).isDir()) {
-            error->setText("Choose an existing folder with an absolute path.");
+        if (!Locations::isUrl(dest) && (!QDir::isAbsolutePath(dest) || !QFileInfo(dest).isDir())) {
+            error->setText("Choose an existing folder or a KIO URL without a password.");
             error->show();
             return;
         }
@@ -258,10 +337,23 @@ void sidebarMenu(QPoint global, Place item) {
     };
     if (item.trash()) {
         menu.addAction(icon("trash"), "Open Trash", this, [this] { openTrash(); });
+        menu.addAction(icon("cloud"), "Browse KDE Trash", target,
+                       [target] { target->navigate("trash:/"); });
         menu.addAction("Empty Trash…", this, [this] { openTrash(true); });
+        menu.addSeparator();
+    } else if (item.offline) {
+        menu.addAction(icon("drive"), "Mount", this, [this, item] { mountDrive(item, MountAction::Only); });
+        menu.addAction("Mount and Open", this, [this, item] { mountDrive(item, MountAction::Open); });
+        menu.addAction(icon("plus"), "Open in New Tab", this,
+                       [this, item] { mountDrive(item, MountAction::Tab); });
+        menu.addAction(icon("panel"), "Open in Split View", this,
+                       [this, item] { mountDrive(item, MountAction::Split); });
         menu.addSeparator();
     } else if (!folder.isEmpty()) {
         if (item.drive()) {
+            if (item.symbol == "cloud")
+                menu.addAction(icon("trash"), "Browse Remote Trash…", this,
+                               [this, folder] { openTrash(false, folder); });
             auto unmount = menu.addAction("Unmount", this, [this, item] { releaseDrive(item, false); });
             unmount->setEnabled(item.canUnmount);
             if (item.canUnmount && (item.fs == "iso9660" || item.fs == "udf"))
@@ -275,11 +367,14 @@ void sidebarMenu(QPoint global, Place item) {
         menu.addAction(icon("plus"), "Open in New Tab", this, [=] { target->addTab(folder); });
         menu.addAction("Open in New Window", this, [=, this] { launch(bin, {folder}, home()); });
         menu.addAction(icon("panel"), "Open in Split View", this, [=, this] { openSplit(folder, target); });
-        menu.addAction(icon("terminal"), "Open Terminal Here", this, [=, this] { terminal(folder); });
-        menu.addAction("Properties", this, [=, this] { properties({folder}); });
+        if (!Locations::isUrl(folder)) {
+            menu.addAction(icon("terminal"), "Open Terminal Here", this, [=, this] { terminal(folder); });
+            menu.addAction("Properties", this, [=, this] { properties({folder}); });
+        }
         menu.addSeparator();
         menu.addAction(icon("link"), "Copy Location", this, [=, this] { copyLocation({folder}); });
-        target->pasteAction(menu, folder, "Paste into Folder");
+        if (!Locations::isUrl(folder))
+            target->pasteAction(menu, folder, "Paste into Folder");
         menu.addSeparator();
         if (!item.drive())
             menu.addAction("Edit…", this, [=, this] { editPlace(item); });
@@ -296,6 +391,8 @@ void sidebarMenu(QPoint global, Place item) {
         });
     } else {
         menu.addAction(icon("plus"), "Add Entry…", this, [this] { editPlace({}); });
+        menu.addAction(icon("cloud"), "Connect to Server…", target,
+                       [target] { target->connectToServer(); });
     }
     if (!item.section.isEmpty()) {
         auto key = "sidebar/sections/" + item.section;
@@ -321,7 +418,7 @@ void sidebarMenu(QPoint global, Place item) {
             action->setCheckable(true);
             action->setChecked(size == current);
         }
-        menu.addAction("Refresh Drives", this, [this] { sidebar(); });
+        menu.addAction("Refresh Drives", this, [this] { refreshDrives(true); });
         const bool locked = prefs.value("sidebar/locked", true).toBool();
         menu.addAction(locked ? "Unlock Panels" : "Lock Panels", this, [this, locked] {
             prefs.setValue("sidebar/locked", !locked);
@@ -406,8 +503,15 @@ void sidebar() {
                     item.folder = prefs.value(prefix + "folder", item.folder).toString();
             }
             auto b = button(
-                item.symbol, item.name, item.trash() ? "View and empty Trash" : item.folder,
+                item.symbol, item.name,
+                item.offline   ? "Mount and open " + item.device
+                : item.trash() ? "View and empty Trash"
+                               : item.folder,
                 [this, item] {
+                    if (item.offline) {
+                        highlight();
+                        return mountDrive(item, MountAction::Open);
+                    }
                     if (item.trash())
                         return openTrash();
                     sidebarTarget()->navigate(item.folder);
@@ -448,13 +552,25 @@ void sidebar() {
     standard("image", "Pictures", P::PicturesLocation);
     standard("music", "Music", P::MusicLocation);
     standard("video", "Videos", P::MoviesLocation);
+    defaults << Place("Places", "Network", "cloud", "remote:/");
     defaults << Place("Places", "Trash", "trash", "trash:/");
     group("Places", defaults);
     QList<Place> bookmarks;
     for (const auto &folder : pinned())
         bookmarks << Place("Pinned", labelOf(folder), "pin", folder);
     group("Pinned", bookmarks);
-    group("Drives", drives());
+    auto devices = drives();
+    for (const auto &volume : mountable) {
+        if (std::any_of(devices.cbegin(), devices.cend(),
+                        [&](const Place &p) { return p.device == volume.device; }))
+            continue;
+        Place item("Drives", volume.label + " · Mount", "drive",
+                   "udisks:" + (volume.uuid.isEmpty() ? volume.object : volume.uuid));
+        item.device = volume.device;
+        item.offline = volume;
+        devices << item;
+    }
+    group("Drives", devices);
     if (!places->count())
         places->addWidget(button(
             "eye", "Show All Entries", "Show hidden sidebar entries",
@@ -469,15 +585,15 @@ void sidebar() {
 }
 
 void highlight(QString selected = {}) {
-    pin->setChecked(pinned().contains(path));
+    pin->setChecked(pinned().contains(currentFolder()));
     if (owner) {
         owner->highlight();
         return;
     }
     if (other)
-        other->pin->setChecked(pinned().contains(other->path));
+        other->pin->setChecked(pinned().contains(other->currentFolder()));
     if (selected.isEmpty())
-        selected = sidebarTarget()->path;
+        selected = sidebarTarget()->currentFolder();
     for (int i = 0; i < places->count(); i++) {
         if (auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget()))
             b->setChecked(b->property("folder").toString() == selected);

@@ -24,6 +24,7 @@ static void loaded(Window &window) {
 }
 
 #include "sidebar_checks.hpp"
+#include "storage_checks.hpp"
 #include "design_checks.hpp"
 #include "extension_checks.hpp"
 #include "bundled_checks.hpp"
@@ -183,7 +184,8 @@ static void testGrid(const QString &base) {
 
 int main(int argc, char **argv) {
     // The window launches itself with worker flags. Delegate those to the real Blood executable.
-    if (argc > 1) {
+    const bool storage = argc == 2 && QByteArray(argv[1]) == "--test-storage";
+    if (argc > 1 && !storage) {
         execv("build/bloodfile", argv);
         return 1;
     }
@@ -205,6 +207,10 @@ int main(int argc, char **argv) {
         expect(f.open(QIODevice::WriteOnly), "Cannot make test files");
         f.write("# Title\n\n");
         f.write(QByteArray("A paragraph.\n\n").repeated(90));
+    }
+    if (storage) {
+        testStorage(dir.path());
+        return 0;
     }
     Window w(dir.path());
     w.show();

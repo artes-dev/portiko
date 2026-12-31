@@ -33,7 +33,9 @@ inline int childDir(int parent, const char *name) {
 }
 struct Bin {
     Directory files, info;
-    explicit Bin(int parent) : files(childDir(parent, "files")), info(childDir(parent, "info")) {}
+    const bool remote;
+    explicit Bin(int parent, bool remote)
+        : files(childDir(parent, "files")), info(childDir(parent, "info")), remote(remote) {}
 };
 
 struct Identity {
@@ -48,6 +50,7 @@ struct Identity {
 
 struct Item {
     std::shared_ptr<Bin> bin;
+    std::shared_ptr<Directory> parent;
     QByteArray key;
     Identity payload, metadata;
     QString original;
@@ -126,7 +129,9 @@ template <typename F> bool forEntries(int fd, F visit) {
     }
 }
 
-inline Listing scan(QStringList volumes = {}) {
+enum class Scope { Local, Remote };
+inline Listing scan(QStringList volumes = {}, Scope scope = Scope::Local) {
+    const bool remote = scope == Scope::Remote;
     Listing out;
     QSet<QPair<quint64, quint64>> seen;
     auto add = [&](int parent, const QByteArray &name, QString volume) {
@@ -136,7 +141,7 @@ inline Listing scan(QStringList volumes = {}) {
         auto problem = [&] { out.problems << (volume.isEmpty() ? QString("Home") : volume); };
         if (!root.owned())
             return problem();
-        auto bin = std::make_shared<Bin>(root.fd);
+        auto bin = std::make_shared<Bin>(root.fd, remote);
         struct stat st{};
         if (!bin->files.owned() || !bin->info.owned() || fstat(bin->files.fd, &st))
             return problem();
@@ -164,27 +169,68 @@ inline Listing scan(QStringList volumes = {}) {
         if (!ok)
             problem();
     };
-    auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-    Directory home(open(QFile::encodeName(data), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-    if (home.fd >= 0)
-        add(home.fd, "Trash", {});
-    else if (errno != ENOENT)
-        out.problems << "Home";
+    if (!remote) {
+        auto data = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        Directory home(open(QFile::encodeName(data), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+        if (home.fd >= 0)
+            add(home.fd, "Trash", {});
+        else if (errno != ENOENT)
+            out.problems << "Home";
+    }
     const auto uid = QByteArray::number(geteuid());
     for (auto &path : volumes) {
         Directory drive(open(QFile::encodeName(path), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-        if (drive.fd < 0)
+        if (drive.fd < 0) {
+            if (remote)
+                out.problems << path;
             continue;
+        }
         Directory shared(childDir(drive.fd, ".Trash"));
         struct stat st{};
         if (shared.fd >= 0 && !fstat(shared.fd, &st) && (st.st_mode & S_ISVTX))
             add(shared.fd, uid, path);
         add(drive.fd, ".Trash-" + uid, path);
+        if (remote)
+            add(drive.fd, ".local/share/Trash", {});
     }
     out.problems.removeDuplicates();
     std::sort(out.items.begin(), out.items.end(), [](const Item &a, const Item &b) {
         return a.deleted != b.deleted ? a.deleted > b.deleted : a.key < b.key;
     });
+    return out;
+}
+
+// Browse remote folders by descriptor. A link or a replaced directory cannot
+// turn a double-click into traversal outside the selected Trash.
+inline Listing children(const Item &folder) {
+    Listing out;
+    if (!folder.bin || !folder.bin->remote || folder.kind != 1)
+        return out;
+    auto parent = folder.parent ? folder.parent->fd : folder.bin->files.fd;
+    auto dir = std::make_shared<Directory>(childDir(parent, folder.key.constData()));
+    struct stat current{};
+    if (dir->fd < 0 || fstat(dir->fd, &current) || Identity(current) != folder.payload) {
+        out.problems << folder.name();
+        return out;
+    }
+    if (!forEntries(dir->fd, [&](const QByteArray &key) {
+            struct stat st{};
+            if (fstatat(dir->fd, key, &st, AT_SYMLINK_NOFOLLOW))
+                return true;
+            Item item;
+            item.bin = folder.bin;
+            item.parent = dir;
+            item.key = key;
+            item.payload = Identity(st);
+            item.size = st.st_size;
+            item.kind = S_ISDIR(st.st_mode) ? 1 : S_ISLNK(st.st_mode) ? 2 : 0;
+            if (!folder.original.isEmpty())
+                item.original = folder.original + "/" + QFile::decodeName(key);
+            item.deleted = folder.deleted;
+            out.items.append(std::move(item));
+            return true;
+        }))
+        out.problems << folder.name();
     return out;
 }
 
@@ -209,6 +255,8 @@ inline bool matches(int parent, const QByteArray &name, Identity expected) {
 
 enum class Operation { Restore, Empty };
 inline bool apply(const Item &item, Operation op) {
+    if (!item.bin || item.bin->remote)
+        return false;
     auto &bin = *item.bin;
     auto info = item.infoName();
     if (!matches(bin.files.fd, item.key, item.payload) || !matches(bin.info.fd, info, item.metadata))

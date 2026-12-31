@@ -95,12 +95,32 @@ void clearLayout(QLayout *h) {
         delete item;
     }
 }
+#include "kio.hpp"
 void crumbsForPath() {
     auto h = static_cast<QHBoxLayout *>(crumbs->layout());
-    if (compact) {
+    if (compact || !remote.isEmpty()) {
         crumbButtons.clear();
         clearLayout(h);
-        auto current = button("", fontMetrics().elidedText(labelOf(path), Qt::ElideMiddle, 118), path,
+        const auto folder = currentFolder();
+        if (!compact) {
+            QStringList parents;
+            auto url = remote;
+            while (parents.size() < 2) {
+                auto up = Locations::parent(url);
+                if (up == url)
+                    break;
+                parents.prepend(up);
+                url = up;
+            }
+            for (const auto &parent : parents) {
+                h->addWidget(button(
+                    "", fontMetrics().elidedText(labelOf(parent), Qt::ElideMiddle, 88), parent,
+                    [this, parent] { navigate(parent); }, "crumb"));
+                h->addWidget(label("/", "meta"));
+            }
+        }
+        auto current = button(remote.isEmpty() ? "" : "cloud",
+                              fontMetrics().elidedText(labelOf(folder), Qt::ElideMiddle, 118), folder,
                               [this] { editPath(); });
         current->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         h->addWidget(current);
@@ -165,6 +185,10 @@ Tab &tab() {
     return pages[tabs->currentIndex()];
 }
 void addTab(QString p) {
+    p = Locations::normalize(publicLocation(p));
+    const bool invalid = p.isEmpty();
+    if (invalid)
+        p = home();
     Tab t;
     t.pos = 0;
     t.history.append({p, 0});
@@ -182,6 +206,8 @@ void addTab(QString p) {
             }
     });
     tabs->setTabButton(idx, QTabBar::RightSide, x);
+    if (invalid)
+        say("Invalid location. Use a URL without a password.");
 }
 void closeTab(int i) {
     if (pages.size() == 1) {
@@ -203,12 +229,21 @@ void navigate(QString dest) {
         dest = home();
     else if (dest.startsWith("~/"))
         dest = home() + dest.mid(1);
-    if (dest.startsWith("file://"))
-        dest = QUrl(dest).toLocalFile();
-    dest = QDir::cleanPath(QDir(path).absoluteFilePath(dest));
+    if (Locations::isUrl(dest)) {
+        dest = Locations::normalize(dest);
+        if (dest.isEmpty()) {
+            location->setText(currentFolder());
+            say("Invalid location. Use a URL without a password.");
+            return;
+        }
+    } else if (!remote.isEmpty() && QDir::isRelativePath(dest)) {
+        dest = Locations::child(remote, dest);
+    } else {
+        dest = publicLocation(QDir::cleanPath(QDir(path).absoluteFilePath(dest)));
+    }
     Tab &t = tab();
     t.history[t.pos].scroll = active()->verticalScrollBar()->value();
-    if (dest != path) {
+    if (dest != currentFolder()) {
         t.history.resize(++t.pos);
         t.history.append({dest, 0});
     }
@@ -227,15 +262,17 @@ void travel(int n) {
         scanner->waitForFinished(1);
 }
 void up() {
-    navigate(QDir::cleanPath(path + "/.."));
+    navigate(remote.isEmpty() ? QDir::cleanPath(path + "/..") : Locations::parent(remote));
 }
 void activate() {
     for (int i = 0; i < tabs->count(); ++i)
         tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
     auto &t = tab();
-    path = t.history[t.pos].path;
-    tabs->setTabText(tabs->currentIndex(), labelOf(path).replace("&", "&&"));
-    tabs->setTabToolTip(tabs->currentIndex(), path.toHtmlEscaped());
+    const auto folder = t.history[t.pos].path;
+    remote = Locations::isUrl(folder) ? folder : QString();
+    path = remote.isEmpty() ? folder : QString();
+    tabs->setTabText(tabs->currentIndex(), labelOf(folder).replace("&", "&&"));
+    tabs->setTabToolTip(tabs->currentIndex(), folder.toHtmlEscaped());
     back->setEnabled(t.pos > 0);
     forward->setEnabled(t.pos + 1 < t.history.size());
     search.clear();
@@ -350,6 +387,7 @@ void cancel(QProcess *&p) {
 }
 void load(bool keep = false, int scroll = 0) {
     ++generation;
+    connecting = false;
     answerBox->hide();
     reload.stop();
     cancel(scanner);
@@ -369,6 +407,7 @@ void load(bool keep = false, int scroll = 0) {
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());
     files.base = path;
+    newButton->setEnabled(!readOnlyLocation());
     say("Reading…");
     // A plain listing includes dotfiles so changing visibility is a local projection.
     // Recursive search still prunes hidden subtrees in the worker.
@@ -377,6 +416,38 @@ void load(bool keep = false, int scroll = 0) {
         refilter(query);
     else
         sorted.filter(query, hidden);
+    if (!remote.isEmpty() && path.isEmpty()) {
+        connecting = true;
+        counts();
+        say("Connecting…");
+        if (virtualArchive()) {
+            listVirtual(scroll);
+            return;
+        }
+        Locations::mount(
+            this, remote, [this, gen, keep, scroll](QString mounted, QString error, bool unavailable) {
+                if (gen != generation)
+                    return;
+                connecting = false;
+                if (mounted.isEmpty()) {
+                    if (!kioClient().isEmpty() && (unavailable || QUrl(remote).host().isEmpty())) {
+                        listVirtual(scroll);
+                        return;
+                    }
+                    info->setText("Unable to connect");
+                    say(error);
+                    return;
+                }
+                path = files.base = mounted;
+                newButton->setEnabled(!readOnlyLocation());
+                say("Reading…");
+                scanFolder(keep, scroll, gen);
+            });
+        return;
+    }
+    scanFolder(keep, scroll, gen);
+}
+void scanFolder(bool keep, int scroll, int gen) {
     const QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
     scanner = job(
         {"--scan", path, flags, search}, {},
@@ -396,11 +467,32 @@ void load(bool keep = false, int scroll = 0) {
             if (notice->text() == "Reading…")
                 say(sorted.rowCount() == 0 ? "No items here"
                                            : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
-            if (gen == generation)
+            if (gen == generation && remote.isEmpty())
                 watcher.addPath(path);
         },
-        [this](QString msg) {
+        [this, gen](QString msg) {
             scanner = nullptr;
+            if (!remote.isEmpty()) {
+                auto failed = path;
+                msg.replace(path, remote);
+                path.clear();
+                files.base.clear();
+                files.replace({});
+                newButton->setEnabled(false);
+                // A URL can name a document. Reveal it without auto-launching a downloaded file.
+                if (Locations::parent(remote) != remote && search.isEmpty()) {
+                    auto check = new QFutureWatcher<bool>(this);
+                    connect(check, &QFutureWatcherBase::finished, this, [this, check, failed, gen] {
+                        check->deleteLater();
+                        if (gen != generation || !check->result())
+                            return;
+                        tab().history[tab().pos].path = Locations::parent(remote);
+                        activate();
+                        selectedAfter = {QFileInfo(failed).fileName()};
+                    });
+                    check->setFuture(QtConcurrent::run([failed] { return QFileInfo(failed).isFile(); }));
+                }
+            }
             say(msg);
             if (files.rows.isEmpty())
                 info->setText("Unable to load");
@@ -417,6 +509,8 @@ void load(bool keep = false, int scroll = 0) {
 }
 void refreshGit() {
     cancel(gitStatus);
+    if (!remote.isEmpty() || path.isEmpty())
+        return;
     gitStatus = job(
         {"--git", path}, json({{"verb", "status"}}),
         [this](QByteArray data) {

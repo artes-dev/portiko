@@ -42,7 +42,7 @@ if $deps; then
     elif command -v apt-get >/dev/null; then
         packages+=(python3 python3-pil libglib2.0-bin qt6-qpa-plugins qt6-wayland libgomp1 poppler-utils)
         # Some releases, including Ubuntu 24.04, use a t64 suffix.
-        for lib in libqt6widgets6 libqt6network6 libqt6concurrent6 libqt6svg6; do
+        for lib in libqt6widgets6 libqt6network6 libqt6concurrent6 libqt6dbus6 libqt6svg6; do
             if apt-cache show "${lib}t64" 2>/dev/null | grep '^Package:' >/dev/null; then
                 packages+=("${lib}t64")
             else
@@ -73,7 +73,7 @@ if ! python3 -c 'from PIL import Image, features; assert Image.Resampling and fe
     echo "Image Tools needs Pillow 9.1+ with WebP support. Run ./install.sh --install-deps or see INSTALL.md." >&2
 fi
 if $source_install; then
-    pkg-config --exists Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent || {
+    pkg-config --exists Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent Qt6DBus || {
         echo "Missing Qt 6 development libraries. Run ./install.sh --install-deps." >&2
         exit 1
     }

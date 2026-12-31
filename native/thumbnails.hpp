@@ -83,7 +83,7 @@ struct GridThumbnails : QObject {
     void pump() {
         while (running < 2 && !waiting.empty()) {
             int row = waiting.dequeue();
-            if (!visibleIndex(row).isValid()) {
+            if (model.files.base.isEmpty() || !visibleIndex(row).isValid()) {
                 requested.remove(row);
                 continue;
             }

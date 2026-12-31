@@ -11,7 +11,7 @@ void shortcuts() {
         auto pt = idx.isValid() ? v->visualRect(idx).center() : v->viewport()->rect().center();
         menu(v->viewport()->mapToGlobal(pt));
     });
-    bind("Ctrl+T", [this] { addTab(path); });
+    bind("Ctrl+T", [this] { addTab(currentFolder()); });
     bind("Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
     bind("Ctrl+Tab", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
     bind("Ctrl+L", [this] { editPath(); });
@@ -45,12 +45,16 @@ void shortcuts() {
         if (address->currentIndex() && !prefs.value("editablePath", false).toBool())
             address->setCurrentIndex(0);
         else if (location->hasFocus())
-            location->setText(path);
+            location->setText(currentFolder());
         else if (answerBox->isVisible())
             answerBox->hide();
         else if (!filter->text().isEmpty())
             filter->clear();
-        else if (scanner) {
+        else if (connecting) {
+            ++generation;
+            connecting = false;
+            say("Stopped · F5 to reconnect");
+        } else if (scanner) {
             cancel(scanner);
             say("Stopped · F5 to reload");
         } else
@@ -59,7 +63,7 @@ void shortcuts() {
     });
 }
 void editPath() {
-    location->setText(path);
+    location->setText(currentFolder());
     address->setCurrentIndex(1);
     location->setFocus();
     location->selectAll();
@@ -68,6 +72,8 @@ void open(QModelIndex idx) {
     if (!idx.isValid())
         return;
     auto e = files.rows.at(sorted.mapToSource(idx).row());
+    if (path.isEmpty())
+        return openVirtual(e.name);
     auto full = QDir(path).filePath(e.name);
     if (e.kind == 1 || (e.kind == 2 && QFileInfo(full).isDir()))
         navigate(full);
@@ -238,6 +244,8 @@ void newMenu() {
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
     if (mutation)
         return;
+    if (!requireFolder())
+        return;
     if (dest.isEmpty())
         dest = path;
     mutation = true;
@@ -300,6 +308,8 @@ void setupRename() {
     };
 }
 void renameSelected() {
+    if (!requireFolder())
+        return;
     renameDelay.stop();
     auto view = active();
     const auto selected = view->selectionModel()->selectedRows();
@@ -326,6 +336,8 @@ void renameSelected() {
     }
 }
 void create(QString verb) {
+    if (!requireFolder())
+        return;
     auto names = selection();
     bool fromSelection = verb == "duplicate" || verb == "symlink";
     if (fromSelection && (names.size() != 1 || !search.isEmpty())) {
@@ -351,6 +363,8 @@ void create(QString verb) {
     perform(verb, names, name, folder);
 }
 void trash() {
+    if (!requireFolder())
+        return;
     auto names = selection();
     if (names.isEmpty() || !search.isEmpty())
         return;
@@ -361,6 +375,10 @@ void trash() {
         perform("trash", names);
 }
 void copy(bool cut) {
+    if (readOnlyLocation() && cut)
+        return;
+    if (path.isEmpty())
+        return copyLocation(selection());
     auto names = selection();
     if (names.isEmpty())
         return;
@@ -374,6 +392,8 @@ void copy(bool cut) {
     say(QString("%1 items on clipboard").arg(names.size()));
 }
 void paste(const QMimeData *d, QString dest, bool allowMove) {
+    if (!requireFolder())
+        return;
     if (!d || !d->hasUrls())
         return;
     bool move = allowMove && d->data("application/x-kde-cutselection") == "1";

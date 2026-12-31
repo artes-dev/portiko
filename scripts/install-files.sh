@@ -48,7 +48,7 @@ exe="$prefix/bin/portiko"
 tmp=$(mktemp "$root/share/applications/.bloodfile.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 while IFS= read -r line; do
-    if [[ "$line" == Exec=* ]]; then printf 'Exec=%s %%f\n' "$exe"
+    if [[ "$line" == Exec=* ]]; then printf 'Exec=%s %%u\n' "$exe"
     else printf '%s\n' "$line"; fi
 done < bloodfile.desktop > "$tmp"
 chmod 644 "$tmp"

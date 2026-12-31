@@ -18,7 +18,8 @@ void startSession(QString start) {
     if (start.isEmpty() && startup == "restore") {
         QSignalBlocker guard(tabs);
         for (const auto &folder : prefs.value("session/folders").toStringList())
-            if (QDir::isAbsolutePath(folder))
+            if (QDir::isAbsolutePath(folder) ||
+                (Locations::isUrl(folder) && !Locations::normalize(folder).isEmpty()))
                 addTab(folder);
         if (!pages.empty()) {
             tabs->setCurrentIndex(qBound(0, prefs.value("session/active").toInt(), tabs->count() - 1));
@@ -32,8 +33,9 @@ void startSession(QString start) {
 }
 
 void updateAddress() {
-    setWindowTitle((prefs.value("fullTitle", false).toBool() ? path : labelOf(path)) + " — Portiko");
-    location->setText(path);
+    const auto folder = currentFolder();
+    setWindowTitle((prefs.value("fullTitle", false).toBool() ? folder : labelOf(folder)) + " — Portiko");
+    location->setText(folder);
     address->setCurrentIndex(prefs.value("editablePath", false).toBool());
     crumbsForPath();
 }
@@ -207,7 +209,7 @@ void settings(bool assistantPage = false) {
     group("WHEN NO FOLDER IS SPECIFIED");
     auto startup = choice("startup", "Open", {"Home folder", "Custom folder", "Restore previous tabs"},
                           {"home", "custom", "restore"});
-    auto startFolder = picker("startFolder", "Absolute path to a folder", true);
+    auto startFolder = picker("startFolder", "Absolute folder path or KIO URL", true);
     auto togglePicker = [=] {
         const bool enabled = startup->currentData() == "custom";
         startFolder->parentWidget()->setEnabled(enabled);
@@ -250,13 +252,19 @@ void settings(bool assistantPage = false) {
     nav->setCurrentRow(assistantPage ? nav->count() - 1 : 0);
     const auto saveAssistant = assistantSettings(dlg, v, buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, [&] {
+        if (Locations::isUrl(startFolder->text()) && Locations::normalize(startFolder->text()).isEmpty()) {
+            nav->setCurrentRow(startupPage);
+            problem("Use a valid URL without a password.");
+            return;
+        }
         if (startup->currentData() == "custom" &&
             (startup->currentData() != prefs.value("startup") ||
              startFolder->text() != prefs.value("startFolder").toString()) &&
+            !Locations::isUrl(Locations::normalize(startFolder->text())) &&
             (!QDir::isAbsolutePath(startFolder->text()) || !QFileInfo(startFolder->text()).isDir())) {
             nav->setCurrentRow(startupPage);
             startFolder->setFocus();
-            problem("Choose an existing folder with an absolute path.");
+            problem("Choose an existing folder or a KIO URL without a password.");
             return;
         }
         const QFileInfo terminalFile(terminalPath->text());

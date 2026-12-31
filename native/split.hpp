@@ -41,7 +41,7 @@ void compactHeader() {
     surface->findChild<QWidget *>("terminalKey")->setVisible(!narrow);
     surface->findChild<QWidget *>("terminalHint")->setVisible(!narrow);
     compact = narrow;
-    if (!path.isEmpty())
+    if (!currentFolder().isEmpty())
         crumbsForPath();
 }
 

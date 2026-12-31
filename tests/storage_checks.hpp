@@ -1,0 +1,138 @@
+// This process uses dbus-run-session with a private bus for BOTH connections.
+// It never sends a mount request to the system service.
+struct StorageService : QDBusVirtualObject {
+    QString root, uuid = "test-uuid", lastUrl;
+    int mounts = 0;
+    bool inserted = false;
+    const QString block = Devices::objectRoot + "/block_devices/pk_test";
+    QString introspect(const QString &) const override { return {}; }
+    bool handleMessage(const QDBusMessage &m, const QDBusConnection &bus) override {
+        if (m.member() == "mountUrl") {
+            lastUrl = m.arguments().first().toString();
+            auto url = QUrl(lastUrl);
+            if (url.host() == "denied.invalid")
+                return bus.send(
+                    m.createErrorReply("org.kde.KIOFuse.VFS.Error.CannotMount", "Access denied"));
+            auto dest = QDir::cleanPath(root + url.path());
+            if (url.host() == "slow.invalid") {
+                QTimer::singleShot(80, this, [bus, m, dest] { bus.send(m.createReply(dest)); });
+                return true;
+            }
+            return bus.send(m.createReply(dest));
+        }
+        if (m.member() == "GetManagedObjects") {
+            Devices::Objects objects;
+            if (inserted) {
+                QVariantMap info{{"Device", QByteArray("/dev/pk_test")},
+                                 {"IdLabel", "Test disk"},
+                                 {"IdUUID", uuid},
+                                 {"IdType", "ext4"},
+                                 {"IdUsage", "filesystem"}};
+                QList<QByteArray> points;
+                if (mounts)
+                    points.append(root.toUtf8());
+                auto &interfaces = objects[QDBusObjectPath(block)];
+                interfaces[Devices::service + ".Block"] = info;
+                interfaces[Devices::filesystem] = {{"MountPoints", QVariant::fromValue(points)}};
+                auto ignored = interfaces;
+                ignored[Devices::service + ".Block"]["HintIgnore"] = true;
+                objects[QDBusObjectPath(block + "2")] = ignored;
+            }
+            return bus.send(m.createReply(QVariant::fromValue(objects)));
+        }
+        if (m.member() == "Mount") {
+            expect(m.path() == block && m.signature() == "a{sv}" && m.interface() == Devices::filesystem,
+                   "Wrong UDisks mount arguments");
+            ++mounts;
+            return bus.send(m.createReply(root));
+        }
+        return false;
+    }
+};
+static void testStorage(const QString &base) {
+    expect(!qgetenv("DBUS_SESSION_BUS_ADDRESS").isEmpty() &&
+               qgetenv("DBUS_SYSTEM_BUS_ADDRESS") == qgetenv("DBUS_SESSION_BUS_ADDRESS"),
+           "Storage tests require a private bus");
+    StorageService service;
+    service.root = base;
+    qDBusRegisterMetaType<Devices::Interfaces>();
+    qDBusRegisterMetaType<Devices::Objects>();
+    qDBusRegisterMetaType<QList<QByteArray>>();
+    auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "fixture");
+    expect(bus.registerVirtualObject("/", &service, QDBusConnection::SubPath) &&
+               bus.registerService("org.kde.KIOFuse") && bus.registerService(Devices::service),
+           "Cannot start simulated desktop services");
+    const QString url = "sftp://user@demo.invalid/";
+    expect(Locations::normalize("sftp://user:secret@demo.invalid/").isEmpty() &&
+               Locations::normalize("file:///tmp/a%20b") == "/tmp/a b" &&
+               Locations::child(url, "file #1%") == url + "file%20%231%25" && Locations::parent(url) == url,
+           "URL validation or encoding failed");
+    Window w(url);
+    w.show();
+    auto ready = [&] {
+        expect(QTest::qWaitFor([&] { return !w.connecting && !w.scanner && !w.gitStatus; }, 3500),
+               "Remote navigation never finished");
+    };
+    ready();
+    expect(w.path == base && w.location->text() == url && w.sorted.rowCount() == 3,
+           "KIO startup did not scan the mounted folder");
+    w.favorite();
+    expect(w.pinned().contains(url) && !w.pinned().contains(base), "Saved temporary FUSE path");
+    w.copyLocation({"file #1%"});
+    expect(QApplication::clipboard()->text() == url + "file%20%231%25", "Copied local proxy path");
+    w.open(w.sorted.index(0, 0));
+    ready();
+    expect(w.path == base + "/subfolder" && w.currentFolder() == url + "subfolder", "KIO child URL lost");
+    w.up();
+    ready();
+    expect(w.currentFolder() == url, "KIO parent failed");
+    w.travel(-1);
+    ready();
+    expect(w.currentFolder() == url + "subfolder", "KIO Back failed");
+    w.navigate("sftp://u:secret@demo.invalid/");
+    expect(!w.currentFolder().contains("secret") && !service.lastUrl.contains("secret"),
+           "Password retained in a URL");
+    w.navigate("sftp://slow.invalid/");
+    w.navigate(QUrl::fromLocalFile(base + "/subfolder").toString());
+    ready();
+    QTest::qWait(120);
+    expect(w.remote.isEmpty() && w.path.endsWith("/subfolder"), "Stale mount reply replaced local folder");
+    w.navigate("sftp://denied.invalid/");
+    ready();
+    expect(w.path.isEmpty() && w.files.rows.isEmpty() && w.notice->text().contains("Access denied"),
+           "Failed connection left an active folder");
+    w.navigate("trash:/");
+    ready();
+    expect(w.readOnlyLocation() && w.sorted.rowCount() == 3, "KDE Trash unavailable or writable");
+    w.perform("mkdir", {}, "unwanted");
+    expect(!w.mutation && !QFileInfo::exists(base + "/unwanted"), "Trash accepted a write");
+    w.navigate(base + "/subfolder");
+    ready();
+    expect(QTest::qWaitFor([&] { return w.driveRequest > 0; }, 2000), "No drive discovery");
+    service.inserted = true;
+    auto signal = QDBusMessage::createSignal(Devices::objectRoot, Devices::manager, "InterfacesAdded");
+    signal << QDBusObjectPath(service.block) << QVariant::fromValue(Devices::Interfaces{});
+    bus.send(signal);
+    expect(QTest::qWaitFor([&] { return w.mountable.size() == 1; }, 3000), "Drive hotplug failed");
+    auto volume = w.mountable.first();
+    service.uuid = "replacement";
+    bool rejected = false;
+    Devices::mount(&w, volume,
+                   [&](QString mount, QString err) { rejected = mount.isEmpty() && !err.isEmpty(); });
+    expect(QTest::qWaitFor([&] { return rejected; }) && !service.mounts, "Mounted a swapped drive");
+    service.uuid = volume.uuid;
+    QPushButton *drive = nullptr;
+    for (int i = 0; i < w.places->count(); ++i) {
+        auto b = qobject_cast<QPushButton *>(w.places->itemAt(i)->widget());
+        if (b && b->property("placeName").toString().startsWith("Test disk"))
+            drive = b;
+    }
+    expect(drive, "Unmounted drive missing from sidebar");
+    drive->click();
+    expect(QTest::qWaitFor([&] { return w.path == base && !w.mutation && w.mountable.isEmpty(); }, 3000) &&
+               service.mounts == 1,
+           "Mount did not open the selected device or refresh the sidebar");
+    ready();
+    w.close();
+    puts("KIO URL navigation, stale replies, read-only Trash, hotplug and UDisks mounting passed");
+}

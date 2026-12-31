@@ -20,7 +20,7 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
         return 0
     }
     if cmd == "--help" {
-        std.sys.Stdio.write_out("Portiko file manager\nUsage: portiko [DIRECTORY]\n")?
+        std.sys.Stdio.write_out("Portiko file manager\nUsage: portiko [DIRECTORY | KIO_URL]\n")?
         return 0
     }
     if cmd == "--scan" && args.len() >= 2 {

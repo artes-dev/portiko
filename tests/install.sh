@@ -44,7 +44,7 @@ test "$dest/bin/portiko" -ef "$dest/bin/bloodfile"
 launcher="$dest/share/applications/bloodfile.desktop"
 grep -Fx 'Name=Portiko' "$launcher"
 grep -Fx 'Icon=portiko' "$launcher"
-grep -Fx "Exec=\"$dest/bin/portiko\" %f" "$launcher"
+grep -Fx "Exec=\"$dest/bin/portiko\" %u" "$launcher"
 icons="$dest/share/icons/hicolor"
 cmp assets/portiko/portiko.svg "$icons/scalable/apps/portiko.svg"
 for size in 16 22 32 48 64 128 256 512 1024; do

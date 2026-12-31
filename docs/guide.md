@@ -6,7 +6,7 @@
 
 | Key | Action |
 | --- | --- |
-| Ctrl+L | Edit the path, including relative paths and ~/ |
+| Ctrl+L | Enter a folder path, relative path, ~/ or KIO URL |
 | Ctrl+F | Filter loaded names. Press Enter to search below this directory. Esc exits search. |
 | Alt+Left / Right / Up / Home | Go back, forward, to parent or home |
 | Ctrl+T / Ctrl+W / Ctrl+Tab | Open, close or cycle tabs |
@@ -57,7 +57,7 @@ Right-click empty space to create, paste, change view or sorting and open a term
 
 ## Inspector
 
-Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy path** copies the full local path. The location button reveals the item in its folder.
+Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy path** copies the local path or KIO URL. The location button reveals the item in its folder.
 
 - Source and configuration previews include line numbers and syntax highlighting for common formats such as TOML, JSON, Python, C++ and Blood. Text previews read up to 32 KiB. Markdown previews use the bundled extension.
 - PDF previews use the local Poppler utilities. Use the arrows below the page to step through the document. Only the requested page is rendered. Selecting another file cancels the previous request.
@@ -78,7 +78,32 @@ Right-click a place, pinned folder or drive to open it in a new tab, window or s
 - Use the section menu to change icon sizes, refresh drives or unlock the sidebar for resizing.
 - **Unmount** asks for confirmation. Portiko disables it for the root filesystem and shared block devices. Optical media can offer **Eject**. The Partition Manager action opens the installed KDE utility for a local device.
 
-The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.
+### Network folders and KIO
+
+The source build adds KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
+
+Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
+
+```sh
+portiko 'sftp://user@host/home/user/'
+portiko 'smb://server/share/'
+portiko 'webdavs://server.example.org/documents/'
+portiko 'zip:/home/user/Downloads/example.zip/'
+```
+
+Let KDE prompt for credentials. Portiko rejects passwords embedded in URLs. Bookmarks and restored tabs save the URL, so avoid putting tokens in it. Use **Ctrl+D** to pin the folder. **Esc** stops waiting for a connection and **F5** retries or refreshes it.
+
+KIO Fuse exposes a filesystem path to Portiko's file tools. Available operations depend on the server and the installed KIO worker. Git probing is skipped for KIO URLs. Virtual folders such as ZIP and TAR archives can use a read-only listing through `kioclient`. Open an item to enter a folder or launch its associated application.
+
+### Mount a drive
+
+Click a filesystem marked **Mount** under **Drives** to mount it and open the folder. Right-click for **Mount** without navigating, **Open in New Tab** or **Open in Split View**. UDisks2 handles authorization. Plugging in a device only refreshes the list. To rescan, right-click the Drives heading and choose **Refresh Drives**. Unlock encrypted volumes through the desktop first.
+
+### Browse remote Trash
+
+Right-click a mounted network drive and choose **Browse Remote Trash…**. Alternatively, open the root of a share or a remote home folder via KIO, click **Trash** and choose that location from the selector. Double-click a trashed folder to browse its contents. Use **Alt+Up** to go back. Right-click **Trash → Browse KDE Trash** to browse `trash:/` in the file view.
+
+Portiko reads freedesktop Trash directories (`.Trash-$UID`, `.Trash/$UID` and `.local/share/Trash`) on the selected share. The server must expose those directories and permit access. Provider-specific recycle bins outside the filesystem are not included. Remote listings are read-only. **Restore** and **Empty Trash** act only on Local Trash. A failed Trash request never falls back to permanent deletion.
 
 ## Ask about files
 
@@ -188,7 +213,7 @@ Use `make install` to install the app without provisioning a model. The prefix d
 
 ## Verification
 
-`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. GIO's trash test needs a checkout on a filesystem with Trash support.
+`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
 
 Run either of these optional desktop checks from the source root. The first exercises a real model. The second uses OpenSSL, a temporary HTTPS endpoint and a dummy credential.
 

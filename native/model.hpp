@@ -27,6 +27,8 @@ struct Entry {
             return "Link";
         if (kind == 3)
             return "Device";
+        if (kind == 4)
+            return "KIO item";
         auto e = ext();
         if (name.endsWith(".tar." + e, Qt::CaseInsensitive))
             return "TAR." + e.left(8).toUpper();
@@ -95,7 +97,7 @@ struct Files : QAbstractTableModel {
             case 2:
                 return e.type();
             case 3:
-                return e.kind == 1 ? QString("—") : bytes(e.size);
+                return e.kind == 1 || e.kind == 4 ? QString("—") : bytes(e.size);
             case 4:
             case 5: {
                 const auto timestamp = c == 4 ? e.modified : e.created;
@@ -134,6 +136,8 @@ struct Files : QAbstractTableModel {
     Qt::ItemFlags flags(const QModelIndex &i) const override {
         if (!i.isValid())
             return Qt::NoItemFlags;
+        if (base.isEmpty())
+            return QAbstractTableModel::flags(i);
         auto flags = QAbstractTableModel::flags(i) | Qt::ItemIsDragEnabled;
         if (!i.column())
             flags |= Qt::ItemIsEditable;
@@ -153,6 +157,8 @@ struct Files : QAbstractTableModel {
     QStringList mimeTypes() const override { return {"text/uri-list"}; }
     QMimeData *mimeData(const QModelIndexList &idx) const override {
         auto *m = new QMimeData;
+        if (base.isEmpty())
+            return m;
         QList<QUrl> urls;
         for (auto i : idx)
             if (!i.column())

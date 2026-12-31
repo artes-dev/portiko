@@ -61,6 +61,46 @@ static void testTrashWindow(Window &w, const QString &base) {
                QFileInfo::exists(fixture.filePath("second.md")),
            "Incorrect state after emptying");
     dialog.close();
+    const auto share = fixture.filePath("share");
+    const auto bin = share + "/.Trash-" + QString::number(geteuid());
+    expect(QDir().mkpath(bin + "/files/nested") && QDir().mkpath(bin + "/info"),
+           "Cannot create remote Trash fixture");
+    QFile meta(bin + "/info/nested.trashinfo");
+    expect(meta.open(QFile::WriteOnly), "Missing metadata");
+    meta.write("[Trash Info]\nPath=deleted%20folder\nDeletionDate=2026-01-01T00:00:00\n");
+    meta.close();
+    expect(QFile(bin + "/files/nested/note.txt").open(QFile::WriteOnly) &&
+               QFile::link(share, bin + "/files/nested/link"),
+           "Missing remote folder contents");
+    move("local.txt");
+    TrashDialog remote(&w, {}, false, {{"Shared drive", share}}, share);
+    remote.show();
+    auto wait = [&] {
+        expect(QTest::qWaitFor([&] { return !remote.busy; }, 1500), "Remote Trash timed out");
+    };
+    wait();
+    remote.view->selectAll();
+    expect(remote.remote() && remote.model.rowCount() == 1 && !remote.empty->isEnabled() &&
+               !remote.restore->isEnabled() && remote.model.items.first().name() == "deleted folder",
+           "Remote and local Trash mixed or remote writes enabled");
+    remote.view->activated(remote.proxy.index(0, 0));
+    wait();
+    expect(remote.model.rowCount() == 2 && remote.up->isVisible(), "Could not browse remote subfolder");
+    for (const auto &item : remote.model.items) {
+        expect(!Trash::apply(item, Trash::Operation::Empty) &&
+                   !Trash::apply(item, Trash::Operation::Restore),
+               "Remote Trash accepted a mutation");
+        if (item.kind == 2)
+            expect(Trash::children(item).items.isEmpty(), "Followed a link in remote Trash");
+    }
+    remote.up->click();
+    wait();
+    remote.source->setCurrentIndex(0);
+    wait();
+    expect(!remote.remote() && remote.model.rowCount() == 1 && remote.empty->isEnabled() &&
+               remote.model.items.first().name() == "local.txt",
+           "Did not return to local Trash");
+    remote.close();
     puts("Trash listing, filtering, restoring, refresh, cancellation and empty state passed");
 }
 

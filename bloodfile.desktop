@@ -2,7 +2,7 @@
 Name=Portiko
 GenericName=File Manager
 Comment=High-performance alternative to Dolphin with Git integration and file previews
-Exec=portiko %f
+Exec=portiko %u
 Icon=portiko
 Type=Application
 Terminal=false

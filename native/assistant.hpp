@@ -410,6 +410,8 @@ void answerFolder(QJsonObject intent, const QStringList &selected) {
         [this](QString msg) { showAnswer(msg); });
 }
 void askFiles() {
+    if (!requireFolder())
+        return;
     auto text = prompt->text().trimmed();
     if (mutation || thinking)
         return;

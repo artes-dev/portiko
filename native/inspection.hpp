@@ -94,7 +94,7 @@ void setupInspector() {
     actions->addSpacing(7);
     actions->addWidget(button("copy", "Copy path", "Copy full path", [this] {
         if (inspectedIndex().isValid()) {
-            QApplication::clipboard()->setText(inspectedFile);
+            QApplication::clipboard()->setText(publicLocation(inspectedFile));
             say("Path copied");
         }
     }));
@@ -302,6 +302,10 @@ void inspect() {
         return;
     }
     auto e = files.rows.at(sorted.mapToSource(ids.first()).row());
+    if (path.isEmpty()) {
+        details->setText(Locations::child(remote, e.name));
+        return;
+    }
     inspectedFile = QDir(path).filePath(e.name);
     propertiesBox->show();
     pic->setPixmap(e.symbol().pixmap(22, 22));
@@ -311,17 +315,17 @@ void inspect() {
         value->setToolTip(t ? dt.toString("yyyy-MM-dd HH:mm:ss") : "Unavailable");
     };
     fileName->setText(QFileInfo(e.name).fileName());
-    fileName->setToolTip(inspectedFile.toHtmlEscaped());
+    fileName->setToolTip(publicLocation(inspectedFile).toHtmlEscaped());
     typeValue->setText(e.kind == 0 && !e.ext().isEmpty()
                            ? (e.ext() == "pdf" ? "PDF document" : e.type() + " file")
                            : e.type());
     sizeValue->setText(e.kind == 1 ? "—" : bytes(e.size));
     date(modifiedValue, e.modified);
     date(createdValue, e.created);
-    auto location = QFileInfo(inspectedFile).absolutePath();
+    auto location = publicLocation(QFileInfo(inspectedFile).absolutePath());
     where->setText(fontMetrics().elidedText(labelOf(location), Qt::ElideMiddle, 140).replace("&", "&&"));
     where->setToolTip(location.toHtmlEscaped());
-    tagBar->setVisible(e.kind == 0 || e.kind == 1);
+    tagBar->setVisible(!readOnlyLocation() && (e.kind == 0 || e.kind == 1));
     editTags->setEnabled(false);
     editTags->setToolTip("Edit tags");
     if (!tagBar->isHidden())

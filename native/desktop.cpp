@@ -12,12 +12,16 @@
 #include "model.hpp"
 #include "thumbnails.hpp"
 #include "inspector.hpp"
+#include "locations.hpp"
+#include "devices.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
 static QString home() {
     return QDir::homePath();
 }
 static QString labelOf(QString path) {
+    if (Locations::isUrl(path))
+        return Locations::title(path);
     return path == "/" ? path : QFileInfo(path).fileName();
 }
 static QByteArray json(QJsonObject o) {
@@ -91,7 +95,8 @@ struct Window : QWidget {
     QStackedWidget *views = new QStackedWidget;
     QTabBar *tabs = new QTabBar;
     QVector<Tab> pages;
-    QString path, search, branchName, undoFolder;
+    QString path, remote, search, branchName, undoFolder;
+    bool connecting = false;
     QByteArray undo;
     QLineEdit *location = new QLineEdit, *filter = new QLineEdit, *prompt = new QLineEdit;
     QStackedWidget *address = new QStackedWidget;
@@ -238,7 +243,7 @@ struct Window : QWidget {
         tabs->setElideMode(Qt::ElideMiddle);
         tabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         strip->addWidget(tabs);
-        strip->addWidget(button("plus", "", "New tab  Ctrl+T", [this] { addTab(path); }));
+        strip->addWidget(button("plus", "", "New tab  Ctrl+T", [this] { addTab(currentFolder()); }));
         strip->addStretch();
         strip->addWidget(terminalButton =
                              button("terminal", "", "Terminal here  F4", [this] { terminal(); }));
@@ -465,7 +470,7 @@ struct Window : QWidget {
         connect(prompt, &QLineEdit::textChanged, this, [this] { positionKeycaps(); });
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
         connect(location, &QLineEdit::editingFinished, this, [this] {
-            location->setText(path);
+            location->setText(currentFolder());
             address->setCurrentIndex(prefs.value("editablePath", false).toBool());
         });
         connect(prompt, &QLineEdit::returnPressed, this, [this] { askFiles(); });
@@ -515,7 +520,7 @@ struct Window : QWidget {
                 if (other)
                     closeSplit();
                 else
-                    openSplit(path, this);
+                    openSplit(currentFolder(), this);
             });
             connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
                 if (!other || !now)
@@ -529,6 +534,8 @@ struct Window : QWidget {
         applyPreferences();
         sidebar();
         startSession(start);
+        if (!owner)
+            QTimer::singleShot(300, this, [this] { watchDrives(); });
         if (!owner)
             ResizeEdge::install(this);
     }
@@ -586,7 +593,10 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     app.setOrganizationName("Bloodfile");
     app.setDesktopFileName("bloodfile");
     setApplicationTheme(QSettings().value("theme").toString() == "light");
-    Window window(*folder ? QFileInfo(QString::fromUtf8(folder)).absoluteFilePath() : QString());
+    QString start = QString::fromUtf8(folder);
+    if (!start.isEmpty() && !Locations::isUrl(start))
+        start = QFileInfo(start).absoluteFilePath();
+    Window window(start);
     window.show();
     if (window.scanner)
         window.scanner->waitForFinished(0);

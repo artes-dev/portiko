@@ -1,6 +1,6 @@
 CXX ?= c++
 RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
-QT := Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent
+QT := Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent Qt6DBus
 CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++20 -fPIC -Wall -Wextra -fvisibility=hidden
 TARGET := build/bloodfile
@@ -30,6 +30,7 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	build/test-extension-manifest
 	QT_QPA_PLATFORM=offscreen build/test-inspector
 	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences
+	QT_QPA_PLATFORM=offscreen timeout 20 dbus-run-session -- sh -c 'export DBUS_SYSTEM_BUS_ADDRESS="$$DBUS_SESSION_BUS_ADDRESS"; exec build/test-preferences --test-storage'
 	blood check
 	blood lint
 	blood test
@@ -79,5 +80,5 @@ build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hp
 build/test-trash: tests/trash.cpp native/trash_store.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Core)
 
-build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
+build/test-preferences: tests/preferences.cpp tests/storage_checks.hpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -O0 $< build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)

@@ -60,7 +60,7 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades, model setu
 
 ![Porcelain Light showing a grid of twelve postcards, the selected image in the inspector and an offline answer counting the images](docs/screenshots/porcelain.png)
 
-Portiko works with local folders and mounted network shares. Use a filesystem path for remote storage. KIO-only URLs and remote Trash are unsupported. See [Places and drives](docs/guide.md#places-and-drives) for bookmarks, mounts and restoring deleted files.
+**New in the source build** — Press **Ctrl+L** to open a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share's Trash separately from your local files. [Places and drives](docs/guide.md#places-and-drives) covers setup and supported locations. The 0.1.1 packages support local paths and already-mounted shares.
 
 ## File assistant
 
