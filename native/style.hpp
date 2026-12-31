@@ -11,7 +11,7 @@ struct PortikoStyle : QProxyStyle {
     PortikoStyle() : QProxyStyle("Fusion") {}
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *p,
                        const QWidget *widget = nullptr) const override {
-        if (element != PE_IndicatorCheckBox)
+        if (element != PE_IndicatorCheckBox && element != PE_IndicatorItemViewItemCheck)
             return QProxyStyle::drawPrimitive(element, option, p, widget);
         const bool checked = option->state & (State_On | State_NoChange);
         const bool hover = option->state & (State_HasFocus | State_MouseOver);
@@ -306,11 +306,11 @@ QFrame#preview {border:none;}
 QSplitter::handle:horizontal {background:@border@;}
 QSplitter::handle {background:@border@;}
 QDialog {background:@canvas@;border:1px solid @border@;}
-#trashDialog QTreeView {border:1px solid @border@;border-radius:7px;}
-#trashDialog QHeaderView::section {padding:7px;}
-#trashDialog QTreeView::item {height:33px;padding:0 6px;}
-#trashDialog QTreeView::item:hover {background:@rowHover@;}
-#trashDialog QTreeView::item:selected {background:@selection@;color:@selectedInk@;}
+#trashDialog QTreeView,#extensionChoices QTreeView {border:1px solid @border@;border-radius:7px;}
+#trashDialog QHeaderView::section,#extensionChoices QHeaderView::section {padding:7px;}
+#trashDialog QTreeView::item,#extensionChoices QTreeView::item {height:33px;padding:0 6px;}
+#trashDialog QTreeView::item:hover,#extensionChoices QTreeView::item:hover {background:@rowHover@;}
+#trashDialog QTreeView::item:selected,#extensionChoices QTreeView::item:selected {background:@selection@;color:@selectedInk@;}
 #trashDialog QPushButton:focus {border:1px solid @focus@;}
 #trashDialog QPushButton:disabled {color:@disabled@;}
 QCheckBox {spacing:8px;}
@@ -326,8 +326,8 @@ QListWidget#extensionList::item:selected {background:@activeBg@;}
 #extensionList QLabel#extensionOn {background:@active@;border-radius:4px;}
 #extensionList QLabel#extensionOff {border:1px solid @disabled@;border-radius:4px;}
 QLabel#extensionBadge {background:@activeBg@;border-radius:10px;}
-#extensionManager QPushButton:focus {border:1px solid @focus@;}
-#extensionManager QPushButton#primary:disabled {background:@hover@;color:@disabled@;}
+#extensionManager QPushButton:focus,#extensionChoices QPushButton:focus,#extensionForm QPushButton:focus {border:1px solid @focus@;}
+#extensionManager QPushButton#primary:disabled,#extensionChoices QPushButton#primary:disabled {background:@hover@;color:@disabled@;}
 )";
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     sheet += "QLineEdit {placeholder-text-color:@hint@;}";

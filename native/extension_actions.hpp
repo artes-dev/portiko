@@ -3,6 +3,7 @@
 ExtensionContext extensionContext() const {
     ExtensionContext ctx;
     ctx.directory = path;
+    ctx.repository = !branchName.isEmpty();
     for (const auto &idx : list->selectionModel()->selectedRows()) {
         const auto &entry = files.rows.at(sorted.mapToSource(idx).row());
         ctx.names << entry.name;
@@ -22,19 +23,29 @@ void addExtensionActions(QMenu &menu, const QString &placement, const ExtensionC
     for (const auto &e : *actionCache) {
         if (!e.enabled(prefs) || !e.showCommands(prefs))
             continue;
+        QList<ExtensionCommand> commands;
         for (const auto &cmd : e.actionCommands()) {
-            if (!cmd.menus.contains(placement) || !cmd.matches(ctx, e.input(prefs)) ||
-                !Extension::validLabel(cmd.label))
-                continue;
-            if (first && !menu.isEmpty())
-                menu.addSeparator();
-            first = false;
+            if (cmd.menus.contains(placement) && cmd.matches(ctx, e.input(prefs)) &&
+                Extension::validLabel(cmd.label))
+                commands << cmd;
+        }
+        if (commands.isEmpty())
+            continue;
+        if (first && !menu.isEmpty())
+            menu.addSeparator();
+        first = false;
+        auto target = &menu;
+        if (e.commands.size() >= 3 && commands.size() > 1)
+            target = menu.addMenu(icon(ExtensionManager::symbol(e)), QString(e.name).replace("&", "&&"));
+        for (const auto &cmd : commands) {
             auto name = cmd.label;
-            auto action = menu.addAction(icon(strokes.contains(cmd.icon) ? cmd.icon : "plugin"),
-                                         name.replace("&", "&&"), this, [this, e, cmd, ctx] {
-                                             if (ExtensionManager::confirmRun(this, e, cmd, ctx, prefs))
-                                                 runExtension(e, cmd, ctx);
-                                         });
+            auto action =
+                target->addAction(icon(strokes.contains(cmd.icon) ? cmd.icon : "plugin"),
+                                  name.replace("&", "&&"), this, [this, e, cmd, ctx] {
+                                      QJsonObject inputs;
+                                      if (ExtensionManager::confirmRun(this, e, cmd, ctx, prefs, inputs))
+                                          runExtension(e, cmd, ctx, inputs);
+                                  });
             action->setMenuRole(QAction::NoRole);
             action->setProperty("extensionKey", e.key);
             action->setProperty("commandId", cmd.id);
@@ -63,14 +74,14 @@ void plugins() {
     if (manager.browse)
         addTab(pluginPath);
     if (!manager.requested.program.isEmpty())
-        runExtension(manager.requested, manager.requestedCommand, ctx);
+        runExtension(manager.requested, manager.requestedCommand, ctx, manager.requestedInputs);
 }
 
-void runExtension(const Extension &e, const ExtensionCommand &cmd, const ExtensionContext &ctx) {
+void runExtension(const Extension &e, const ExtensionCommand &cmd, const ExtensionContext &ctx,
+                  const QJsonObject &inputs) {
     const auto mode = e.input(prefs);
-    if (!e.enabled(prefs) || !cmd.matches(ctx, mode) || !Extension::regular(QFileInfo(e.program)) ||
-        !QFileInfo(e.program).isExecutable()) {
-        problem("This extension command is no longer available.");
+    if (!cmd.matches(ctx, mode) || path != ctx.directory || (cmd.viewFiles && selection() != ctx.names)) {
+        problem("This extension command is no longer available for the current selection.");
         return;
     }
     QJsonObject request{{"version", 1},
@@ -78,16 +89,41 @@ void runExtension(const Extension &e, const ExtensionCommand &cmd, const Extensi
                         {"selection", mode == "folder" ? QJsonArray() : array(ctx.names)}};
     if (!cmd.id.isEmpty())
         request["command"] = cmd.id;
+    if (!inputs.isEmpty())
+        request["inputs"] = inputs;
+    if (cmd.viewFiles) {
+        // Capture the current filter only after the user approves this command.
+        QJsonArray visible;
+        for (int row = 0; row < sorted.rowCount(); ++row) {
+            const auto &entry = files.rows.at(sorted.mapToSource(sorted.index(row, 0)).row());
+            if (entry.kind == 0)
+                visible.append(entry.name);
+        }
+        request["viewFiles"] = visible;
+    }
     const auto settings = e.settings(prefs);
     if (!settings.isEmpty())
         request["settings"] = settings;
+    dispatchExtension(e, cmd, ctx, request);
+}
+
+void dispatchExtension(const Extension &e, const ExtensionCommand &cmd, const ExtensionContext &ctx,
+                       const QJsonObject &request) {
+    if (!e.enabled(prefs) || !Extension::regular(QFileInfo(e.program)) ||
+        !QFileInfo(e.program).isExecutable()) {
+        problem("This extension is no longer available.");
+        return;
+    }
+    say("Running " + e.name + "…");
     auto proc = job(
         {}, json(request),
-        [this, cmd, ctx, gen = generation](const QByteArray &out) {
+        [this, e, cmd, ctx, request, gen = generation](const QByteArray &out) {
             if (out.size() > 4 * 1024 * 1024) {
                 problem("Extension output exceeded 4 MiB.");
                 return;
             }
+            auto current = [&] { return gen == generation && path == ctx.directory; };
+            say("");
             if (cmd.result == "text") {
                 display(cmd.label, QString::fromUtf8(out));
             } else if (cmd.result == "status") {
@@ -99,12 +135,46 @@ void runExtension(const Extension &e, const ExtensionCommand &cmd, const Extensi
                 }
                 QApplication::clipboard()->setText(QString::fromUtf8(out));
                 say("Copied to clipboard");
-            } else if (gen == generation && path == ctx.directory) {
-                if (cmd.result == "refresh") {
+            } else if (cmd.result == "refresh") {
+                if (current())
                     load(true);
-                } else if (cmd.result == "select" && selection() == ctx.names) {
-                    auto doc = QJsonDocument::fromJson(out);
-                    QStringList names;
+                if (path == ctx.directory && !out.isEmpty())
+                    say(QString::fromUtf8(out.left(4096)));
+            } else if (current() && selection() == ctx.names) {
+                auto doc = QJsonDocument::fromJson(out);
+                QStringList names;
+                if (cmd.result == "choices") {
+                    const bool continuation = !cmd.next.isEmpty();
+                    if (!ExtensionChoices::valid(doc.object(), continuation)) {
+                        problem("Invalid extension results.");
+                        return;
+                    }
+                    ExtensionChoices dialog(this, doc.object(), e, continuation);
+                    if (dialog.exec() != QDialog::Accepted)
+                        return;
+                    names = dialog.checked();
+                    if (names.isEmpty())
+                        return;
+                    if (!current() || selection() != ctx.names) {
+                        problem("The folder or selection changed. Run the command again.");
+                        return;
+                    }
+                    if (continuation) {
+                        auto follow = cmd;
+                        follow.id = cmd.next;
+                        follow.next.clear();
+                        follow.result = "refresh";
+                        auto next = request;
+                        next["command"] = follow.id;
+                        next["choices"] = array(names);
+                        dispatchExtension(e, follow, ctx, next);
+                        return;
+                    }
+                } else {
+                    if (!doc.isArray()) {
+                        problem("Expected an array of relative filenames.");
+                        return;
+                    }
                     for (const auto &v : doc.array()) {
                         if (!v.isString() || v.toString().isEmpty()) {
                             problem("Expected an array of relative filenames.");
@@ -112,18 +182,19 @@ void runExtension(const Extension &e, const ExtensionCommand &cmd, const Extensi
                         }
                         names << v.toString();
                     }
-                    if (!doc.isArray()) {
-                        problem("Expected an array of relative filenames.");
-                        return;
-                    }
-                    if (names.isEmpty() || !selectNames(names, true, true))
-                        say("No matching files in this view");
-                    else
-                        active()->setFocus();
                 }
-            }
+                if (names.isEmpty() || !selectNames(names, true, true))
+                    say("No matching files in this view");
+                else
+                    active()->setFocus();
+            } else
+                say("Folder or selection changed. Run the command again.");
         },
-        {}, e.program);
+        [this](QString message) {
+            say("Extension failed");
+            problem(message);
+        },
+        e.program);
     connect(proc, &QProcess::readyReadStandardOutput, proc, [proc] {
         if (proc->bytesAvailable() > 4 * 1024 * 1024)
             proc->kill();

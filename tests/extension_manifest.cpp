@@ -61,6 +61,35 @@ int main(int argc, char **argv) {
     rejects("extensions", QJsonArray{1});
     rejects("icon", "/tmp/art");
     rejects("when", "folders");
+    rejects("inputs", "bad");
+    rejects("repository", "true");
+    rejects("viewFiles", 1);
+    rejects("next", "do-anything");
+    rejects("inputs", QJsonArray{QJsonObject{{"id", "n"},
+                                             {"label", "Value"},
+                                             {"type", "integer"},
+                                             {"min", 2},
+                                             {"max", 10},
+                                             {"default", 13}}});
+    rejects("inputs", QJsonArray{QJsonObject{{"id", "n"},
+                                             {"label", "Value"},
+                                             {"type", "choice"},
+                                             {"options", QJsonArray{"one", "two"}},
+                                             {"default", "three"}}});
+    QJsonObject text{{"id", "arg"}, {"label", "Revision"}, {"type", "text"}, {"default", "HEAD"}};
+    rejects("inputs", QJsonArray{text, text});
+    expect(Extension::validInputs(QJsonArray{text}), "Text argument rejected");
+    auto scope = all;
+    scope.when = "files-or-background";
+    scope.viewFiles = true;
+    expect(scope.matches(images, "auto") && scope.matches(empty, "auto") && !scope.matches(mixed, "auto") &&
+               !scope.matches(empty, "folder"),
+           "Visible file scope bypassed input preferences");
+    scope.repository = true;
+    expect(!scope.matches(images, "auto"), "Git action allowed outside a repository");
+    auto repository = images;
+    repository.repository = true;
+    expect(scope.matches(repository, "auto"), "Git command missing in a working tree");
     auto write = [](const QString &path, const QByteArray &body) {
         QFile f(path);
         expect(f.open(QFile::WriteOnly) && f.write(body) == body.size(), "Fixture write failed");

@@ -19,6 +19,7 @@ struct ExtensionManager : QDialog {
     QPushButton *configure, *remove, *run;
     Extension requested;
     ExtensionCommand requestedCommand;
+    QJsonObject requestedInputs;
     bool browse = false, refreshPreviews = false;
 
     ExtensionManager(QWidget *parent, QSettings &settings, QString path, ExtensionContext ctx)
@@ -26,7 +27,7 @@ struct ExtensionManager : QDialog {
           selected(context.names.size()) {
         setWindowTitle("Extensions");
         setObjectName("extensionManager");
-        resize(814, 498);
+        resize(838, 550);
         auto outer = column(this, 20);
         outer->setSpacing(16);
         auto top = row();
@@ -173,17 +174,26 @@ struct ExtensionManager : QDialog {
     }
     bool confirm(QString title, QString text, QString action) { return ask(this, title, text, action); }
     static bool confirmRun(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
-                           const ExtensionContext &ctx, const QSettings &prefs) {
+                           const ExtensionContext &ctx, const QSettings &prefs, QJsonObject &values) {
         const QString input =
             e.input(prefs) == "folder"
                 ? "the current folder only"
                 : QString("the current folder and %1 selected items").arg(ctx.names.size());
         const QString clip = cmd.result == "clipboard" ? " Its output will replace your clipboard." : "";
+        QString permission = "This program can read and change files. It receives " + input;
+        if (cmd.viewFiles)
+            permission += " and the names of visible files";
+        permission += "." + clip + "\n\n" + ctx.directory;
+        if (!cmd.inputs.isEmpty())
+            return extensionForm(parent, e, cmd, e.program + "\n\n" + permission, values);
         return ask(parent, "Run extension",
-                   "Run “" + cmd.label + "” using " + e.program +
-                       "?\n\nThis program can read and change files. It receives " + input + "." + clip +
-                       "\n\n" + ctx.directory,
-                   "Run");
+                   "Run “" + cmd.label + "” using " + e.program + "?\n\n" + permission, "Run");
+    }
+    static QString symbol(const Extension &e) {
+        if (e.renderer())
+            return "file";
+        return !e.commands.isEmpty() && strokes.contains(e.commands.first().icon) ? e.commands.first().icon
+                                                                                  : "terminal";
     }
     void updateRow(int i) {
         const auto &e = entries.at(i);
@@ -198,7 +208,7 @@ struct ExtensionManager : QDialog {
         auto line = row(cell, 12);
         line->setSpacing(10);
         auto pic = label("");
-        pic->setPixmap(icon(e.renderer() ? "file" : "terminal", active ? accent : muted).pixmap(21));
+        pic->setPixmap(icon(symbol(e), active ? accent : muted).pixmap(21));
         line->addWidget(pic);
         auto labels = column(nullptr);
         labels->setSpacing(4);
@@ -236,7 +246,7 @@ struct ExtensionManager : QDialog {
             auto keywords = e.name + (e.renderer() ? " inspector " : " action ") +
                             (e.bundled ? "bundled " : "user ") + e.types(prefs).join(" ");
             for (const auto &c : e.commands)
-                keywords += " " + c.label + " " + c.menus.join(" ");
+                keywords += " " + c.label + " " + c.menus.join(" ") + " " + c.suffixes.join(" ");
             const bool match = keywords.contains(term, Qt::CaseInsensitive);
             list->item(i)->setHidden(!match);
             if (match && (next < 0 || e.key == preferred))
@@ -260,7 +270,7 @@ struct ExtensionManager : QDialog {
         enabled->setChecked(active);
         heading->setText(heading->fontMetrics().elidedText(e.name, Qt::ElideMiddle, 270));
         heading->setToolTip(e.name.toHtmlEscaped());
-        badge->setPixmap(icon(e.renderer() ? "file" : "terminal", accent).pixmap(25));
+        badge->setPixmap(icon(symbol(e), accent).pixmap(25));
         kind->setText((e.renderer() ? QString("Inspector") : QString("Action")) +
                       (e.bundled ? "  ·  Bundled" : "  ·  User installed"));
         location->setText(location->fontMetrics().elidedText(e.program, Qt::ElideMiddle, 382));
@@ -283,7 +293,8 @@ struct ExtensionManager : QDialog {
                                     : "Select a matching file and press F11 to show the inspector.");
         } else {
             summary->setText(
-                e.bundled && e.name == "Storage breakdown"
+                !e.description.isEmpty() ? e.description
+                : e.bundled && e.name == "Storage breakdown"
                     ? "Group files by type, review storage use or select the largest file."
                 : e.commands.isEmpty()
                     ? "Run this action on demand and view its output in a copyable results window."
@@ -296,6 +307,8 @@ struct ExtensionManager : QDialog {
         }
     }
     void showCommand() {
+        if (list->currentRow() < 0 || commandPicker->currentIndex() < 0)
+            return;
         const auto &e = current();
         const auto cmd = e.actionCommands().at(commandPicker->currentIndex());
         const auto mode = e.input(prefs);
@@ -312,7 +325,10 @@ struct ExtensionManager : QDialog {
         options->setText(input + QString("   ·   %1 s time limit\n").arg(e.timeout(prefs)) + menus);
         options->setToolTip(menus);
         hint->setText(
-            !active    ? "Enable this extension to run it."
+            !active                                 ? "Enable this extension to run it."
+            : cmd.repository && !context.repository ? "Open a Git repository to use this command."
+            : !matches && !cmd.suffixes.isEmpty()
+                ? "Select supported files (" + cmd.suffixes.join(", ") + ")."
             : !matches ? "Unavailable for this selection or input setting."
                        : QString("%1   ·   %2")
                              .arg(hint->fontMetrics().elidedText(context.directory, Qt::ElideMiddle, 285),
@@ -354,7 +370,8 @@ struct ExtensionManager : QDialog {
         if (e.renderer() || !e.enabled(prefs))
             return;
         const auto cmd = e.actionCommands().at(commandPicker->currentIndex());
-        if (!cmd.matches(context, e.input(prefs)) || !confirmRun(this, e, cmd, context, prefs))
+        if (!cmd.matches(context, e.input(prefs)) ||
+            !confirmRun(this, e, cmd, context, prefs, requestedInputs))
             return;
         requested = e;
         requestedCommand = cmd;

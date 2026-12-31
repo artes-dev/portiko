@@ -7,20 +7,28 @@ struct ExtensionContext {
     QStringList names;
     int files = 0, folders = 0;
     QSet<QString> suffixes;
+    bool repository = false;
 };
 
 struct ExtensionCommand {
     QString id, label, icon = "plugin", when = "always", result = "text";
     QStringList menus, suffixes;
+    bool repository = false, viewFiles = false;
+    QJsonArray inputs;
+    QString next;
 
     bool matches(const ExtensionContext &ctx, const QString &input) const {
         const auto n = ctx.names.size();
+        if ((repository && !ctx.repository) || (viewFiles && input == "folder"))
+            return false;
         if (n == 0)
-            return input != "required" && suffixes.isEmpty() && (when == "always" || when == "background");
+            return input != "required" && suffixes.isEmpty() &&
+                   (when == "always" || when == "background" || when == "files-or-background");
         if (when == "background" || (input == "folder" && (when != "always" || !suffixes.isEmpty())) ||
             (when == "file" && n != 1) || (when == "folder" && n != 1))
             return false;
-        if ((when == "file" || when == "files" || !suffixes.isEmpty()) && ctx.files != n)
+        if ((when == "file" || when == "files" || when == "files-or-background" || !suffixes.isEmpty()) &&
+            ctx.files != n)
             return false;
         if ((when == "folder" || when == "folders") && ctx.folders != n)
             return false;
@@ -39,6 +47,7 @@ struct Extension {
     QByteArray digest;
     QList<ExtensionCommand> commands;
     QByteArray commandManifest;
+    QString description;
 
     bool renderer() const { return !suffixes.isEmpty(); }
     bool showCommands(const QSettings &prefs) const {
@@ -82,13 +91,54 @@ struct Extension {
         static const QRegularExpression controls(R"([\p{Cc}\p{Cf}\p{Zl}\p{Zp}])");
         return !text.trimmed().isEmpty() && text.size() <= 80 && !controls.match(text).hasMatch();
     }
+    static bool validToken(const QString &id) {
+        static const QRegularExpression token(R"(\A[a-zA-Z][a-zA-Z0-9_-]{0,63}\z)");
+        return token.match(id).hasMatch();
+    }
+    static bool validInputs(const QJsonValue &value) {
+        if (!value.isArray() || value.toArray().size() > 6)
+            return false;
+        QSet<QString> ids;
+        for (const auto &field : value.toArray()) {
+            auto spec = field.toObject();
+            auto id = spec["id"].toString();
+            auto type = spec["type"].toString();
+            auto initial = spec.value("default");
+            if (!validToken(id) || ids.contains(id) || !validLabel(spec["label"].toString()))
+                return false;
+            ids.insert(id);
+            if (type == "integer") {
+                int lo = spec["min"].toInt(INT_MAX), hi = spec["max"].toInt(INT_MIN);
+                int n = initial.toInt(INT_MIN);
+                if (lo < -1000000000 || hi > 1000000000 || n < lo || n > hi)
+                    return false;
+            } else if (type == "text") {
+                if (!initial.isString() ||
+                    (!initial.toString().isEmpty() && !validLabel(initial.toString())))
+                    return false;
+            } else if (type == "choice") {
+                auto options = spec["options"].toArray();
+                if (options.size() > 32 || !options.contains(initial))
+                    return false;
+                for (auto option : options)
+                    if (!validLabel(option.toString()))
+                        return false;
+            } else
+                return false;
+        }
+        return true;
+    }
     static bool parseCommands(const QJsonObject &obj, Extension &e) {
         static const QSet<QString> locations{"context", "actions", "new", "file",
                                              "edit",    "view",    "go",  "tools"};
         static const QSet<QString> conditions{"always", "background", "selection", "file",
-                                              "files",  "folder",     "folders"};
-        static const QSet<QString> results{"text", "select", "clipboard", "status", "refresh"};
-        static const QRegularExpression token(R"(\A[a-zA-Z][a-zA-Z0-9_-]{0,63}\z)");
+                                              "files",  "folder",     "folders",   "files-or-background"};
+        static const QSet<QString> results{"text", "select", "clipboard", "status", "refresh", "choices"};
+        if (obj.contains("description")) {
+            e.description = obj["description"].toString().simplified();
+            if (e.description.isEmpty() || e.description.size() > 180)
+                return false;
+        }
         const auto commands = obj["commands"].toArray();
         if (commands.isEmpty() || commands.size() > 24 || obj.contains("extensions"))
             return false;
@@ -105,10 +155,21 @@ struct Extension {
                 c.when = record["when"].toString();
             if (record.contains("result"))
                 c.result = record["result"].toString();
-            if (!token.match(c.id).hasMatch() || ids.contains(c.id) || !validLabel(c.label) ||
-                !token.match(c.icon).hasMatch() || !conditions.contains(c.when) ||
-                !results.contains(c.result))
+            if (!validToken(c.id) || ids.contains(c.id) || !validLabel(c.label) || !validToken(c.icon) ||
+                !conditions.contains(c.when) || !results.contains(c.result))
                 return false;
+            if ((record.contains("repository") && !record["repository"].isBool()) ||
+                (record.contains("viewFiles") && !record["viewFiles"].isBool()) ||
+                (record.contains("inputs") && !validInputs(record["inputs"])))
+                return false;
+            c.repository = record["repository"].toBool();
+            c.viewFiles = record["viewFiles"].toBool();
+            c.inputs = record["inputs"].toArray();
+            if (record.contains("next")) {
+                c.next = record["next"].toString();
+                if (c.result != "choices" || !validToken(c.next) || c.next == c.id)
+                    return false;
+            }
             ids.insert(c.id);
             for (const auto &place : record["menus"].toArray()) {
                 if (!locations.contains(place.toString()))

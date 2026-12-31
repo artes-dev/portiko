@@ -64,6 +64,7 @@ static QPushButton *button(QString symbol, QString text, QString hint, Fn f, QSt
         QObject::connect(b, &QPushButton::clicked, b, f);
     return b;
 }
+#include "extension_dialogs.hpp"
 #include "extension_manager.hpp"
 #include "trash_dialog.hpp"
 
