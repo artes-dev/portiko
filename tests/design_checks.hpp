@@ -123,6 +123,7 @@ static void testDesign(const QString &base) {
     expect(QTest::qWaitFor([&] { return !w.isMaximized(); }), "Restore failed");
     w.openSplit(root.path(), &w);
     expect(w.windowButtons->isHidden() && w.other->windowButtons->isVisible(), "Duplicate title controls");
+    w.other->togglePane();
     systemPalette("25,25,26");
     expect(QTest::qWaitFor([&] { return !lightTheme && !w.other->preview->source->colors->light; }, 3000),
            "Split ignored live system color change");

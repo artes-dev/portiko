@@ -1,3 +1,17 @@
+// QSettings syncs its lock and data files on the GUI thread. Coalesce view
+// changes across both panes and let the new contents paint before saving.
+void rememberView(const QString &key, QVariant value) {
+    auto host = owner ? owner : this;
+    host->pendingView.insert(key, value);
+    host->saveView.start(100);
+}
+void flushView() {
+    saveView.stop();
+    for (auto it = pendingView.cbegin(); it != pendingView.cend(); ++it)
+        prefs.setValue(it.key(), it.value());
+    pendingView.clear();
+}
+
 // Only the currently visible tab starts a scan. Inactive tabs may be on slow mounts.
 void startSession(QString start) {
     const auto startup = prefs.value("startup", "home").toString();
@@ -48,17 +62,16 @@ void applyPreferences(bool refreshPreview = false) {
     updateColumns();
     view(prefs.value("grid", false).toBool());
     if (!other && !owner)
-        pane->setVisible(prefs.value("pane", false).toBool());
+        showInspector(prefs.value("pane", false).toBool());
     else if (path.isEmpty())
-        pane->hide();
-    peek->setChecked(!pane->isHidden());
+        showInspector(false);
     const bool reloadHidden = hidden != prefs.value("hidden", false).toBool();
     hidden = prefs.value("hidden", false).toBool();
     hiddenBtn->setChecked(hidden);
     if (!path.isEmpty()) {
         updateAddress();
         if (reloadHidden)
-            load(true);
+            updateHidden();
         else if (refreshPreview)
             inspect();
     }
@@ -70,6 +83,7 @@ void settings(bool assistantPage = false) {
         owner->settings(assistantPage);
         return;
     }
+    flushView();
     if (thinking || (other && other->thinking)) {
         say("Wait for the current request to finish");
         return;

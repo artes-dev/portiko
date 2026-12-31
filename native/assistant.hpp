@@ -1,3 +1,8 @@
+QNetworkAccessManager &network() {
+    if (!manager)
+        manager.emplace().setProxy(QNetworkProxy::NoProxy);
+    return *manager;
+}
 // The model only sees the request and the protocol. The Blood backend owns
 // discovery, validation, collision handling, actual filenames and undo.
 int mode() {
@@ -270,7 +275,7 @@ void startModel(Fn ready, int retries = 120) {
     req.setRawHeader("Authorization", "Bearer " + serverSecret.toUtf8());
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     req.setTransferTimeout(1200);
-    auto res = network.get(req);
+    auto res = network().get(req);
     connect(res, &QNetworkReply::finished, this, [=, this] {
         res->deleteLater();
         if (res->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) {
@@ -337,7 +342,7 @@ void complete(QString text, QByteArray instructions, Reply done) {
     if (!requestCurrent())
         return;
     say("Interpreting with " + modeLabel() + "…");
-    auto res = network.post(req, json(payload));
+    auto res = network().post(req, json(payload));
     connect(res, &QNetworkReply::finished, this, [=, this] {
         res->deleteLater();
         if (res->error() != QNetworkReply::NoError) {
@@ -371,7 +376,7 @@ void answerFolder(QJsonObject intent, const QStringList &selected) {
     if (!name.isEmpty()) {
         bool ambiguous = false;
         for (const auto &entry : std::as_const(files.rows)) {
-            if (entry.kind != 1)
+            if (entry.kind != 1 || (!hidden && entry.name.startsWith('.')))
                 continue;
             if (entry.name == name) {
                 target = name;

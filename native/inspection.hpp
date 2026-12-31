@@ -1,19 +1,36 @@
 // Window's inspector. Workers only publish results for the current selection.
-QLabel *fileName = label("", "fieldTitle"), *typeValue = label(""), *sizeValue = label(""),
-       *modifiedValue = label(""), *createdValue = label(""), *pageCount = label("");
-QWidget *propertiesBox = new QWidget, *pageControls = new QWidget, *tagBar = new QWidget;
-QScrollArea *inspectionScroll = new QScrollArea;
-Paper *paper = new Paper;
+QLabel *fileName = nullptr, *typeValue = nullptr, *sizeValue = nullptr, *modifiedValue = nullptr,
+       *createdValue = nullptr, *pageCount = nullptr;
+QWidget *propertiesBox = nullptr, *pageControls = nullptr, *tagBar = nullptr;
+QScrollArea *inspectionScroll = nullptr;
+Paper *paper = nullptr;
 QPushButton *where, *previousPage, *nextPage, *editTags;
 QHBoxLayout *chips;
 QProcess *pdfWorker = nullptr;
 QString inspectedFile;
 QStringList tags;
 int pageIndex = 0, pageTotal = 0;
-void setupInspector(QSplitter *split) {
-    split->addWidget(pane);
-    pane->setObjectName("preview");
-    pane->setMinimumWidth(252);
+void showInspector(bool visible) {
+    if (visible && !preview)
+        setupInspector();
+    pane->setVisible(visible);
+    peek->setChecked(visible);
+}
+void setupInspector() {
+    pic = label("");
+    details = label("");
+    fileName = label("", "fieldTitle");
+    typeValue = label("");
+    sizeValue = label("");
+    modifiedValue = label("");
+    createdValue = label("");
+    pageCount = label("");
+    propertiesBox = new QWidget;
+    pageControls = new QWidget;
+    tagBar = new QWidget;
+    inspectionScroll = new QScrollArea;
+    paper = new Paper;
+    preview = new DocumentView;
     auto inspector = column(pane);
     inspector->setSpacing(0);
     auto caption = row(nullptr, 12);
@@ -131,9 +148,6 @@ void setupInspector(QSplitter *split) {
     propertiesBox->hide();
     pageControls->hide();
     paper->hide();
-    split->setSizes({740, 329});
-    split->setStretchFactor(0, 1);
-    split->setStretchFactor(1, 0);
 }
 QModelIndex inspectedIndex() {
     auto selected = list->selectionModel()->selectedRows();
@@ -265,6 +279,8 @@ void renderPage(int page) {
 void inspect() {
     int id = ++previewId;
     cancel(pdfWorker);
+    if (!preview)
+        return;
     preview->clear();
     pageControls->hide();
     pageTotal = pageIndex = 0;

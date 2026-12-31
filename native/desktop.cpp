@@ -78,6 +78,8 @@ struct Tab {
 };
 struct Window : QWidget {
     QSettings prefs;
+    QTimer saveView;
+    QVariantMap pendingView;
     Files files;
     Filter sorted{files};
     QTableView *list = new QTableView;
@@ -97,9 +99,9 @@ struct Window : QWidget {
     QFrame *pane = new QFrame;
     QFrame *answerBox = new QFrame;
     QLabel *answerText = label("");
-    QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = label(""),
-           *details = label("");
-    DocumentView *preview = new DocumentView;
+    QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = nullptr,
+           *details = nullptr;
+    DocumentView *preview = nullptr;
     QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *engine, *peek, *send;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
@@ -107,7 +109,7 @@ struct Window : QWidget {
     QTimer renameDelay;
     QPersistentModelIndex pressedName;
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
-    QNetworkAccessManager network;
+    std::optional<QNetworkAccessManager> manager;
     int generation = 0, previewId = 0, requestGeneration = 0;
     bool hidden = false, singleClick = false, mutation = false, thinking = false;
     QStringList selectedAfter;
@@ -151,12 +153,13 @@ struct Window : QWidget {
             key = owner->key;
         else
             qunsetenv("BLOODFILE_API_KEY");
+        saveView.setSingleShot(true);
+        connect(&saveView, &QTimer::timeout, this, &Window::flushView);
         retire.setSingleShot(true);
         connect(&retire, &QTimer::timeout, this, [this] {
             if (!thinking)
                 stopLocal();
         });
-        network.setProxy(QNetworkProxy::NoProxy);
         setMinimumSize(owner ? 400 : 870, 540);
         if (!owner)
             resize(1280, 800);
@@ -331,8 +334,10 @@ struct Window : QWidget {
         list->setSortingEnabled(true);
         h->resizeSection(5, 184);
         connect(h, &QHeaderView::sortIndicatorChanged, this, [this](int col, Qt::SortOrder order) {
-            prefs.setValue("sortColumn", col);
-            prefs.setValue("descending", order == Qt::DescendingOrder);
+            if (!path.isEmpty()) {
+                rememberView("sortColumn", col);
+                rememberView("descending", order == Qt::DescendingOrder);
+            }
         });
         grid->setViewMode(QListView::IconMode);
         grid->setResizeMode(QListView::Adjust);
@@ -374,7 +379,12 @@ struct Window : QWidget {
             });
             v->installEventFilter(this);
         }
-        setupInspector(split);
+        split->addWidget(pane);
+        pane->setObjectName("preview");
+        pane->setMinimumWidth(252);
+        split->setSizes({740, 329});
+        split->setStretchFactor(0, 1);
+        split->setStretchFactor(1, 0);
         auto footerBar = new QWidget;
         footerBar->setObjectName("footer");
         auto footer = column(footerBar);
@@ -458,13 +468,12 @@ struct Window : QWidget {
                 search.clear();
                 load();
             }
-            sorted.setFilterFixedString(v);
-            counts();
+            refilter(v);
         });
         connect(filter, &QLineEdit::returnPressed, this, [this] {
             if (!filter->text().trimmed().isEmpty()) {
                 search = filter->text();
-                sorted.setFilterFixedString("");
+                sorted.filter("", hidden);
                 load();
             }
         });
@@ -538,7 +547,8 @@ struct Window : QWidget {
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         newButton->findChild<QLabel *>("newChevron")->setPixmap(icon("down", primaryInk).pixmap(16, 16));
         updateProvider();
-        preview->setTheme(light);
+        if (preview)
+            preview->setTheme(light);
         const auto ids = list->selectionModel()->selectedRows();
         if (!pane->isHidden() && ids.size() == 1)
             pic->setPixmap(files.rows.at(sorted.mapToSource(ids.first()).row()).symbol().pixmap(22, 22));

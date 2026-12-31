@@ -9,18 +9,50 @@ void view(bool icons) {
     zoomBar->setVisible(icons);
     wheelDelta = 0;
     listBtn->setChecked(!icons);
-    prefs.setValue("grid", icons);
+    if (!path.isEmpty())
+        rememberView("grid", icons);
     active()->setFocus();
+}
+void refilter(const QString &text) {
+    auto selection = list->selectionModel();
+    const auto current = sorted.mapToSource(selection->currentIndex());
+    auto selected = selection->selectedRows();
+    for (auto &row : selected)
+        row = sorted.mapToSource(row);
+    sorted.filter(text, hidden);
+    QItemSelection remaining;
+    for (auto row : selected) {
+        if (const auto idx = sorted.mapFromSource(row); idx.isValid())
+            remaining.select(idx, idx.siblingAtColumn(sorted.columnCount() - 1));
+    }
+    if (!remaining.isEmpty())
+        selection->select(remaining, QItemSelectionModel::ClearAndSelect);
+    if (current.isValid())
+        selection->setCurrentIndex(sorted.mapFromSource(current), QItemSelectionModel::NoUpdate);
+    counts();
+    previewDelay.start();
+}
+void updateHidden() {
+    if (!search.isEmpty() || scanner || reload.isActive() || !watcher.directories().contains(path)) {
+        load(true);
+        return;
+    }
+    const int scroll = active()->verticalScrollBar()->value();
+    ++generation;
+    answerBox->hide();
+    refilter(filter->text());
+    active()->verticalScrollBar()->setValue(scroll);
+    if (notice->text() == "No items here" || notice->text().isEmpty())
+        say(sorted.rowCount() ? "" : "No items here");
 }
 void toggleHidden() {
     hidden = !hidden;
     hiddenBtn->setChecked(hidden);
-    prefs.setValue("hidden", hidden);
-    load(true);
+    rememberView("hidden", hidden);
+    updateHidden();
 }
 void togglePane() {
-    pane->setVisible(pane->isHidden());
-    peek->setChecked(!pane->isHidden());
+    showInspector(pane->isHidden());
     if (!owner && !other)
         prefs.setValue("pane", !pane->isHidden());
     inspect();
@@ -305,7 +337,10 @@ void load(bool keep = false, int scroll = 0) {
         watcher.removePaths(watcher.directories());
     files.base = path;
     say("Reading…");
-    auto flags = QString(hidden ? "h" : "") + (search.isEmpty() ? "" : "r");
+    // A plain listing includes dotfiles so changing visibility is a local projection.
+    // Recursive search still prunes hidden subtrees in the worker.
+    sorted.filter(search.isEmpty() ? filter->text() : QString(), hidden);
+    const QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
     scanner = job(
         {"--scan", path, flags, search}, {},
         [=, this](QByteArray data) {
@@ -322,8 +357,8 @@ void load(bool keep = false, int scroll = 0) {
                 active()->verticalScrollBar()->setValue(scroll);
             previewDelay.start();
             if (notice->text() == "Reading…")
-                say(files.rows.isEmpty() ? "No items here"
-                                         : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
+                say(sorted.rowCount() == 0 ? "No items here"
+                                           : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
             if (gen == generation)
                 watcher.addPath(path);
         },
@@ -398,6 +433,7 @@ void closeEvent(QCloseEvent *event) override {
         other->cancel(other->gitStatus);
         other->stopLocal();
     }
+    flushView();
     prefs.setValue("geometry", saveGeometry());
     cancel(pdfWorker);
     cancel(scanner);

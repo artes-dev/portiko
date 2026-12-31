@@ -1,5 +1,6 @@
 #include "../native/desktop.cpp"
 #include <QTest>
+#include <QAbstractItemModelTester>
 #include <unistd.h>
 
 static void expect(bool ok, const char *message) {
@@ -209,6 +210,28 @@ int main(int argc, char **argv) {
     w.show();
     loaded(w);
     expect(w.sorted.rowCount() == 3 && w.list->isColumnHidden(5), "Wrong default visibility");
+    expect(!w.preview && !w.manager, "Unused inspector or network client initialized at startup");
+    {
+        QAbstractItemModelTester tester(&w.sorted, QAbstractItemModelTester::FailureReportingMode::Fatal);
+        expect(w.selectNames({"file10.md", "file2.md"}), "Cannot select files for filtering");
+        w.filter->setText("E2.");
+        expect(w.sorted.rowCount() == 1 && w.selection() == QStringList{"file2.md"},
+               "Case-insensitive filter lost the matching selection");
+        w.filter->clear();
+        QPersistentModelIndex current(w.list->selectionModel()->selectedRows().first());
+        w.list->sortByColumn(0, Qt::DescendingOrder);
+        expect(current.data() == "file2.md" && w.selection() == QStringList{"file2.md"} &&
+                   w.sorted.index(0, 0).data() == "subfolder",
+               "Reverse sort changed a persistent index or selection");
+        w.list->sortByColumn(0, Qt::AscendingOrder);
+        w.toggleHidden();
+        expect(!w.scanner && w.sorted.rowCount() == 4 && w.selectNames({".secret", "file10.md"}),
+               "Visibility toggle reread a clean directory or missed dotfiles");
+        w.toggleHidden();
+        expect(!w.scanner && w.sorted.rowCount() == 3 && w.selection() == QStringList{"file10.md"},
+               "Hidden row remained selected or a visible selection was dropped");
+        w.list->clearSelection();
+    }
     edit(
         w,
         [](QWidget *dlg) {

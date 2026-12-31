@@ -69,9 +69,9 @@ void openSplit(const QString &folder, Window *from) {
         (from == other ? this : other)->navigate(folder);
         return;
     }
+    flushView();
     const int width = side->width();
-    pane->hide();
-    peek->setChecked(false);
+    showInspector(false);
     inspect();
     windowButtons->hide();
     other = new Window(folder, this);
@@ -116,8 +116,7 @@ void closeSplit(bool keepRight = false) {
         tabs->setCurrentIndex(closing->tabs->currentIndex());
         activate();
     }
-    pane->setVisible(prefs.value("pane", false).toBool());
-    peek->setChecked(!pane->isHidden());
+    showInspector(prefs.value("pane", false).toBool());
     inspect();
     active()->setFocus();
     highlight();

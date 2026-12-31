@@ -1,4 +1,5 @@
 #pragma once
+#include <numeric>
 static QString bytes(qint64 n) {
     return QLocale().formattedDataSize(n, n > 1023 ? 1 : 0, QLocale::DataSizeIecFormat);
 }
@@ -131,8 +132,10 @@ struct Files : QAbstractTableModel {
         return {};
     }
     Qt::ItemFlags flags(const QModelIndex &i) const override {
+        if (!i.isValid())
+            return Qt::NoItemFlags;
         auto flags = QAbstractTableModel::flags(i) | Qt::ItemIsDragEnabled;
-        if (i.isValid() && !i.column())
+        if (!i.column())
             flags |= Qt::ItemIsEditable;
         return flags;
     }
@@ -163,16 +166,26 @@ struct Files : QAbstractTableModel {
         endResetModel();
     }
     void git(QJsonObject next) {
+        if (changes == next)
+            return;
         changes = next;
         if (!rows.isEmpty())
             emit dataChanged(index(0, 1), index(rows.size() - 1, 1));
     }
 };
 
-struct Filter : QSortFilterProxyModel {
+// Both views use the same flat directory. Sort source row numbers once, then
+// project that order for every keystroke. Thumbnails stay keyed by source row.
+struct Filter : QAbstractProxyModel {
     Files &files;
     bool foldersFirst = true, hiddenLast = false, natural = false;
     QCollator collator;
+    QVector<int> order, visible, inverse;
+    QString query;
+    bool showHidden = false;
+    int column = 0;
+    Qt::SortOrder direction = Qt::AscendingOrder;
+
     Filter(Files &f) : files(f) {
         // The C locale has no numeric collation, even on ICU-enabled Qt.
         if (collator.locale().language() == QLocale::C)
@@ -180,24 +193,102 @@ struct Filter : QSortFilterProxyModel {
         collator.setNumericMode(true);
         collator.setCaseSensitivity(Qt::CaseInsensitive);
         setSourceModel(&files);
-        setFilterCaseSensitivity(Qt::CaseInsensitive);
-        setSortCaseSensitivity(Qt::CaseInsensitive);
+        connect(&files, &Files::modelAboutToBeReset, this, [this] { beginResetModel(); });
+        connect(&files, &Files::modelReset, this, [this] {
+            order.resize(files.rowCount());
+            std::iota(order.begin(), order.end(), 0);
+            reorder();
+            endResetModel();
+        });
+        connect(&files, &Files::dataChanged, this, [this] {
+            if (column == 1)
+                invalidate();
+            if (rowCount())
+                emit dataChanged(index(0, 1), index(rowCount() - 1, 1));
+        });
     }
-    bool lessThan(const QModelIndex &a, const QModelIndex &b) const override {
-        const auto &x = files.rows[a.row()], &y = files.rows[b.row()];
-        if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
-            return y.name.startsWith('.') == (sortOrder() == Qt::AscendingOrder);
-        if (foldersFirst && (x.kind == 1) != (y.kind == 1))
-            return (x.kind == 1) == (sortOrder() == Qt::AscendingOrder);
-        switch (a.column()) {
+    int rowCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : visible.size(); }
+    int columnCount(const QModelIndex &p = {}) const override { return files.columnCount(p); }
+    QModelIndex parent(const QModelIndex &) const override { return {}; }
+    QModelIndex index(int row, int col, const QModelIndex &p = {}) const override {
+        return hasIndex(row, col, p) ? createIndex(row, col) : QModelIndex{};
+    }
+    QModelIndex mapToSource(const QModelIndex &i) const override {
+        return i.model() == this ? files.index(visible.value(i.row(), -1), i.column()) : QModelIndex{};
+    }
+    QModelIndex mapFromSource(const QModelIndex &i) const override {
+        return i.model() == &files ? index(inverse.value(i.row(), -1), i.column()) : QModelIndex{};
+    }
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
+        return files.headerData(section, orientation, role);
+    }
+    int sortColumn() const { return column; }
+    Qt::SortOrder sortOrder() const { return direction; }
+    void sort(int col, Qt::SortOrder next) override {
+        if (col == column && next == direction)
+            return;
+        column = col;
+        direction = next;
+        invalidate();
+    }
+    void invalidate() {
+        emit layoutAboutToBeChanged({}, VerticalSortHint);
+        const auto previous = persistentIndexList();
+        QModelIndexList mapped;
+        mapped.reserve(previous.size());
+        for (auto i : previous)
+            mapped.append(mapToSource(i));
+        reorder();
+        for (auto &i : mapped)
+            i = mapFromSource(i);
+        changePersistentIndexList(previous, mapped);
+        emit layoutChanged({}, VerticalSortHint);
+    }
+    void filter(const QString &text, bool hidden) {
+        if (text == query && hidden == showHidden)
+            return;
+        beginResetModel();
+        query = text;
+        showHidden = hidden;
+        project();
+        endResetModel();
+    }
+
+  private:
+    void project() {
+        visible.clear();
+        visible.reserve(order.size());
+        inverse.fill(-1, order.size());
+        for (int row : std::as_const(order)) {
+            const auto &name = files.rows.at(row).name;
+            if ((!showHidden && name.startsWith('.')) ||
+                (!query.isEmpty() && !name.contains(query, Qt::CaseInsensitive)))
+                continue;
+            inverse[row] = visible.size();
+            visible.append(row);
+        }
+    }
+    void reorder() {
+        std::stable_sort(order.begin(), order.end(), [this](int a, int b) {
+            const auto &x = files.rows.at(a), &y = files.rows.at(b);
+            if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
+                return y.name.startsWith('.');
+            if (foldersFirst && (x.kind == 1) != (y.kind == 1))
+                return x.kind == 1;
+            return direction == Qt::AscendingOrder ? less(x, y) : less(y, x);
+        });
+        project();
+    }
+    bool less(const Entry &x, const Entry &y) const {
+        switch (column) {
         case 1:
             if (auto order =
                     files.changes.value(x.name).toString().compare(files.changes.value(y.name).toString()))
                 return order < 0;
             break;
         case 2:
-            if (x.type() != y.type())
-                return x.type() < y.type();
+            if (auto order = x.type().compare(y.type()))
+                return order < 0;
             break;
         case 3:
             if (x.size != y.size)
