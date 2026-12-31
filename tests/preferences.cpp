@@ -22,6 +22,8 @@ static void loaded(Window &window) {
     expect(QTest::qWaitFor([&] { return !window.scanner && !window.gitStatus; }, 5000), "Scan timed out");
 }
 
+#include "sidebar_checks.hpp"
+
 static void testGrid(const QString &base) {
     QSettings().clear();
     QDir dir(base);
@@ -252,5 +254,6 @@ int main(int argc, char **argv) {
            "Custom startup or forgetting session failed");
     custom.close();
     testGrid(root.path());
+    testSidebar(root.path());
     puts("Preferences, preview retention, context menus, single click and tab restoration passed");
 }

@@ -41,6 +41,7 @@ The installer preserves the existing folder association. To opt in, first record
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+K | Ask about the current selection or visible files |
 | Ctrl+Z | Review undo of the last batch rename while the file view has focus |
+| F3 | Toggle split view |
 | F4 / F5 | Terminal here or reload |
 | Ctrl+Shift+P | Actions and shortcut reference |
 | Ctrl+, | Settings |
@@ -62,6 +63,15 @@ Go to **Settings → Appearance → Color theme** to switch between Dark and Lig
 Use **Word wrap** below the text preview to fit long lines to the inspector width. Clear it to scroll horizontally. The setting applies to plain text, Markdown previews and source, and persists across launches.
 
 Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file for Open with, copy and move, duplicate, symbolic links, rename, Trash and properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
+
+### Places and drives
+
+Right-click a place, pinned folder or drive to open it in a new tab, window or split view. The menu also offers Properties, Copy Location, Paste into Folder and a terminal. In split view, each side has its own tabs and history. The accent line marks the active pane. **F3** closes the right pane.
+
+- **Hide** conceals one shortcut. **Hide Section** conceals the whole group. To restore either, right-click a heading or empty sidebar space, enable **Show All Entries**, then uncheck the hide option on the dimmed entry or heading. These preferences belong to Bloodfile. Hiding a drive leaves it mounted.
+- Choose **Add Entry** on a section or empty space to add a pinned shortcut. Use **Edit** to change its label, path or icon. Removing a shortcut leaves the folder intact.
+- Use the section menu to change icon sizes, refresh drives or unlock the sidebar for resizing.
+- **Unmount** asks for confirmation. Bloodfile disables it for the root filesystem and shared block devices. Optical media can offer **Eject**. The Partition Manager action opens the installed KDE utility for a local device.
 
 The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.
 

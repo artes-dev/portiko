@@ -155,6 +155,7 @@ QWidget {background:@canvas@;}
 QWidget#side, #side QLabel, #side QScrollArea, #side QScrollArea QWidget {background:@rail@;}
 QWidget#side{border-right:1px solid @border@;}
 QWidget#top {background:@rail@;border-bottom:1px solid @border@;}
+QWidget#top[focusedPane="true"] {border-bottom:2px solid @active@;}
 QWidget#crumbs {background:@field@;border:1px solid @fieldBorder@;border-radius:7px;}
 QLabel {background:transparent;}
 QLabel#small {font-size:12px;color:@hint@;}

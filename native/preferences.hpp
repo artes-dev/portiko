@@ -44,14 +44,12 @@ void applyPreferences(bool refreshPreview = false) {
     list->sortByColumn(qBound(0, prefs.value("sortColumn", 0).toInt(), files.columnCount() - 1),
                        prefs.value("descending", false).toBool() ? Qt::DescendingOrder
                                                                  : Qt::AscendingOrder);
-    list->setColumnHidden(1, branchName.isEmpty() || !search.isEmpty() ||
-                                 !prefs.value("gitColumn", true).toBool());
-    list->setColumnHidden(2, !prefs.value("typeColumn", true).toBool());
-    list->setColumnHidden(3, !prefs.value("sizeColumn", true).toBool());
-    list->setColumnHidden(4, !prefs.value("modifiedColumn", true).toBool());
-    list->setColumnHidden(5, !prefs.value("createdColumn", false).toBool());
+    updateColumns();
     view(prefs.value("grid", false).toBool());
-    pane->setVisible(prefs.value("pane", false).toBool());
+    if (!other && !owner)
+        pane->setVisible(prefs.value("pane", false).toBool());
+    else if (path.isEmpty())
+        pane->hide();
     peek->setChecked(!pane->isHidden());
     const bool reloadHidden = hidden != prefs.value("hidden", false).toBool();
     hidden = prefs.value("hidden", false).toBool();
@@ -67,7 +65,11 @@ void applyPreferences(bool refreshPreview = false) {
 
 // A dialog owns a draft. Merely visiting a page never writes preferences.
 void settings(bool assistantPage = false) {
-    if (thinking) {
+    if (owner) {
+        owner->settings(assistantPage);
+        return;
+    }
+    if (thinking || (other && other->thinking)) {
         say("Wait for the current request to finish");
         return;
     }
@@ -263,8 +265,17 @@ void settings(bool assistantPage = false) {
     const bool previousPane = !pane->isHidden();
     const auto previousText = prefs.value("textPreview", true).toBool();
     const auto previousLimit = prefs.value("imageLimit", 32).toInt();
-    if (dlg.exec() == QDialog::Accepted)
-        applyPreferences(previousPane != prefs.value("pane", false).toBool() ||
-                         previousText != prefs.value("textPreview").toBool() ||
-                         previousLimit != prefs.value("imageLimit").toInt());
+    if (dlg.exec() == QDialog::Accepted) {
+        const bool refresh = previousPane != prefs.value("pane", false).toBool() ||
+                             previousText != prefs.value("textPreview").toBool() ||
+                             previousLimit != prefs.value("imageLimit").toInt();
+        applyPreferences(refresh);
+        if (other) {
+            other->key = key;
+            other->stopLocal();
+            other->engine->setText("  " + modeLabel());
+            other->applyPreferences(refresh);
+            sidebarTarget()->active()->setFocus();
+        }
+    }
 }

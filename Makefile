@@ -51,5 +51,5 @@ $(MD).json: plugins/markdown/markdown.json
 build/test-inspector: tests/inspector.cpp native/inspector.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
 
-build/test-preferences: tests/preferences.cpp $(wildcard native/*.hpp native/*.cpp) | build
+build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -O0 $< -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)

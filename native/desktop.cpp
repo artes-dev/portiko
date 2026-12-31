@@ -108,26 +108,48 @@ struct Window : QWidget {
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
     QLabel *logo = label(""), *sparkle = label("");
     QAction *filterIcon = nullptr;
-    Window(QString start) {
-        envKey = qEnvironmentVariable("BLOODFILE_API_KEY");
-        qunsetenv("BLOODFILE_API_KEY");
+    Window *owner, *other = nullptr;
+    bool otherActive = false, showAllPlaces = false, compact = false;
+    QWidget *side = new QWidget, *surface = new QWidget, *top = new QWidget;
+    QSplitter *panels = new QSplitter;
+    QScrollArea *placeScroll = new QScrollArea;
+    Window(QString start, Window *host = nullptr) : QWidget(host), owner(host) {
+        envKey = owner ? owner->envKey : qEnvironmentVariable("BLOODFILE_API_KEY");
+        if (owner)
+            key = owner->key;
+        else
+            qunsetenv("BLOODFILE_API_KEY");
         retire.setSingleShot(true);
         connect(&retire, &QTimer::timeout, this, [this] {
             if (!thinking)
                 stopLocal();
         });
         network.setProxy(QNetworkProxy::NoProxy);
-        setMinimumSize(870, 540);
-        resize(1220, 780);
+        setMinimumSize(owner ? 400 : 870, 540);
+        if (!owner)
+            resize(1220, 780);
         setWindowIcon(icon("logo"));
-        if (prefs.contains("geometry"))
+        if (!owner && prefs.contains("geometry"))
             restoreGeometry(prefs.value("geometry").toByteArray());
         auto root = row(this);
         root->setSpacing(0);
-        auto side = new QWidget;
+        root->addWidget(panels);
+        panels->setChildrenCollapsible(false);
+        panels->setHandleWidth(3);
+        panels->addWidget(side);
+        panels->addWidget(surface);
+        panels->setStretchFactor(1, 1);
         side->setObjectName("side");
-        side->setFixedWidth(207);
-        root->addWidget(side);
+        if (owner)
+            side->hide();
+        else {
+            lockSidebar(prefs.value("sidebar/locked", true).toBool());
+            panels->setSizes({prefs.value("sidebar/width", 207).toInt(), width() - 207});
+            connect(panels, &QSplitter::splitterMoved, this, [this](int, int index) {
+                if (index == 1)
+                    prefs.setValue("sidebar/width", side->width());
+            });
+        }
         auto nav = column(side, 13);
         auto brand = row(nullptr, 8);
         logo->setPixmap(icon("logo").pixmap(30, 30));
@@ -137,23 +159,30 @@ struct Window : QWidget {
         brand->addStretch();
         nav->addLayout(brand);
         nav->addSpacing(16);
-        auto scroll = new QScrollArea;
+        auto scroll = placeScroll;
         scroll->setWidgetResizable(true);
+        scroll->setFocusPolicy(Qt::NoFocus);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto inner = new QWidget;
         places = column(inner);
         places->setSpacing(2);
         scroll->setWidget(inner);
+        if (!owner) {
+            scroll->viewport()->installEventFilter(this);
+            inner->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(inner, &QWidget::customContextMenuRequested, this,
+                    [this, inner](QPoint pos) { sidebarMenu(inner->mapToGlobal(pos), {}); });
+            side->setContextMenuPolicy(Qt::CustomContextMenu);
+            connect(side, &QWidget::customContextMenuRequested, this,
+                    [this](QPoint pos) { sidebarMenu(side->mapToGlobal(pos), {}); });
+        }
         nav->addWidget(scroll, 1);
         nav->addWidget(
             button("plugin", "Extensions", "Run or manage plugins", [this] { plugins(); }, "sideBtn"));
         nav->addWidget(button(
             "settings", "Settings", "Configure Bloodfile  Ctrl+,", [this] { settings(); }, "sideBtn"));
-        auto main = new QWidget;
-        root->addWidget(main, 1);
-        auto layout = column(main);
+        auto layout = column(surface);
         layout->setSpacing(0);
-        auto top = new QWidget;
         top->setFixedHeight(54);
         top->setObjectName("top");
         layout->addWidget(top);
@@ -172,6 +201,8 @@ struct Window : QWidget {
         peek->setCheckable(true);
         strip->addWidget(button("more", "", "Actions and shortcuts  Ctrl+Shift+P",
                                 [this] { menu(mapToGlobal(QPoint(width() - 210, 49)), true); }));
+        if (owner)
+            strip->addWidget(button("close", "", "Close split view  F3", [this] { owner->closeSplit(); }));
         auto tools = row(nullptr, 18);
         tools->setSpacing(3);
         layout->addSpacing(14);
@@ -209,6 +240,7 @@ struct Window : QWidget {
         header->addWidget(heading);
         header->addSpacing(4);
         header->addWidget(branch = button("git", "", "Git", [this] { gitMenu(); }, "branch", accent));
+        branch->setMinimumWidth(60);
         branch->hide();
         header->addStretch();
         header->addWidget(zoomBar);
@@ -327,6 +359,7 @@ struct Window : QWidget {
         footer->addLayout(status);
         status->addWidget(info);
         status->addStretch();
+        notice->setMinimumWidth(18);
         status->addWidget(notice);
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
         connect(location, &QLineEdit::editingFinished, this, [this] {
@@ -373,23 +406,34 @@ struct Window : QWidget {
             counts();
             previewDelay.start();
         });
+        views->installEventFilter(this);
+        surface->installEventFilter(this);
         shortcuts();
-        connect(new QShortcut(QKeySequence("Ctrl+,"), this), &QShortcut::activated, this,
-                [this] { settings(); });
-        connect(new QShortcut(QKeySequence("Shift+F10"), this), &QShortcut::activated, this, [this] {
-            auto v = active();
-            auto idx = v->currentIndex();
-            auto pt = idx.isValid() ? v->visualRect(idx).center() : v->viewport()->rect().center();
-            menu(v->viewport()->mapToGlobal(pt));
-        });
+        if (!owner) {
+            connect(new QShortcut(QKeySequence("F3"), this), &QShortcut::activated, this, [this] {
+                if (other)
+                    closeSplit();
+                else
+                    openSplit(path, this);
+            });
+            connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
+                if (!other || !now)
+                    return;
+                if (other->surface->isAncestorOf(now))
+                    focusPane(true);
+                else if (surface->isAncestorOf(now))
+                    focusPane(false);
+            });
+        }
         applyPreferences();
         sidebar();
         startSession(start);
     }
     void applyTheme(bool light) {
-        if (light == lightTheme)
+        if (light == lightTheme && !owner)
             return;
-        setApplicationTheme(light);
+        if (!owner)
+            setApplicationTheme(light);
         // Existing raster icons and rich text are independent of the Qt palette.
         for (auto button : findChildren<QPushButton *>()) {
             const auto symbol = button->property("bfSymbol").toString();
@@ -412,6 +456,8 @@ struct Window : QWidget {
     }
 #include "grid.hpp"
 #include "browser.hpp"
+#include "sidebar.hpp"
+#include "split.hpp"
 #include "commands.hpp"
 #include "assistant.hpp"
 #include "preferences.hpp"

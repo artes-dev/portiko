@@ -21,7 +21,8 @@ void toggleHidden() {
 void togglePane() {
     pane->setVisible(pane->isHidden());
     peek->setChecked(!pane->isHidden());
-    prefs.setValue("pane", !pane->isHidden());
+    if (!owner && !other)
+        prefs.setValue("pane", !pane->isHidden());
     inspect();
 }
 void say(QString text) {
@@ -61,94 +62,16 @@ void clearLayout(QLayout *h) {
         delete item;
     }
 }
-QStringList pinned() {
-    return prefs.value("pinned").toStringList();
-}
-void favorite(QString folder = {}) {
-    if (folder.isEmpty())
-        folder = path;
-    auto a = pinned();
-    if (!a.removeAll(folder))
-        a << folder;
-    prefs.setValue("pinned", a);
-    sidebar();
-    highlight();
-}
-void sidebar() {
-    clearLayout(places);
-    auto group = [&](QString title) {
-        auto l = label("  " + title, "section");
-        l->setFixedHeight(27);
-        places->addWidget(l);
-    };
-    auto place = [&](QString sym, QString name, QString folder) {
-        auto b = button(
-            sym, fontMetrics().elidedText(name, Qt::ElideMiddle, 124), folder,
-            [=, this] { navigate(folder); }, "sideBtn");
-        b->setProperty("folder", folder);
-        b->setCheckable(true);
-        b->setFixedHeight(35);
-        places->addWidget(b);
-    };
-    group("PLACES");
-    place("home", "Home", home());
-    using P = QStandardPaths;
-    auto standard = [&](QString sym, QString title, P::StandardLocation type) {
-        auto dir = P::writableLocation(type);
-        if (!dir.isEmpty() && dir != home() && QDir(dir).exists())
-            place(sym, title, dir);
-    };
-    standard("monitor", "Desktop", P::DesktopLocation);
-    standard("download", "Downloads", P::DownloadLocation);
-    standard("file", "Documents", P::DocumentsLocation);
-    standard("image", "Pictures", P::PicturesLocation);
-    standard("music", "Music", P::MusicLocation);
-    standard("video", "Videos", P::MoviesLocation);
-    if (!pinned().isEmpty()) {
-        places->addSpacing(15);
-        group("PINNED");
-        for (auto item : pinned())
-            place("pin", labelOf(item), item);
-    }
-    places->addSpacing(15);
-    group("DRIVES");
-    place("drive", "File System", "/");
-    // Reading mountinfo avoids statvfs and probing remote devices.
-    QFile mi("/proc/self/mountinfo");
-    if (mi.open(QFile::ReadOnly)) {
-        const auto mounts = mi.readAll().split('\n');
-        for (auto l : mounts) {
-            auto s = l.split(' ');
-            if (s.size() < 8)
-                continue;
-            auto d = QString::fromUtf8(s[4]).replace("\\040", " ").replace("\\134", "\\");
-            bool net = l.contains(" - fuse.rclone ") || l.contains(" - nfs") || l.contains(" - cifs ") ||
-                       l.contains(" - fuse.sshfs ");
-            if (net)
-                place("cloud", labelOf(d), d);
-        }
-        for (auto l : mounts) {
-            auto s = l.split(' ');
-            if (s.size() < 8)
-                continue;
-            auto d = QString::fromUtf8(s[4]).replace("\\040", " ").replace("\\134", "\\");
-            if ((d.startsWith("/mnt/") || d.startsWith("/media/") || d.startsWith("/run/media/")) &&
-                l.contains(" - ") && l.contains(" /dev/"))
-                place("drive", labelOf(d), d);
-        }
-    }
-    places->addStretch();
-}
-void highlight() {
-    pin->setChecked(pinned().contains(path));
-    for (int i = 0; i < places->count(); i++) {
-        if (auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget()))
-            b->setChecked(b->property("folder").toString() == path);
-    }
-}
 void crumbsForPath() {
     auto h = crumbs->layout();
     clearLayout(h);
+    if (compact) {
+        auto current = button("", fontMetrics().elidedText(labelOf(path), Qt::ElideMiddle, 118), path,
+                              [this] { editPath(); });
+        current->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        h->addWidget(current);
+        return;
+    }
     auto parts = path.split('/', Qt::SkipEmptyParts);
     auto add = [&](QString name, QString dest) {
         if (h->count()) {
@@ -198,7 +121,12 @@ void addTab(QString p) {
 }
 void closeTab(int i) {
     if (pages.size() == 1) {
-        close();
+        if (owner)
+            owner->closeSplit();
+        else if (other)
+            closeSplit(true);
+        else
+            close();
         return;
     }
     QSignalBlocker b(tabs);
@@ -395,7 +323,7 @@ void refreshGit() {
             branchName = obj["branch"].toString();
             files.git(obj["changes"].toObject());
             bool on = !branchName.isEmpty() && search.isEmpty();
-            list->setColumnHidden(1, !on || !prefs.value("gitColumn", true).toBool());
+            updateColumns();
             branch->setVisible(on);
             branch->setToolTip(obj["summary"].toString().toHtmlEscaped());
             branch->setText("  " +
@@ -407,7 +335,7 @@ void refreshGit() {
             branchName.clear();
             branch->hide();
             files.git({});
-            list->setColumnHidden(1, true);
+            updateColumns();
         });
 }
 void inspect() {
@@ -496,13 +424,14 @@ void inspect() {
         }));
 }
 void closeEvent(QCloseEvent *event) override {
-    if (mutation) {
+    if (mutation || (other && other->mutation)) {
         say("Wait for the file operation to finish");
         event->ignore();
         return;
     }
-    if (pages.size() > 1 && prefs.value("confirmClose", false).toBool() &&
-        QMessageBox::question(this, "Close window", QString("Close all %1 tabs?").arg(pages.size()),
+    const int count = pages.size() + (other ? other->pages.size() : 0);
+    if (count > 1 && prefs.value("confirmClose", false).toBool() &&
+        QMessageBox::question(this, "Close window", QString("Close all %1 tabs?").arg(count),
                               QMessageBox::Yes | QMessageBox::Cancel,
                               QMessageBox::Cancel) != QMessageBox::Yes) {
         event->ignore();
@@ -512,8 +441,16 @@ void closeEvent(QCloseEvent *event) override {
         QStringList folders;
         for (const auto &page : pages)
             folders << page.history[page.pos].path;
+        if (other)
+            for (const auto &page : other->pages)
+                folders << page.history[page.pos].path;
         prefs.setValue("session/folders", folders);
         prefs.setValue("session/active", tabs->currentIndex());
+    }
+    if (other) {
+        other->cancel(other->scanner);
+        other->cancel(other->gitStatus);
+        other->stopLocal();
     }
     prefs.setValue("geometry", saveGeometry());
     cancel(scanner);

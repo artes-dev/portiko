@@ -1,8 +1,16 @@
 void shortcuts() {
     auto bind = [&](QString key, Fn fn) {
-        auto sc = new QShortcut(QKeySequence(key), this);
+        auto sc = new QShortcut(QKeySequence(key), surface);
+        sc->setContext(Qt::WidgetWithChildrenShortcut);
         connect(sc, &QShortcut::activated, this, fn);
     };
+    bind("Ctrl+,", [this] { settings(); });
+    bind("Shift+F10", [this] {
+        auto v = active();
+        auto idx = v->currentIndex();
+        auto pt = idx.isValid() ? v->visualRect(idx).center() : v->viewport()->rect().center();
+        menu(v->viewport()->mapToGlobal(pt));
+    });
     bind("Ctrl+T", [this] { addTab(path); });
     bind("Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
     bind("Ctrl+Tab", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
@@ -63,6 +71,14 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
+    if (ev->type() == QEvent::Resize) {
+        if (obj == placeScroll->viewport())
+            resizePlaces();
+        else if (obj == views)
+            updateColumns();
+        else if (obj == surface)
+            compactHeader();
+    }
     if (obj == grid->viewport() && ev->type() == QEvent::Wheel) {
         auto wheel = static_cast<QWheelEvent *>(ev);
         if (wheel->modifiers() & Qt::ControlModifier) {
@@ -175,7 +191,8 @@ void keyboardHelp() {
             "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
             "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl++ / "
             "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
-            "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nShift+F10   Context menu\nCtrl+Shift+P   "
+            "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nF3   Toggle split view\nShift+F10   Context "
+            "menu\nCtrl+Shift+P   "
             "Actions\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
             "Properties\nCtrl+Z   Undo batch rename (file "
