@@ -41,6 +41,7 @@ The installer preserves the existing folder association. To opt in, first record
 | Ctrl+Shift+N / F2 / Delete | Create a folder, rename one item or send selected items to Trash |
 | Ctrl+C / X / V | Copy, cut, paste local files. Dropping file URLs copies them. |
 | Ctrl+Shift+G | Git menu for the working tree |
+| Ctrl+Shift+E | Manage extensions or run an action |
 | Ctrl+K | Ask about the current selection or visible files |
 | Ctrl+Z | Review undo of the last batch rename while the file view has focus |
 | F3 | Toggle split view |
@@ -132,19 +133,25 @@ The branch badge shows the current branch and the count of changed entries at th
 
 ### Extensions
 
-See [EXTENSIONS.md](EXTENSIONS.md) for both protocols, runnable examples, limits, testing and packaging.
+Click **Extensions** in the sidebar, use the right-click menu or press **Ctrl+Shift+E**. Search by name, type, origin or file suffix. Select an extension to view its installed path, enable or disable it, and change its configuration. In split view, actions use the active pane.
+
+- **Add extension** copies a local action program or installs an inspector from its JSON manifest. Only install code you trust. Extensions run with your account permissions.
+- **Configure** changes which file types an inspector handles, or which selection an action receives and how long it can run. **Defaults** resets the draft. **Save** applies it.
+- **Remove** moves a user extension to the Trash and clears its settings. Bundled extensions stay installed and can be disabled.
+
+See [EXTENSIONS.md](EXTENSIONS.md) for runnable examples, protocol details and packaging.
 
 #### Markdown inspector
 
-Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. The **Extensions → Markdown inspector** checkmark controls automatic previews and is saved across launches.
+Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. The **Extensions → Markdown → Enabled** checkbox controls automatic previews across launches.
 
 The bundled [Blood extension](plugins/markdown/main.blood) renders GitHub-style Markdown, including tables, task lists and fenced code. It recognizes the suffixes in [its manifest](plugins/markdown/markdown.json) case-insensitively. MDX, R Markdown and Quarto are treated as text. Code and raw HTML are never executed. Links are inert and images appear as descriptions. The preview runs locally without an AI provider.
 
-The inspector reads up to 128 KiB for these documents and indicates truncation. A failed or slow renderer falls back to source. Automatic renderers live only under `plugins/inspectors` beside the installed application binary. Each has a version-1 JSON manifest and a same-stem executable that reads UTF-8 source on stdin and returns an HTML fragment on stdout. The view caps output at 1 MiB and cancels work after 2.5 seconds or on a new preview.
+The inspector reads up to 128 KiB for these documents and indicates truncation. A failed or slow renderer falls back to source. Custom renderers start disabled and require approval before automatic previews. The view caps output at 1 MiB and cancels work after 2.5 seconds or on a new preview.
 
 #### Menu actions
 
-Choose Extensions → Open extensions folder. Place an executable there, such as the included `plugins/digest.py` (Python 3.11+). Reopen the menu to discover it. The bundled **Storage breakdown** reports size by extension for the selection or visible non-hidden direct files when nothing is selected.
+Choose **Add extension** and select a script such as `plugins/digest.py` (Python 3.11+). Select the action and click **Run**. The bundled **Storage breakdown** reports size by extension for the selection or visible non-hidden direct files when nothing is selected.
 
 Each menu action receives one UTF-8 JSON document on stdin. The selection contains relative names, including nested names in a recursive search.
 
@@ -152,7 +159,7 @@ Each menu action receives one UTF-8 JSON document on stdin. The selection contai
 {"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
 ```
 
-Return text on stdout, or exit nonzero with a diagnostic on stderr. A confirmation precedes execution. These are trusted processes with the user's permissions. The UI stops long-running plugins after 30 seconds. Use the supplied directory instead of assuming a working directory.
+Return text on stdout, or exit nonzero with a diagnostic on stderr. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
 
 ## Implementation
 

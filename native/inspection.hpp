@@ -332,31 +332,43 @@ void inspect() {
     }
     if (!textPreview && !imageFile)
         return;
-    QString program;
-    for (const auto &extension : inspectors) {
-        if (extension.extensions.contains(e.ext()) && prefs.value(extension.setting, true).toBool()) {
-            program = extension.program;
-            break;
+    Extension renderer;
+    if (textPreview && !imageFile) {
+        for (const auto &extension : inspectors) {
+            if (extension.enabled(prefs) && extension.types(prefs).contains(e.ext())) {
+                renderer = extension;
+                break;
+            }
         }
     }
-    const int limit = program.isEmpty() ? 32768 : DocumentView::MaxText;
+    const int limit = renderer.renderer() ? DocumentView::MaxText : 32768;
     QString full = inspectedFile;
-    auto worker = new QFutureWatcher<QPair<QImage, QString>>(this);
+    struct PreviewData {
+        QImage image;
+        QString text;
+        bool changed = false;
+    };
+    auto worker = new QFutureWatcher<PreviewData>(this);
     connect(worker, &QFutureWatcherBase::finished, this, [=, this] {
         worker->deleteLater();
         if (id != previewId)
             return;
-        auto [image, text] = worker->result();
+        auto [image, text, changed] = worker->result();
         if (!image.isNull()) {
             details->hide();
             paper->present(image, false);
         } else if (!text.isEmpty()) {
             details->hide();
-            preview->present(text, program, e.size > quint64(limit), e.ext());
+            preview->present(text, changed ? QString() : renderer.program, e.size > quint64(limit),
+                             e.ext());
+            if (changed) {
+                preview->notice->setText("Renderer missing or changed. Reinstall it in Extensions.");
+                preview->notice->show();
+            }
         } else if (!e.size)
             details->setText("Empty file");
     });
-    worker->setFuture(QtConcurrent::run([full, imageFile, limit]() -> QPair<QImage, QString> {
+    worker->setFuture(QtConcurrent::run([full, imageFile, limit, renderer]() -> PreviewData {
         if (imageFile) {
             QImageReader r(full);
             r.setAutoTransform(true);
@@ -371,6 +383,6 @@ void inspect() {
         auto d = f.read(limit);
         if (d.contains('\0'))
             return {};
-        return {{}, QString::fromUtf8(d)};
+        return {{}, QString::fromUtf8(d), renderer.renderer() && !renderer.approved()};
     }));
 }

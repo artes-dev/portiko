@@ -24,6 +24,7 @@ static void loaded(Window &window) {
 
 #include "sidebar_checks.hpp"
 #include "design_checks.hpp"
+#include "extension_checks.hpp"
 
 static void testAnswers(const QString &base) {
     QSettings().clear();
@@ -311,6 +312,7 @@ int main(int argc, char **argv) {
            "Custom startup or forgetting session failed");
     custom.close();
     testDesign(root.path());
+    testExtensions(root.path());
     testAnswers(root.path());
     testGrid(root.path());
     testSidebar(root.path());

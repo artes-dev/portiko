@@ -37,6 +37,11 @@ main=$(window 'sample — Portiko')
 test -n "$main"
 focus(){ xdotool windowfocus "$main"; }
 focus; sleep .4
+xdotool key ctrl+shift+e
+extensions=$(window '^Extensions( — Portiko)?$')
+xdotool windowfocus "$extensions" key Escape
+sleep .2
+focus
 xdotool key ctrl+comma
 settings=$(window '^Settings( — Portiko)?$')
 xdotool windowfocus "$settings" key Escape

@@ -308,6 +308,15 @@ QListWidget#settingsNav {background:@rail@;border:1px solid @border@;border-radi
 QListWidget#settingsNav::item {min-height:32px;padding:2px 8px;margin:2px 0;color:@button@;border-radius:6px;}
 QListWidget#settingsNav::item:hover {background:@hover@;}
 QListWidget#settingsNav::item:selected {background:@activeBg@;color:@active@;font-weight:600;}
+QListWidget#extensionList {background:@rail@;border:1px solid @border@;border-radius:9px;padding:6px;}
+QListWidget#extensionList QWidget {background:transparent;}
+QListWidget#extensionList::item {border-radius:6px;padding:0;margin:1px 0;}
+QListWidget#extensionList::item:selected {background:@activeBg@;}
+#extensionList QLabel#extensionOn {background:@active@;border-radius:4px;}
+#extensionList QLabel#extensionOff {border:1px solid @disabled@;border-radius:4px;}
+QLabel#extensionBadge {background:@activeBg@;border-radius:10px;}
+#extensionManager QPushButton:focus {border:1px solid @focus@;}
+#extensionManager QPushButton#primary:disabled {background:@hover@;color:@disabled@;}
 )";
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     sheet += "QLineEdit {placeholder-text-color:@hint@;}";

@@ -21,6 +21,7 @@ PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all
     cp -R bloodfile libbloodfile-qt.so plugins setup-ai bootstrap.py "$stage/$name/build/"
 )
 cp -R assets "$stage/$name/"
+install -Dm755 plugins/digest.py "$stage/$name/plugins/digest.py"
 cp scripts/install-files.sh "$stage/$name/scripts/"
 cp install.sh bloodfile.desktop README.md INSTALL.md "$stage/$name/"
 for doc in EXTENSIONS.md LICENSE; do

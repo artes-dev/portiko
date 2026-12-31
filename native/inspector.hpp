@@ -1,29 +1,7 @@
 #pragma once
 #include "source.hpp"
 
-// Only shipped renderers can run automatically. The user action directory
-// remains opt-in per invocation, even if it contains a matching manifest.
-struct InspectorExtension {
-    QString name, program, setting;
-    QStringList extensions;
-
-    static QList<InspectorExtension> bundled() {
-        QDir dir(QCoreApplication::applicationDirPath() + "/plugins/inspectors");
-        QList<InspectorExtension> items;
-        for (const auto &manifest : dir.entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks)) {
-            QFile input(manifest.filePath());
-            QFileInfo exe(dir.filePath(manifest.completeBaseName()));
-            if (!exe.isFile() || exe.isSymLink() || !exe.isExecutable() || !input.open(QIODevice::ReadOnly))
-                continue;
-            auto obj = QJsonDocument::fromJson(input.read(8192)).object();
-            if (obj["version"].toInt() != 1 || obj["name"].toString().isEmpty())
-                continue;
-            items.append({obj["name"].toString(), exe.filePath(), "inspectors/" + exe.fileName(),
-                          obj["extensions"].toVariant().toStringList()});
-        }
-        return items;
-    }
-};
+#include "extensions.hpp"
 
 // The inspector is a read-only document, with no network, file or link handlers.
 struct InspectorDocument : QTextDocument {

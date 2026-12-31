@@ -16,10 +16,10 @@ static void awaitResult(DocumentView &view) {
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    auto extensions = InspectorExtension::bundled();
+    auto extensions = Extension::shippedInspectors();
     QString program;
     for (auto &ext : extensions)
-        if (ext.extensions.contains("md") && ext.extensions.contains("markdown"))
+        if (ext.suffixes.contains("md") && ext.suffixes.contains("markdown"))
             program = ext.program;
     expect(!program.isEmpty(), "Markdown plugin missing");
     DocumentView view;

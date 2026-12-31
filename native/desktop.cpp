@@ -63,6 +63,8 @@ static QPushButton *button(QString symbol, QString text, QString hint, Fn f, QSt
         QObject::connect(b, &QPushButton::clicked, b, f);
     return b;
 }
+#include "extension_manager.hpp"
+
 struct Location {
     QString path;
     int scroll = 0;
@@ -95,7 +97,6 @@ struct Window : QWidget {
     QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = label(""),
            *details = label("");
     DocumentView *preview = new DocumentView;
-    const QList<InspectorExtension> inspectors = InspectorExtension::bundled();
     QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *engine, *peek, *send;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
@@ -110,6 +111,7 @@ struct Window : QWidget {
     quint16 localPort = 0;
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
+    QList<Extension> inspectors = Extension::inspectors(pluginPath, prefs);
     PortikoWordmark *logo = new PortikoWordmark;
     QLabel *sparkle = label("");
     QAction *filterIcon = nullptr;
@@ -202,8 +204,9 @@ struct Window : QWidget {
                     [this](QPoint pos) { sidebarMenu(side->mapToGlobal(pos), {}); });
         }
         nav->addWidget(scroll, 1);
-        nav->addWidget(
-            button("plugin", "Extensions", "Run or manage plugins", [this] { plugins(); }, "sideBtn"));
+        nav->addWidget(button(
+            "plugin", "Extensions", "Manage extensions  Ctrl+Shift+E",
+            [this] { sidebarTarget()->plugins(); }, "sideBtn"));
         nav->addWidget(
             button("settings", "Settings", "Configure Portiko  Ctrl+,", [this] { settings(); }, "sideBtn"));
         auto layout = column(surface);
