@@ -245,6 +245,7 @@ QLabel#section {font-size:11px;letter-spacing:1.4px;color:@section@;font-weight:
 QLabel#title {color:@title@;font-size:22px;font-weight:650;letter-spacing:-.5px;}
 QLineEdit,QPlainTextEdit,QTextEdit,QComboBox,QSpinBox {background:@field@;border:1px solid @fieldBorder@;border-radius:7px;padding:7px;}
 QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:@focus@;}
+QLineEdit#inlineRename {padding:0 2px;border-radius:4px;selection-background-color:@primary@;selection-color:@primaryInk@;}
 QComboBox::drop-down {width:24px;}
 QComboBox::drop-down {border:none;background:transparent;width:26px;}
 QComboBox QAbstractItemView {border:1px solid @fieldBorder@;background:@popup@;selection-background-color:@selection@;selection-color:@selectedInk@;}

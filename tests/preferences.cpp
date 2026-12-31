@@ -26,6 +26,7 @@ static void loaded(Window &window) {
 #include "design_checks.hpp"
 #include "extension_checks.hpp"
 #include "bundled_checks.hpp"
+#include "rename_checks.hpp"
 
 static void testAnswers(const QString &base) {
     QSettings().clear();
@@ -262,7 +263,9 @@ int main(int argc, char **argv) {
     menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Batch rename");
     menuAt(w.list->visualRect(w.sorted.index(0, 0)).center(), 1, "Open in new tab");
     menuAt(QPoint(5, 240), 0, "Create new");
-    auto folder = w.list->visualRect(w.sorted.index(0, 0)).center();
+    // Click the icon. The filename itself is the inline rename target.
+    auto cell = w.list->visualRect(w.sorted.index(0, 0));
+    auto folder = QPoint(cell.left() + 21, cell.center().y());
     QTest::mouseClick(w.list->viewport(), Qt::LeftButton, Qt::ControlModifier, folder);
     expect(w.path == dir.path(), "Ctrl-click navigated");
     QTest::mouseClick(w.list->viewport(), Qt::LeftButton, Qt::NoModifier, folder);
@@ -317,6 +320,7 @@ int main(int argc, char **argv) {
     testBundled(root.path());
     testAnswers(root.path());
     testGrid(root.path());
+    testRename(root.path());
     testSidebar(root.path());
     puts("Preferences, preview retention, context menus, single click and tab restoration passed");
 }

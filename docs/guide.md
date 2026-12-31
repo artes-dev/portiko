@@ -29,6 +29,14 @@
 | Shift+F10 | Context menu for the selection |
 | Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
 
+## Rename in place
+
+Click the text of a filename once in details or grid view. Portiko waits briefly for a possible double-click, then turns the name into an edit field. Press **F2** or choose **Rename** from the right-click menu to edit the selected item immediately.
+
+For files, Portiko selects the name before the final extension. It selects the full name for folders and names such as `.env`. Press **Ctrl+A** to include the extension. **Enter** or moving focus away saves the edit. **Esc** cancels it.
+
+Double-click the name to open the item. If you use single-click opening, click the icon or elsewhere on the row to open it. To rename a recursive search result, open its containing folder first. For multiple files, use [batch rename](#ask-about-files).
+
 ## Grid thumbnails
 
 Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.

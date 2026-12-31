@@ -104,6 +104,8 @@ struct Window : QWidget {
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
     QTimer reload, previewDelay, crumbRefresh;
+    QTimer renameDelay;
+    QPersistentModelIndex pressedName;
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
     QNetworkAccessManager network;
     int generation = 0, previewId = 0, requestGeneration = 0;
@@ -338,6 +340,7 @@ struct Window : QWidget {
         grid->setUniformItemSizes(true);
         grid->setWordWrap(false);
         setupGrid();
+        setupRename();
         for (auto *v : {(QAbstractItemView *)list, (QAbstractItemView *)grid}) {
             v->setSelectionMode(QAbstractItemView::ExtendedSelection);
             v->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -360,11 +363,13 @@ struct Window : QWidget {
                 menu(v->viewport()->mapToGlobal(pt));
             });
             connect(v, &QAbstractItemView::doubleClicked, this, [this](auto idx) {
-                if (!singleClick)
+                if (!singleClick || pressedName == idx)
                     open(idx);
             });
             connect(v, &QAbstractItemView::clicked, this, [this](auto idx) {
-                if (singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
+                if (pressedName == idx)
+                    renameDelay.start(QApplication::doubleClickInterval());
+                else if (singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
                     open(idx);
             });
             v->installEventFilter(this);

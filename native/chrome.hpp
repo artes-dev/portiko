@@ -106,8 +106,32 @@ struct ResizeEdge : QWidget {
     }
 };
 
-struct FileRow : QStyledItemDelegate {
+// The cell also contains the icon or thumbnail. Keep the editor and hit area
+// aligned with the caption even when the view scrolls or changes size.
+struct NameDelegate : QStyledItemDelegate {
     using QStyledItemDelegate::QStyledItemDelegate;
+    virtual QRect nameRect(QRect cell) const = 0;
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &,
+                          const QModelIndex &) const override {
+        auto edit = new QLineEdit(parent);
+        edit->setObjectName("inlineRename");
+        edit->setAccessibleName("Rename");
+        return edit;
+    }
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &opt,
+                              const QModelIndex &) const override {
+        auto rect = nameRect(opt.rect);
+        const auto center = rect.center();
+        rect.adjust(-4, 0, 4, 0);
+        rect.setHeight(qMin(28, rect.height()));
+        rect.moveCenter(center);
+        editor->setGeometry(rect);
+    }
+};
+
+struct FileRow : NameDelegate {
+    using NameDelegate::NameDelegate;
+    QRect nameRect(QRect cell) const override { return cell.adjusted(43, 0, -10, 0); }
     void paint(QPainter *p, const QStyleOptionViewItem &options, const QModelIndex &i) const override {
         QStyleOptionViewItem opt(options);
         initStyleOption(&opt, i);
@@ -127,11 +151,11 @@ struct FileRow : QStyledItemDelegate {
             if (selected)
                 p->fillRect(QRect(3, pill.top(), 3, pill.height()), QColor(accent));
         }
-        rect.adjust(11, 0, -10, 0);
         if (!opt.icon.isNull()) {
-            opt.icon.paint(p, rect.left(), rect.center().y() - 11, 22, 22);
-            rect.adjust(32, 0, 0, 0);
-        }
+            opt.icon.paint(p, rect.left() + 11, rect.center().y() - 11, 22, 22);
+            rect = nameRect(rect);
+        } else
+            rect.adjust(11, 0, -10, 0);
         p->setFont(opt.font);
         p->setPen(selected && i.column() != 1 ? QColor(lightTheme ? "#1c112c" : "#fcfaff")
                                               : opt.palette.color(QPalette::Text));

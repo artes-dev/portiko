@@ -211,7 +211,7 @@ void settings(bool assistantPage = false) {
     const auto behaviorPage = nav->count();
     page("Behavior");
     group("NAVIGATION");
-    choice("singleClick", "Open items", {"Double-click", "Single-click"}, {false, true});
+    choice("singleClick", "Open items", {"Double-click", "Single-click icon or row"}, {false, true});
     v->addWidget(check("doubleClickUp", "Double-click empty space to go up one folder", true));
     group("ASK BEFORE");
     v->addWidget(check("confirmTrash", "Moving items to the Trash", true));

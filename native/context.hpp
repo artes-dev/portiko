@@ -254,7 +254,7 @@ void fileContext(QMenu &m, const QStringList &names) {
     }
     if (direct) {
         if (one)
-            m.addAction("Rename…\tF2", this, [this] { create("rename"); });
+            m.addAction("Rename\tF2", this, [this] { renameSelected(); });
         else
             m.addAction("Batch rename…", this, [this] {
                 if (prompt->text().isEmpty())

@@ -125,10 +125,13 @@ struct GridThumbnails : QObject {
     }
 };
 
-struct GridDelegate : QStyledItemDelegate {
+struct GridDelegate : NameDelegate {
     GridThumbnails &thumbnails;
-    GridDelegate(GridThumbnails &thumbnails)
-        : QStyledItemDelegate(thumbnails.view), thumbnails(thumbnails) {}
+    GridDelegate(GridThumbnails &thumbnails) : NameDelegate(thumbnails.view), thumbnails(thumbnails) {}
+
+    QRect nameRect(QRect cell) const override {
+        return cell.adjusted(8, thumbnails.view->iconSize().width() + 13, -8, -6);
+    }
 
     QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override {
         return thumbnails.view->gridSize();
@@ -158,7 +161,7 @@ struct GridDelegate : QStyledItemDelegate {
         } else {
             entry.symbol().paint(p, box, Qt::AlignCenter);
         }
-        auto caption = cell.adjusted(5, size + 10, -5, -3);
+        auto caption = nameRect(option.rect);
         p->setFont(option.font);
         p->setPen(selected                     ? option.palette.highlightedText().color()
                   : entry.name.startsWith('.') ? QColor(muted)

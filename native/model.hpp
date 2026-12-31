@@ -11,6 +11,10 @@ struct Entry {
     QString name;
     quint64 size, modified, created;
     int kind;
+    QString renameSuffix() const {
+        const auto dot = name.lastIndexOf('.');
+        return kind != 1 && dot > 0 ? name.mid(dot) : QString{};
+    }
     QString ext() const {
         int dot = name.lastIndexOf('.');
         return dot > name.lastIndexOf('/') + 1 ? name.mid(dot + 1).toLower() : QString();
@@ -60,6 +64,7 @@ struct Entry {
 };
 struct Files : QAbstractTableModel {
     QVector<Entry> rows;
+    std::function<void(const Entry &, QString)> renameRequested;
     QJsonObject changes;
     QString base;
     bool tooltips = true;
@@ -78,6 +83,8 @@ struct Files : QAbstractTableModel {
             return {};
         auto &e = rows[i.row()];
         auto c = i.column();
+        if (role == Qt::EditRole && !c)
+            return e.name;
         if (role == Qt::DisplayRole) {
             switch (c) {
             case 0:
@@ -124,7 +131,21 @@ struct Files : QAbstractTableModel {
         return {};
     }
     Qt::ItemFlags flags(const QModelIndex &i) const override {
-        return QAbstractTableModel::flags(i) | Qt::ItemIsDragEnabled;
+        auto flags = QAbstractTableModel::flags(i) | Qt::ItemIsDragEnabled;
+        if (i.isValid() && !i.column())
+            flags |= Qt::ItemIsEditable;
+        return flags;
+    }
+    bool setData(const QModelIndex &i, const QVariant &value, int role) override {
+        if (role != Qt::EditRole || !checkIndex(i, CheckIndexOption::IndexIsValid) || i.column() ||
+            !renameRequested)
+            return false;
+        const auto &entry = rows.at(i.row());
+        const auto name = value.toString();
+        // The worker and subsequent directory scan own the actual model change.
+        if (!name.isEmpty() && name != entry.name)
+            renameRequested(entry, name);
+        return true;
     }
     QStringList mimeTypes() const override { return {"text/uri-list"}; }
     QMimeData *mimeData(const QModelIndexList &idx) const override {

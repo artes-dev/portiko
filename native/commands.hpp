@@ -33,7 +33,7 @@ void shortcuts() {
     bind("Ctrl+Shift+N", [this] { create("mkdir"); });
     bind("F11", [this] { togglePane(); });
     bind("F4", [this] { terminal(); });
-    bind("F2", [this] { create("rename"); });
+    bind("F2", [this] { renameSelected(); });
     bind("Ctrl+1", [this] { view(false); });
     bind("Ctrl+2", [this] { view(true); });
     bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center()), true); });
@@ -77,6 +77,15 @@ void open(QModelIndex idx) {
 bool eventFilter(QObject *obj, QEvent *ev) override {
     if (obj == top || obj == identity)
         return titleEvent(ev);
+    if (ev->type() == QEvent::MouseButtonPress && (obj == list->viewport() || obj == grid->viewport())) {
+        renameDelay.stop();
+        pressedName = nameAtPress(static_cast<QMouseEvent *>(ev));
+    }
+    if (renameDelay.isActive() &&
+        (ev->type() == QEvent::MouseButtonDblClick || ev->type() == QEvent::ShortcutOverride ||
+         ev->type() == QEvent::FocusOut || ev->type() == QEvent::Wheel ||
+         ev->type() == QEvent::ContextMenu))
+        renameDelay.stop();
     if (ev->type() == QEvent::Resize) {
         if (obj == crumbs && !path.isEmpty()) {
             crumbRefresh.start();
@@ -143,6 +152,11 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
     if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid))
         return false;
     auto k = static_cast<QKeyEvent *>(ev);
+    // QLineEdit leaves Return unaccepted while the delegate queues the commit.
+    // Never let that same key open the file underneath the editor.
+    if ((k->key() == Qt::Key_Return || k->key() == Qt::Key_Enter) &&
+        active()->indexWidget(active()->currentIndex()))
+        return true;
     if (obj == grid && (k->modifiers() & Qt::ControlModifier)) {
         switch (k->key()) {
         case Qt::Key_Plus:
@@ -241,43 +255,96 @@ void perform(QString verb, QStringList names, QString name = {}, QString dest = 
             problem(msg);
         });
 }
+QModelIndex nameAtPress(QMouseEvent *event) {
+    if (event->button() != Qt::LeftButton || event->modifiers() != Qt::NoModifier || !search.isEmpty() ||
+        mutation)
+        return {};
+    auto view = active();
+    const auto point = event->position().toPoint();
+    const auto idx = view->indexAt(point);
+    if (!idx.isValid() || idx.column())
+        return {};
+    const auto caption = static_cast<NameDelegate *>(view->itemDelegate())->nameRect(view->visualRect(idx));
+    const auto alignment = view == grid ? Qt::AlignCenter : Qt::AlignVCenter | Qt::AlignLeft;
+    const auto text =
+        view->fontMetrics().boundingRect(caption, alignment | Qt::TextSingleLine, idx.data().toString());
+    return caption.intersected(text.adjusted(-2, -2, 2, 2)).contains(point) ? idx : QModelIndex{};
+}
+void setupRename() {
+    // Wait only on a filename click. A double-click still opens the item.
+    renameDelay.setSingleShot(true);
+    renameDelay.setTimerType(Qt::PreciseTimer);
+    connect(&renameDelay, &QTimer::timeout, this, [this] {
+        auto view = active();
+        if (pressedName.isValid() && view->hasFocus() && view->currentIndex() == pressedName &&
+            view->selectionModel()->isSelected(pressedName))
+            renameSelected();
+    });
+    files.renameRequested = [this](const Entry &entry, QString name) {
+        // Finish closing Qt's editor before showing a possible extension warning.
+        QTimer::singleShot(0, this, [this, entry, name, folder = path, gen = generation] {
+            if (gen != generation || !search.isEmpty() || mutation)
+                return;
+            const auto suffix = entry.renameSuffix();
+            if (!suffix.isEmpty() && (name.size() <= suffix.size() || !name.endsWith(suffix)) &&
+                prefs.value("confirmExtension", true).toBool() &&
+                QMessageBox::question(
+                    this, "Change file extension",
+                    "Changing the file extension may affect which application opens this file. Continue?",
+                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+                return;
+            perform("rename", {entry.name}, name, folder);
+        });
+    };
+}
+void renameSelected() {
+    renameDelay.stop();
+    auto view = active();
+    const auto selected = view->selectionModel()->selectedRows();
+    if (selected.size() != 1 || !search.isEmpty()) {
+        say("Select one item in the current folder");
+        return;
+    }
+    if (mutation || scanner) {
+        say("Wait for the current operation to finish");
+        return;
+    }
+    const auto index = selected.first();
+    if (view->indexWidget(index))
+        return;
+    view->setFocus();
+    view->setCurrentIndex(index);
+    view->scrollTo(index);
+    view->edit(index);
+    if (auto edit = qobject_cast<QLineEdit *>(view->indexWidget(index))) {
+        const auto &entry = files.rows.at(sorted.mapToSource(index).row());
+        if (view == grid)
+            edit->setAlignment(Qt::AlignCenter);
+        edit->setSelection(0, entry.name.size() - entry.renameSuffix().size());
+    }
+}
 void create(QString verb) {
     auto names = selection();
-    bool fromSelection = verb == "rename" || verb == "duplicate" || verb == "symlink";
+    bool fromSelection = verb == "duplicate" || verb == "symlink";
     if (fromSelection && (names.size() != 1 || !search.isEmpty())) {
         say("Select one item in the current folder");
         return;
     }
-    auto suffix = [](const QString &name) {
-        auto dot = name.lastIndexOf('.');
-        return dot > 0 ? name.mid(dot) : QString{};
-    };
-    QString suggested, oldExtension;
+    QString suggested;
     if (fromSelection) {
         suggested = names.first();
         auto row = list->selectionModel()->selectedRows().first();
-        if (files.rows.at(sorted.mapToSource(row).row()).kind != 1)
-            oldExtension = suffix(suggested);
-        if (verb == "duplicate" || verb == "symlink")
-            suggested.insert(suggested.size() - oldExtension.size(),
-                             verb == "duplicate" ? " (copy)" : " (link)");
+        const auto suffix = files.rows.at(sorted.mapToSource(row).row()).renameSuffix();
+        suggested.insert(suggested.size() - suffix.size(), verb == "duplicate" ? " (copy)" : " (link)");
     }
     auto title = verb == "mkdir"       ? "New folder"
                  : verb == "create"    ? "New file"
                  : verb == "duplicate" ? "Duplicate"
-                 : verb == "symlink"   ? "Create symbolic link"
-                                       : "Rename";
+                                       : "Create symbolic link";
     bool ok = false;
     auto folder = path;
     auto name = QInputDialog::getText(this, title, "Name", QLineEdit::Normal, suggested, &ok);
-    if (!ok || name.isEmpty() || (verb == "rename" && name == suggested))
-        return;
-    if (verb == "rename" && !oldExtension.isEmpty() && oldExtension != suffix(name) &&
-        prefs.value("confirmExtension", true).toBool() &&
-        QMessageBox::question(
-            this, "Change file extension",
-            "Changing the file extension may affect which application opens this file. Continue?",
-            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+    if (!ok || name.isEmpty())
         return;
     perform(verb, names, name, folder);
 }
