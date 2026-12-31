@@ -88,6 +88,8 @@ struct Window : QWidget {
     QStackedWidget *address = new QStackedWidget;
     QWidget *crumbs = new QWidget;
     QFrame *pane = new QFrame;
+    QFrame *answerBox = new QFrame;
+    QLabel *answerText = label("");
     QLabel *heading = label("", "title"), *info = label("", "small"), *notice = label("", "small"),
            *pic = label(""), *details = label("");
     DocumentView *preview = new DocumentView;
@@ -98,7 +100,7 @@ struct Window : QWidget {
     QTimer reload, previewDelay;
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
     QNetworkAccessManager network;
-    int generation = 0, previewId = 0;
+    int generation = 0, previewId = 0, requestGeneration = 0;
     bool hidden = false, singleClick = false, mutation = false, thinking = false;
     QStringList selectedAfter;
     QString key, serverSecret, envKey;
@@ -340,6 +342,24 @@ struct Window : QWidget {
         auto footer = column(nullptr);
         footer->setContentsMargins(18, 10, 18, 10);
         layout->addLayout(footer);
+        footer->addWidget(answerBox);
+        answerBox->setObjectName("answer");
+        answerBox->hide();
+        auto response = row(answerBox);
+        response->setContentsMargins(14, 7, 8, 7);
+        answerText->setWordWrap(true);
+        answerText->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
+        answerText->setAccessibleName("Assistant reply");
+        response->addWidget(answerText, 1);
+        auto copyAnswer = button("copy", "", "Copy reply", [this] {
+            QApplication::clipboard()->setText(answerText->text());
+            say("Reply copied");
+        });
+        auto dismiss = button("close", "", "Dismiss reply  Esc", [this] { answerBox->hide(); });
+        for (auto control : {copyAnswer, dismiss}) {
+            control->setFocusPolicy(Qt::TabFocus);
+            response->addWidget(control);
+        }
         auto ask = new QFrame;
         ask->setObjectName("ask");
         ask->setFixedHeight(49);
@@ -353,7 +373,8 @@ struct Window : QWidget {
         line->addWidget(engine =
                             button("down", modeLabel(), "Assistant provider", [this] { settings(true); }));
         line->addWidget(
-            send = button("arrow", "", "Preview  Enter", [this] { askFiles(); }, "primary", primaryInk));
+            send = button(
+                "arrow", "", "Ask or preview  Enter", [this] { askFiles(); }, "primary", primaryInk));
         auto status = row(nullptr, 3);
         footer->addSpacing(3);
         footer->addLayout(status);

@@ -55,6 +55,7 @@ static const QHash<QString, QString> strokes = {
     {"plus", "M5 12h14M12 5v14"},
     {"minus", "M5 12h14"},
     {"close", "M6 6l12 12M6 18L18 6"},
+    {"copy", "M8 8h12v13H8zM5 16H3V3h12v2"},
     {"drive", "M3 13l3-9h12l3 9v7H3zM3 13h18M16 16.5h1"},
     {"cloud", "M7 19a5 5 0 01-1-10 6 6 0 0112 1 4.5 4.5 0 010 9Z"},
     {"folder", "M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"},
@@ -206,6 +207,7 @@ QScrollBar::handle:hover {background:@scrollHover@;}
 QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
 QScrollBar::add-page,QScrollBar::sub-page {background:none;}
 QFrame#ask {border:1px solid @askBorder@;background:@askBg@;border-radius:10px;}
+QFrame#answer {border-left:3px solid @primary@;background:@askBg@;border-radius:6px;}
 #ask QLineEdit {background:transparent;border:none;padding:5px;}
 QFrame#preview {border-left:1px solid @border@;}
 QSplitter::handle {background:@border@;}

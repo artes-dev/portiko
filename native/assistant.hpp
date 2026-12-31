@@ -28,8 +28,8 @@ std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogBut
     v->addWidget(provider);
     auto stack = new QStackedWidget;
     v->addWidget(stack);
-    auto examples = label("No model or network required.\n\nTry “number files by creation date”, “find "
-                          ".pdf”,\n“prefix draft-”, “lowercase filenames” or “replace old with new”.");
+    auto examples = label("No model or network required.\n\nTry “What's in this folder?”, “find .pdf”,"
+                          "\n“number files by creation date” or “replace old with new”.");
     stack->addWidget(examples);
     auto managed = new QWidget;
     auto mv = column(managed);
@@ -210,25 +210,39 @@ void waitState(bool pending) {
     thinking = pending;
     send->setEnabled(!pending);
     prompt->setReadOnly(pending);
-    if (pending)
-        say("Preparing preview…");
-    else
+    if (pending) {
+        requestGeneration = generation;
+        answerBox->hide();
+        say("Reading request…");
+    } else
         say("Ctrl+K   Ask     ·     F4   Terminal");
 }
-void requestFailed(QString msg) {
+bool requestCurrent() {
+    if (requestGeneration == generation)
+        return true;
     waitState(false);
-    problem(msg);
+    say("Folder changed. Ask again.");
+    return false;
+}
+void showAnswer(QString msg) {
+    if (!requestCurrent())
+        return;
+    waitState(false);
+    answerText->setText(msg);
+    answerBox->show();
+    if (prompt->hasFocus())
+        prompt->selectAll();
 }
 void startModel(Fn ready, int retries = 120) {
     if (!retries) {
         stopLocal();
-        requestFailed("Local model startup timed out.");
+        showAnswer("Local model startup timed out.");
         return;
     }
     if (!local) {
         QTcpServer freePort;
         if (!freePort.listen(QHostAddress::LocalHost)) {
-            requestFailed("Cannot allocate local port");
+            showAnswer("Cannot allocate local port");
             return;
         }
         localPort = freePort.serverPort();
@@ -249,7 +263,7 @@ void startModel(Fn ready, int retries = 120) {
         say("Loading local model…");
     } else if (local->state() == QProcess::NotRunning) {
         stopLocal();
-        requestFailed("Could not start llama-server. Check the model and executable in Settings.");
+        showAnswer("Could not start llama-server. Check the model and executable in Settings.");
         return;
     }
     QNetworkRequest req(QUrl(QString("http://127.0.0.1:%1/health").arg(localPort)));
@@ -271,12 +285,12 @@ void complete(QString text, QByteArray instructions, Reply done) {
     QUrl endpoint(managed ? QString("http://127.0.0.1:%1/v1/chat/completions").arg(localPort)
                           : prefs.value(cloud ? "cloudUrl" : "localUrl").toString());
     if (!validEndpoint(endpoint, cloud)) {
-        requestFailed("Check the provider URL.");
+        showAnswer("Check the provider URL.");
         return;
     }
     auto secret = managed ? serverSecret : cloud ? (key.isEmpty() ? envKey : key) : QString();
     if (cloud && secret.isEmpty()) {
-        requestFailed("Enter your cloud API key in Settings.");
+        showAnswer("Enter your cloud API key in Settings.");
         return;
     }
     QNetworkRequest req(endpoint);
@@ -285,12 +299,12 @@ void complete(QString text, QByteArray instructions, Reply done) {
     if (endpoint.scheme() == "https" && !caPath.isEmpty()) {
         QFile pem(caPath);
         if (!QDir::isAbsolutePath(caPath) || !pem.open(QIODevice::ReadOnly)) {
-            requestFailed("BLOODFILE_CA_FILE must name a readable absolute PEM path.");
+            showAnswer("BLOODFILE_CA_FILE must name a readable absolute PEM path.");
             return;
         }
         const auto roots = QSslCertificate::fromDevice(&pem);
         if (roots.isEmpty()) {
-            requestFailed("No CA certificates found in BLOODFILE_CA_FILE.");
+            showAnswer("No CA certificates found in BLOODFILE_CA_FILE.");
             return;
         }
         auto tls = req.sslConfiguration();
@@ -312,12 +326,22 @@ void complete(QString text, QByteArray instructions, Reply done) {
                         {"max_tokens", 384}};
     if (managed)
         payload["chat_template_kwargs"] = QJsonObject{{"enable_thinking", false}};
+    if (cloud &&
+        QMessageBox::question(
+            this, "Send prompt?",
+            QString("Send only the typed prompt and task instructions to %1?").arg(endpoint.host()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+        waitState(false);
+        return;
+    }
+    if (!requestCurrent())
+        return;
     say("Interpreting with " + modeLabel() + "…");
     auto res = network.post(req, json(payload));
     connect(res, &QNetworkReply::finished, this, [=, this] {
         res->deleteLater();
         if (res->error() != QNetworkReply::NoError) {
-            requestFailed(res->errorString());
+            showAnswer(res->errorString());
             return;
         }
         auto msg = QJsonDocument::fromJson(res->readAll())["choices"][0]["message"]["content"]
@@ -328,56 +352,107 @@ void complete(QString text, QByteArray instructions, Reply done) {
         done(msg.toUtf8());
     });
 }
+bool isQuestion(const QJsonObject &intent) {
+    return intent["action"] == "summary" || intent["action"] == "count";
+}
+void answerFolder(QJsonObject intent, const QStringList &selected) {
+    auto name = intent.value("text").toString();
+    const bool useSelection = intent.value("selected").toBool();
+    if (useSelection) {
+        if (selected.size() != 1) {
+            showAnswer("Select one folder, then ask again.");
+            return;
+        }
+        name = selected.front();
+    }
+    // Only resolve names from this pane's listing, independent of its quick filter.
+    // An exact spelling wins. Never guess between two case-insensitive matches.
+    QString target;
+    if (!name.isEmpty()) {
+        bool ambiguous = false;
+        for (const auto &entry : std::as_const(files.rows)) {
+            if (entry.kind != 1)
+                continue;
+            if (entry.name == name) {
+                target = name;
+                ambiguous = false;
+                break;
+            }
+            if (!useSelection && entry.name.compare(name, Qt::CaseInsensitive) == 0) {
+                ambiguous = !target.isEmpty();
+                target = entry.name;
+            }
+        }
+        if (ambiguous) {
+            showAnswer("Several folders match. Use the exact capitalization of the folder name.");
+            return;
+        }
+        if (target.isEmpty() && (useSelection || labelOf(path).compare(name, Qt::CaseInsensitive))) {
+            showAnswer(useSelection
+                           ? "Select a folder, then ask again."
+                           : "I couldn't find that folder here. Check its name or open its parent folder.");
+            return;
+        }
+    }
+    say("Reading folder…");
+    job(
+        {"--answer", path, hidden ? "h" : ""},
+        json({{"action", intent["action"]},
+              {"text", target},
+              {"extension", intent["extension"].toString()},
+              {"category", intent["category"].toString()}}),
+        [this](QByteArray out) { showAnswer(QString::fromUtf8(out)); },
+        [this](QString msg) { showAnswer(msg); });
+}
 void askFiles() {
     auto text = prompt->text().trimmed();
     if (mutation || thinking)
         return;
     if (text.isEmpty()) {
         prompt->setFocus();
-        say("Try “number files by creation date”");
+        say("Try “What's in this folder?”");
         return;
     }
     if (scanner || !search.isEmpty()) {
         problem("Wait for the folder to load and exit recursive search first.");
         return;
     }
-    if (mode() == 3 && QMessageBox::question(
-                           this, "Send prompt?",
-                           QString("Send only the typed prompt and task instructions to %1?")
-                               .arg(QUrl(prefs.value("cloudUrl").toString()).host()),
-                           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
-        return;
-    int gen = generation;
-    auto names = selection();
-    bool subset = !names.empty();
-    if (!subset)
-        for (int i = 0; i < sorted.rowCount(); ++i)
-            names << sorted.index(i, 0).data().toString();
-    if (names.isEmpty()) {
-        say("No files in view");
-        return;
-    }
+    auto selected = selection();
+    auto query = filter->text();
     waitState(true);
-    auto fail = [this](QString msg) { requestFailed(msg); };
+    auto fail = [this](QString msg) { showAnswer(msg); };
     auto result = [=, this](QByteArray reply) {
-        if (gen != generation) {
-            requestFailed("Folder changed. Ask again.");
+        if (!requestCurrent())
+            return;
+        auto intent = QJsonDocument::fromJson(reply).object();
+        if (isQuestion(intent)) {
+            answerFolder(intent, selected);
             return;
         }
-        auto intent = QJsonDocument::fromJson(reply).object();
-        if (!intent.contains("action")) {
-            requestFailed("No valid action returned. Try rephrasing or use Offline commands.");
+        if (!intent.contains("action") || intent["action"] == "unsupported") {
+            showAnswer("I can describe a folder, count files, find items or preview a rename. Try “What's "
+                       "in this folder?”");
+            return;
+        }
+        if (query != filter->text()) {
+            showAnswer("The filter changed. Ask again.");
+            return;
+        }
+        auto names = selected;
+        bool subset = !names.empty();
+        if (!subset)
+            for (int i = 0; i < sorted.rowCount(); ++i)
+                names << sorted.index(i, 0).data().toString();
+        if (names.isEmpty()) {
+            showAnswer("There are no items in this view.");
             return;
         }
         QJsonObject request{{"intent", intent}, {"files", array(names)}};
         job(
             {"--plan", path}, json(request),
             [=, this](QByteArray plan) {
-                waitState(false);
-                if (gen != generation) {
-                    say("Folder changed. Ask again.");
+                if (!requestCurrent())
                     return;
-                }
                 auto steps = QJsonDocument::fromJson(plan).array();
                 if (intent["action"] == "find") {
                     QStringList found;
@@ -385,9 +460,13 @@ void askFiles() {
                         found << item.toObject()["before"].toString();
                     selectNames(found, true);
                     active()->setFocus();
-                    say(QString("%1 matches selected").arg(found.size()));
+                    showAnswer(found.isEmpty() ? "I couldn't find any matching items."
+                               : found.size() == 1
+                                   ? "I found and selected one match."
+                                   : QString("I found and selected %1 matches.").arg(found.size()));
                     return;
                 }
+                waitState(false);
                 QString scope = subset ? "selection" : "visible files";
                 confirm(plan, path,
                         QString("%1  ·  %2  ·  %3")
@@ -396,18 +475,26 @@ void askFiles() {
             },
             fail);
     };
-    if (mode() == 0) {
-        job({"--offline"}, text.toUtf8(), result, fail);
-        return;
-    }
+    // Simple folder questions stay local in every mode, even without a model.
     job(
-        {"--instructions"}, {},
-        [=, this](auto rules) {
-            auto begin = [=, this] { complete(text, rules, result); };
-            if (mode() == 1)
-                startModel(begin);
-            else
-                begin();
+        {"--offline"}, text.toUtf8(),
+        [=, this](QByteArray parsed) {
+            if (!requestCurrent())
+                return;
+            if (mode() == 0 || isQuestion(QJsonDocument::fromJson(parsed).object())) {
+                result(parsed);
+                return;
+            }
+            job(
+                {"--instructions"}, {},
+                [=, this](auto rules) {
+                    auto begin = [=, this] { complete(text, rules, result); };
+                    if (mode() == 1)
+                        startModel(begin);
+                    else
+                        begin();
+                },
+                fail);
         },
         fail);
 }

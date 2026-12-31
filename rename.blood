@@ -70,7 +70,7 @@ priv fn preview(dir: std.os.DirFd, req: Request) -> u8 needs { std.os.Libc, std.
         }
         steps.push(Step { before: c.name.clone(), after, identity: identity(c.st) })
     }
-    if steps.is_empty() { return error("No matching items to change or select.") }
+    if steps.is_empty() && i.action != "find" { return error("No matching files to change.") }
     std.sys.Stdio.write_out(std.json.encode(steps))?
     0
 }

@@ -77,7 +77,15 @@ The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIF
 
 ### Ask about files
 
-Select files to restrict the operation, or clear the selection to include the entire filtered view. Exit recursive search before asking. Try these requests.
+Press **Ctrl+K**, type a question and press **Enter**. The reply appears above the prompt. Select the text or use **Copy reply**, and press **Esc** to dismiss it. Exit recursive search before asking.
+
+- “What is in the folder Inter?” can return “Inter contains 2 font files, 2 text files and a subfolder.”
+- “What's in this folder?” describes the current folder. “What's in the selected folder?” describes one selected subfolder.
+- “How many fonts are in Inter?” counts font files across formats. “How many .ttf files are in Inter?” counts one extension.
+
+Bloodfile reads the folder directly each time. It groups files by extension, counts subfolders and symbolic links separately, and skips their contents. **Ctrl+H** controls whether hidden items count. Folder questions cover the whole folder even when the quick filter is active. Use quotes around names with ambiguous wording, such as “What's in the folder 'The Archive'?”
+
+For searches and batch edits, select files to restrict the operation, or clear the selection to include the entire filtered view. Searches select the matches and report how many were found.
 
 - “Rename the files in this folder to include an integer suffix numbering them by creation date”
 - “Show my 5 largest files”
@@ -99,6 +107,8 @@ Choose the provider in **Settings → File assistant** or at the right of the pr
 | On-device GGUF | Use the managed runtime and model or select your own compatible files. Bloodfile starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
 | Local API | Use a loopback OpenAI-compatible chat completions URL and model ID, for example a running Ollama server. A local proxy may have its own forwarding policy. |
 | Cloud | Supply the HTTPS chat completions URL, a compatible model ID supporting JSON mode and a key in Settings or BLOODFILE_API_KEY. A prompt confirmation shows the endpoint host. The key is session-only. BLOODFILE_CA_FILE optionally supplies a trusted absolute PEM bundle for private HTTPS deployments. |
+
+Common folder questions are answered locally in every mode, without starting a model or contacting a provider. For other phrasing the configured model can identify the question and its target. Bloodfile computes the answer locally.
 
 The inference request contains the typed text, protocol instructions, model identifier and generation parameters. It excludes automatic directory listings, paths and file contents. Anything pasted into the prompt is part of the request. Model output is treated as data. Opening a file, terminal or plugin is a separate user action.
 

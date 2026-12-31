@@ -44,6 +44,8 @@ void shortcuts() {
             address->setCurrentIndex(0);
         else if (location->hasFocus())
             location->setText(path);
+        else if (answerBox->isVisible())
+            answerBox->hide();
         else if (!filter->text().isEmpty())
             filter->clear();
         else if (scanner) {

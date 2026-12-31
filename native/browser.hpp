@@ -253,6 +253,7 @@ void cancel(QProcess *&p) {
 }
 void load(bool keep = false, int scroll = 0) {
     ++generation;
+    answerBox->hide();
     reload.stop();
     cancel(scanner);
     cancel(gitStatus);
