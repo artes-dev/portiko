@@ -47,7 +47,7 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades, model setu
 | --- | --- |
 | Find a file | Press **Ctrl+F** to filter names as you type. Press **Enter** to search subfolders and **Esc** to return. |
 | Work in two folders | Open a tab with **Ctrl+T** or split the window with **F3**. Each pane has its own tabs and history. |
-| Rename an item | Click its name once or press **F2**. Edit it in place, then press **Enter** to save or **Esc** to cancel. |
+| Rename an item | Select it, then click its highlighted name or press **F2**. Press **Enter** to save or **Esc** to cancel. |
 | Preview a file | Select it and press **Space**. The inspector shows images, PDF pages, rendered Markdown and highlighted source. You can also edit tags. |
 | Review a repository | Click the branch in the status bar or press **Ctrl+Shift+G** to see diffs, stage or unstage paths, and switch local branches in a clean working tree. |
 | Browse photos | Press **Ctrl+2** for the grid. Hold **Ctrl** and scroll to resize thumbnails from 32 to 256 px. **Ctrl+1** returns to details. |

@@ -109,6 +109,7 @@ struct Window : QWidget {
     QTimer reload, previewDelay, crumbRefresh;
     QTimer renameDelay;
     QPersistentModelIndex pressedName;
+    bool nameWasSelected = false;
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
     std::optional<QNetworkAccessManager> manager;
     int generation = 0, previewId = 0, requestGeneration = 0;
@@ -376,9 +377,10 @@ struct Window : QWidget {
                     open(idx);
             });
             connect(v, &QAbstractItemView::clicked, this, [this](auto idx) {
-                if (pressedName == idx)
-                    renameDelay.start(QApplication::doubleClickInterval());
-                else if (singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
+                if (pressedName == idx) {
+                    if (nameWasSelected)
+                        renameDelay.start(QApplication::doubleClickInterval());
+                } else if (singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
                     open(idx);
             });
             v->installEventFilter(this);

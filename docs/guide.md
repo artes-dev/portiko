@@ -31,7 +31,7 @@
 
 ## Rename in place
 
-Click the text of a filename once in details or grid view. Portiko waits briefly for a possible double-click, then turns the name into an edit field. Press **F2** or choose **Rename** from the right-click menu to edit the selected item immediately.
+In details or grid view, click a filename to select it. Once the item is highlighted, pause and click the name again to edit it in place. Press **F2** or choose **Rename** from the right-click menu to edit the selected item immediately.
 
 For files, Portiko selects the name before the final extension. It selects the full name for folders and names such as `.env`. Press **Ctrl+A** to include the extension. **Enter** or moving focus away saves the edit. **Esc** cancels it.
 

@@ -27,6 +27,13 @@ static void testRename(const QString &base) {
     auto click = [&](QPoint pt, Qt::KeyboardModifiers mods = Qt::NoModifier) {
         QTest::mouseClick(w.active()->viewport(), Qt::LeftButton, mods, pt);
     };
+    auto selectByName = [&](QString name) {
+        click(caption(name));
+        QTest::qWait(QApplication::doubleClickInterval() + 40);
+        expect(w.path == dir.path() && w.selection() == QStringList{name} &&
+                   !w.renameDelay.isActive() && !w.active()->indexWidget(index(name)),
+               "First filename click should only select the item");
+    };
     auto editor = [&](QString name, QString stem) {
         auto idx = index(name);
         auto view = w.active();
@@ -49,6 +56,9 @@ static void testRename(const QString &base) {
         loaded(w);
     };
 
+    w.list->clearSelection();
+    selectByName("other.jpg");
+    selectByName("photo.raw.jpg");
     click(caption("photo.raw.jpg"));
     auto edit = editor("photo.raw.jpg", "photo.raw");
     QTest::keyClicks(edit, "Sunset");
@@ -79,6 +89,8 @@ static void testRename(const QString &base) {
     click(w.grid->visualRect(index("Kit.v2")).center());
     QTest::qWait(100);
     expect(!w.grid->indexWidget(index("Kit.v2")), "Icon click began a rename");
+    selectByName("other.jpg");
+    selectByName("Kit.v2");
     click(caption("Kit.v2"));
     edit = editor("Kit.v2", "Kit.v2");
     QTest::keyClicks(edit, "Library");
@@ -87,6 +99,8 @@ static void testRename(const QString &base) {
 
     w.view(false);
     w.singleClick = true;
+    w.list->clearSelection();
+    selectByName("Library");
     click(caption("Library"));
     edit = editor("Library", "Library");
     QTest::keyClick(edit, Qt::Key_Escape);

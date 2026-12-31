@@ -80,6 +80,8 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
     if (ev->type() == QEvent::MouseButtonPress && (obj == list->viewport() || obj == grid->viewport())) {
         renameDelay.stop();
         pressedName = nameAtPress(static_cast<QMouseEvent *>(ev));
+        // The view updates selection before emitting clicked().
+        nameWasSelected = pressedName.isValid() && active()->selectionModel()->isSelected(pressedName);
     }
     if (renameDelay.isActive() &&
         (ev->type() == QEvent::MouseButtonDblClick || ev->type() == QEvent::ShortcutOverride ||
@@ -271,7 +273,7 @@ QModelIndex nameAtPress(QMouseEvent *event) {
     return caption.intersected(text.adjusted(-2, -2, 2, 2)).contains(point) ? idx : QModelIndex{};
 }
 void setupRename() {
-    // Wait only on a filename click. A double-click still opens the item.
+    // A second, deliberate click edits the name. A double-click still opens the item.
     renameDelay.setSingleShot(true);
     renameDelay.setTimerType(Qt::PreciseTimer);
     connect(&renameDelay, &QTimer::timeout, this, [this] {
