@@ -4,9 +4,9 @@
 
 Portiko displayed filenames sooner in [all 10 tasks we benchmarked](#performance) on CachyOS with a warm filesystem cache. When opening a folder with 10,000 files, Portiko took a median of **15.8 ms** to show filenames, compared with **136.6 ms** for Dolphin.
 
-Navigate with the keyboard, review changes on your current Git branch, preview a document or ask Portiko to number a folder of photos by creation date.
+Navigate with the keyboard, review changes on your current Git branch, preview a document or number a folder of photos by creation date.
 
-[Install](#install) · [Performance](#performance) · [File assistant](#file-assistant) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
+[Install](#install) · [Performance](#performance) · [Batch rename](#batch-rename) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
 
 ![Portiko in Graphite Dark showing the feature/tiles Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)
 
@@ -17,7 +17,7 @@ Navigate with the keyboard, review changes on your current Git branch, preview a
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-Portiko runs on Wayland and X11. You can try it alongside your current file manager. Native packages and the AppImage start offline on first use. To add the local model, open **Settings → File assistant → On-device GGUF → Set up local AI**.
+Portiko runs on Wayland and X11. You can try it alongside your current file manager.
 
 ### Install from an archive or source
 
@@ -28,7 +28,7 @@ git clone https://github.com/artes-dev/portiko.git
 cd portiko
 ```
 
-From either folder, run the installer as your regular user. A fresh install downloads **about 1.6 GB** for local AI. To skip that download, use `./install.sh --offline` in place of `./install.sh`.
+Run the installer as your regular user. For the published 0.1.1 archive, use `./install.sh --offline` to skip its optional downloads. The current source installer only fetches missing build tools and dependencies.
 
 ```sh
 ./install.sh
@@ -37,12 +37,10 @@ From either folder, run the installer as your regular user. A fresh install down
 
 You can now launch **Portiko** from your desktop's application menu.
 
-- **Local AI** runs on the CPU. Setup includes llama.cpp and a quantized MiniCPM5-2B model. No GPU, account or API key is required.
-- **Offline mode** includes folder summaries, searches, batch renames and the bundled extensions. You can add local AI later in **Settings → File assistant**.
-- **Install missing system packages** with `./install.sh --install-deps` on CachyOS, Arch, Debian, Ubuntu or Fedora. You can combine this flag with `--offline`.
-- **Source builds** may download the Blood compiler and packages even with `--offline`. For a network-free install, use that flag with a compatible release archive and preinstalled system dependencies.
+- **Install missing system packages** with `./install.sh --install-deps` on CachyOS, Arch, Debian, Ubuntu or Fedora.
+- **Source builds** may download the Blood compiler and locked Markdown dependencies. With dependencies installed, the current binary archive installs without network access.
 
-See the [installation guide](INSTALL.md) for prerequisites, upgrades, model setup and how to make Portiko your default file manager.
+See the [installation guide](INSTALL.md) for prerequisites, upgrades and how to make Portiko your default file manager.
 
 ## Explore a folder
 
@@ -58,28 +56,17 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades, model setu
 
 **Graphite Dark** is the default. Switch to **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance**.
 
-![Porcelain Light showing a grid of twelve postcards, the selected image in the inspector and an offline answer counting the images](docs/screenshots/porcelain.png)
+![Porcelain Light showing a grid of twelve postcards with the selected image in the inspector](docs/screenshots/porcelain.png)
 
 **New in the source build** — Press **Ctrl+L** to open a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share's Trash separately from your local files. [Places and drives](docs/guide.md#places-and-drives) covers setup and supported locations. The 0.1.1 packages support local paths and already-mounted shares.
 
-## File assistant
+## Batch rename
 
-Press **Ctrl+K**, type a request and press **Enter**. Try these examples in **Offline** mode.
+To number photos by file creation time, select the files and press **F2**. Choose **Number before extension** and **Creation date**, then click **Preview**. Portiko shows each proposed change, such as `Alpine.png` to `Alpine_1.png`. Check the list and click **Apply Rename**.
 
-| Request | Result |
-| --- | --- |
-| `What is in the folder Inter?` | A summary such as “Inter contains 2 font files, 2 text files and a subfolder.” |
-| `Show my 5 largest files` | Selects the five largest files, or all of them if there are fewer than five. |
-| `Number files by creation date` | Previews names such as `Alpine_1.png` and `Fjord_2.png`, oldest first. |
-| `Replace draft with final` | Shows the proposed filename changes before you apply them. |
+Press **Ctrl+Shift+R** with nothing selected to work on all visible files. Use **Ctrl+F** first to narrow the list. You can also add a prefix or suffix, replace text or convert names to lowercase.
 
-For searches and renames, select files to limit the operation or clear the selection to use the visible list. Folder summaries count the folder's direct contents, even when a name filter is active.
-
-**You review every batch rename.** Portiko checks for conflicts and refuses to overwrite existing files. If creation times are unavailable, try `Number files by modification date`. To undo the last batch, press **Ctrl+Z** in the same window's file view and review the original names.
-
-For more flexible phrasing, [choose a provider](docs/guide.md#providers-and-privacy). Portiko supports the on-device model, a local OpenAI-compatible server or a cloud provider with your own key.
-
-**What leaves your machine?** Common folder questions stay local in every mode. Before a cloud request, Portiko shows the destination and asks for confirmation. It sends your prompt, including anything you pasted, and task instructions. It never automatically attaches directory listings, paths or file contents.
+Portiko refuses to overwrite files. Press **Ctrl+Z** in the same pane to review and undo the last batch. See [batch rename](docs/guide.md#batch-rename) for ordering and conflict handling.
 
 ## Extensions
 
@@ -107,6 +94,8 @@ In a [separate comparison with the previous Portiko build](docs/benchmarks/compa
 
 [Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
 
+**Memory use in the source build.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **31.2 MiB** of proportional memory with 100,000 files open, down from 37.7 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **29.5 MiB**, down from 62.2 MiB.
+
 ## Contributing
 
 Portiko uses [Blood](https://github.com/anomalyco/blood) for directory scans, search, Git operations and rename planning. The desktop interface uses C++20 and Qt 6.
@@ -119,7 +108,7 @@ make -j2
 make check
 ```
 
-See the [test guide](docs/guide.md#verification) for desktop test dependencies and optional model checks. When changing behavior, include a test that demonstrates the change.
+See the [test guide](docs/guide.md#verification) for desktop test dependencies and memory measurements. When changing behavior, include a test that demonstrates the change.
 
 When [reporting a bug](https://github.com/artes-dev/portiko/issues), include your Portiko version (`portiko --version`), distribution, desktop, session type (Wayland or X11) and steps to reproduce the issue. Please remove private paths and filenames from screenshots.
 

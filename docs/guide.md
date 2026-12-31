@@ -1,6 +1,6 @@
 # Portiko user guide
 
-[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [File assistant](#ask-about-files) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#desktop-benchmarks)
+[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [Batch rename](#batch-rename) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#desktop-benchmarks)
 
 ## Shortcuts
 
@@ -20,7 +20,7 @@
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+Shift+E | Manage extensions or run an action |
 | Ctrl+M | Show or hide the menu bar |
-| Ctrl+K | Ask about the current selection or visible files |
+| Ctrl+Shift+R | Batch rename selected files or all visible files |
 | Ctrl+Z | Review the original names before undoing the last batch rename in the file view |
 | F3 | Toggle split view |
 | F4 / F5 | Terminal here or reload |
@@ -35,13 +35,13 @@ In details or grid view, click a filename to select it. Once the item is highlig
 
 For files, Portiko selects the name before the final extension. It selects the full name for folders and names such as `.env`. Press **Ctrl+A** to include the extension. **Enter** or moving focus away saves the edit. **Esc** cancels it.
 
-Double-click the name to open the item. If you use single-click opening, click the icon or elsewhere on the row to open it. To rename a recursive search result, open its containing folder first. For multiple files, use [batch rename](#ask-about-files).
+Double-click the name to open the item. If you use single-click opening, click the icon or elsewhere on the row to open it. To rename a recursive search result, open its containing folder first. For multiple files, use [batch rename](#batch-rename).
 
 ## Grid thumbnails
 
 Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
 
-Visible images load in the background at their original aspect ratio. The grid uses a 48 MiB memory cache and writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
+Visible images load in the background at their original aspect ratio. The grid sizes its in-memory cache to the viewport and display scale, with up to 4 MiB extra for scrolling. Switching to details or changing folders clears the cache. Portiko writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
 ## Settings and context menus
 
@@ -109,42 +109,23 @@ Right-click a mounted network drive and choose **Browse Remote Trash…**. Alter
 
 Portiko reads freedesktop Trash directories (`.Trash-$UID`, `.Trash/$UID` and `.local/share/Trash`) on the selected share. The server must expose those directories and permit access. Provider-specific recycle bins outside the filesystem are not included. Remote listings are read-only. **Restore** and **Empty Trash** act only on Local Trash. A failed Trash request never falls back to permanent deletion.
 
-## Ask about files
+## Batch rename
 
-Press **Ctrl+K**, type a question and press **Enter**. The reply appears above the prompt. Select the text or use **Copy reply**, and press **Esc** to dismiss it. Exit recursive search before asking.
+Select two or more files and press **F2**, or use **Edit → Batch rename…** (**Ctrl+Shift+R**). With nothing selected, Portiko uses the regular files visible in the current folder. To narrow the list, type a name filter with **Ctrl+F** first. Leave recursive search before starting a batch.
 
-- “What is in the folder Inter?” can return “Inter contains 2 font files, 2 text files and a subfolder.”
-- “What's in this folder?” describes the current folder. “What's in the selected folder?” describes one selected subfolder.
-- “How many fonts are in Inter?” counts font files across formats. “How many .ttf files are in Inter?” counts one extension.
-
-Portiko reads the folder directly each time. It groups files by extension, counts subfolders and symbolic links separately, and skips their contents. **Ctrl+H** controls whether hidden items count. Folder questions cover the whole folder even when the quick filter is active. Use quotes around names with ambiguous wording, such as “What's in the folder 'The Archive'?”
-
-For searches and batch edits, select files to restrict the operation, or clear the selection to include the entire filtered view. Searches select the matches and report how many were found.
-
-- “Rename the files in this folder to include an integer suffix numbering them by creation date”
-- “Show my 5 largest files”
-- “Find .pdf”
-- “Replace draft with final”
-- “Prefix release-”
-
-Numbering starts at 1 and inserts an underscore and integer before the last extension. Linux birth timestamps include nanoseconds. Equal timestamps sort by name. If the filesystem omits birth times, ask for modification order instead. Only regular files are eligible for batch edits.
-
-Read the before/after table before confirming. A small model can misunderstand the request. Only structured operations pass into the Blood planner. It checks names, detects destination conflicts, records file identity and revalidates it before applying. Each rename uses Linux `RENAME_NOREPLACE`. A midway failure triggers best-effort rollback. Other processes can still race file operations. Batch edits and transfers are not crash-atomic. One level of rename undo is held in the current window until the next batch or exit.
-
-## Providers and privacy
-
-Choose the provider in **Settings → File assistant** or at the right of the prompt. To add a local model after installing offline, choose **On-device GGUF → Set up local AI**, then save.
-
-| Provider | Requirements and data flow |
+| Operation | Example |
 | --- | --- |
-| Offline | A built-in parser handles the example phrases. No network or weights. |
-| On-device GGUF | Use the managed runtime and model or select your own compatible files. Portiko starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
-| Local API | Use a loopback OpenAI-compatible chat completions URL and model ID, for example a running Ollama server. A local proxy may have its own forwarding policy. |
-| Cloud | Supply an HTTPS chat completions URL, a model ID supporting JSON mode and a key in Settings or `BLOODFILE_API_KEY`. Portiko shows the destination host for confirmation and keeps the key in memory for the session. For private HTTPS deployments, point `BLOODFILE_CA_FILE` to the absolute path of a trusted PEM bundle. |
+| Number before extension | `trip.jpg` → `trip_1.jpg` |
+| Add prefix | `notes.md` → `draft-notes.md` |
+| Add suffix before extension | `notes.md` → `notes-old.md` |
+| Replace text | Replace `draft` with `final` anywhere in the name, including the extension. An empty replacement removes matching text. |
+| Convert to lowercase | `Photo.JPG` → `photo.jpg`. Only ASCII letters change. |
 
-Common folder questions are answered locally in every mode, without starting a model or contacting a provider. For other phrasing the configured model can identify the question and its target. Portiko computes the answer locally.
+Choose name, creation date, modified date or size for numbering. Check **Descending order** to reverse the order. Click **Preview** to compare the original and proposed names. Use **Cancel** to leave the files untouched or **Apply Rename** to proceed.
 
-The inference request contains the typed text, protocol instructions, model identifier and generation parameters. It excludes automatic directory listings, paths and file contents. Anything pasted into the prompt is part of the request. Model output is treated as data. Opening a file, terminal or plugin is a separate user action.
+Numbering starts at 1 and inserts an underscore and integer before the last extension. Linux birth timestamps include nanoseconds. Equal timestamps sort by name. If the filesystem omits birth times, choose **Modified date**. Only regular files are eligible for batch edits.
+
+The Blood planner checks names, detects destination conflicts, records file identity and revalidates it before applying. Each rename uses Linux `RENAME_NOREPLACE`. A midway failure triggers best-effort rollback. Other processes can still race file operations. Batch edits and transfers are not crash-atomic. Press **Ctrl+Z** in the same pane to review and restore the previous names. Portiko keeps one undo plan per pane until you use it, apply another batch or close the pane.
 
 ## Git
 
@@ -164,7 +145,7 @@ See the [extension development guide](../EXTENSIONS.md#native-menu-commands) for
 
 ### Bundled tools
 
-Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Commands run immediately when selected. Commands with options run when you submit the form. These four extensions work locally without a model or cloud service.
+Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Commands run immediately when selected. Commands with options run when you submit the form. These four extensions run locally.
 
 | Extension | How to use it |
 | --- | --- |
@@ -185,7 +166,7 @@ Archive Inspector supports ZIP-family files and TAR variants supported by Python
 
 Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. The **Extensions → Markdown → Enabled** checkbox controls automatic previews across launches.
 
-The bundled [Blood extension](../EXTENSIONS.md#develop-and-ship-a-blood-renderer) renders GitHub-style Markdown, including tables, task lists and fenced code. It recognizes the suffixes in its manifest case-insensitively. MDX, R Markdown and Quarto are treated as text. Code and raw HTML are never executed. Links are inert and images appear as descriptions. The preview runs locally without an AI provider.
+The bundled [Blood extension](../EXTENSIONS.md#develop-and-ship-a-blood-renderer) renders GitHub-style Markdown, including tables, task lists and fenced code. It recognizes the suffixes in its manifest case-insensitively. MDX, R Markdown and Quarto are treated as text. Code and raw HTML are never executed. Links are inert and images appear as descriptions.
 
 The inspector reads up to 128 KiB for these documents and indicates truncation. A failed or slow renderer falls back to source. Custom renderers start disabled and require approval before automatic previews. The view caps output at 1 MiB and cancels work after 2.5 seconds or on a new preview.
 
@@ -205,26 +186,38 @@ By default, return plain text on stdout or exit nonzero with a diagnostic on std
 
 ## Implementation
 
-The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, offline intent parser, validation, batch planning, rollback and inventory. The native Qt 6 view is C++ and handles painting, interaction, desktop integration, network transport and model lifecycle. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
+The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, validation, batch planning, rollback and inventory. The native Qt 6 view is C++ and handles painting, interaction and desktop integration. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
 
-Directory workers use a directory descriptor, statx and a reused buffer. The binary stream allows a partial first view while scanning continues. File data is rendered through a shared model, with icons and date strings generated on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
+Directory workers use a directory descriptor, statx and a reused buffer. The binary stream allows a partial first view while scanning continues. Both views share one listing. Portiko packs filenames into a single string, shares sort indices for unfiltered results and generates icons and date strings on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
 
 ## Building from source
 
 The [installation guide](../INSTALL.md#requirements-and-storage) lists the toolchain and system packages. With Blood 0.0.28 on your `PATH`, run `make -j2` in a source checkout. The first build fetches the locked dependencies for the Markdown renderer. Run `./build/portiko .` to open the checkout without installing anything.
 
-Use `make install` to install the app without provisioning a model. The prefix defaults to `~/.local`. Use `BLOOD_CPU=generic make` in a clean checkout for older CPUs, or see [Building a release](../INSTALL.md#building-a-release) for the portable CPU build and packaging commands.
+Use `make install` to install the compiled app. The prefix defaults to `~/.local`. Use `BLOOD_CPU=generic make` in a clean checkout for older CPUs, or see [Building a release](../INSTALL.md#building-a-release) for the portable CPU build and packaging commands.
 
 ## Verification
 
 `make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
 
-Run either of these optional desktop checks from the source root. The first exercises a real model. The second uses OpenSSL, a temporary HTTPS endpoint and a dummy credential.
+### Measure memory use
 
-```sh
-BF_TEST_MODEL=/path/to/model.gguf BF_TEST_SERVER=/path/to/llama-server bash tests/ui.sh
-BF_TEST_TLS=1 bash tests/ui.sh
-```
+Run `python3 scripts/memory.py build/bloodfile` for five fresh windows on a private 1440 × 960 Xvfb display. To compare builds, supply two executable paths, each beside its own `libbloodfile-qt.so` and plugins. The script alternates launch order and uses a fresh profile for each window. Allow space for 100,000 empty files and 512 copies of the 256 px application icon in the temporary directory.
+
+The script samples `/proc/<pid>/smaps_rollup` after one second of settling at each step. PSS counts private pages and a proportional share of shared pages. USS counts private pages only. RSS counts all resident pages at full size. The medians describe the desktop process between jobs. They exclude peak memory during scanning and decoding, child processes and display server memory.
+
+On CachyOS with Qt 6.12.1, five runs per build gave these median PSS values. The previous build used its default profile with no model running. Both builds used the original Portiko interface, the Fusion style and 1× scale. The script starts at the first image and moves down 38 rows. With `xsel` installed, it verifies that both builds reached `0114.png` on the private display.
+
+| Window state | Previous (`82b95d6`) | Current (`ce6ce68`) |
+| --- | ---: | ---: |
+| Empty folder at startup | 21.85 MiB | 20.81 MiB |
+| Details view with 100,000 files | 37.74 MiB | 31.17 MiB |
+| Empty folder after the large folder | 32.40 MiB | 21.01 MiB |
+| Grid after moving down 38 rows at 256 px | 62.22 MiB | 29.78 MiB |
+| Same image folder in details view | 62.22 MiB | 29.44 MiB |
+| Empty folder after the image folder | 62.22 MiB | 29.49 MiB |
+
+Shared libraries, theme, scale, window size and image contents affect these numbers. The largest change comes from sizing the thumbnail cache to the window and discarding it when you leave grid view.
 
 ## Desktop benchmarks
 
@@ -292,4 +285,4 @@ The comparison directory contains its own [samples](benchmarks/comparison/sample
 - Portiko scans each folder on navigation. It starts the scan while updating the address bar and reuses breadcrumb buttons when the layout stays the same. When traveling through history, it gives a fast scan up to 1 ms to finish before painting an empty list.
 - On flat listings of at least 4,096 entries, the Blood worker sends the first 256 results before reading the remaining metadata in batches with up to four tasks. It preserves directory order and uses the same metadata and symlink rules as the serial path.
 - The two views share a sorted list of row numbers. Filtering and toggling dotfiles reuse that order. A regular scan reads metadata for hidden entries too, which can cost more in folders with many hidden files. Recursive searches still skip hidden subtrees when hidden files are off. Press **F5** to force a fresh scan.
-- The inspector and the assistant's network client initialize on first use. Portiko groups rapid view preference changes into one save so the next frame can appear before the settings file is flushed to disk.
+- The inspector initializes on first use. Portiko groups rapid view preference changes into one save so the next frame can appear before the settings file is flushed to disk.

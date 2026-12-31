@@ -63,8 +63,16 @@ def measure(binary, root):
             navigate("images")
             xdo("key", "ctrl+2")
             time.sleep(0.4)
-            xdo("key", "--repeat", "38", "--delay", "110", "Page_Down")
+            # Page Down can stay on the first row when the footer leaves less
+            # than two full rows visible. Traverse a fixed number of rows.
+            xdo("key", "Home")
+            xdo("key", "--repeat", "38", "--delay", "110", "Down")
             row["Image grid"] = sample(proc.pid)
+            if shutil.which("xsel"):
+                xdo("key", "ctrl+shift+c")
+                selected = subprocess.check_output(["xsel", "-bo"], text=True, timeout=5)
+                if selected != str(root / "images" / "0114.png"):
+                    raise RuntimeError(f"Expected the same three-column grid at 0114.png, got {selected!r}")
             xdo("key", "ctrl+1")
             row["Back to details"] = sample(proc.pid)
             navigate("empty")
