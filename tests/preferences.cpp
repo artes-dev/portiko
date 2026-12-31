@@ -138,7 +138,8 @@ static void testGrid(const QString &base) {
     expect(w.grid->iconSize().width() == 256 && !w.zoomIn->isEnabled(), "Size menu failed");
     expect(QTest::qWaitFor([&] { return preview(0).width() >= 256; }, 3000),
            "Thumbnail stayed low resolution");
-    expect(thumbs->cache.maxCost() <= 12 * 1024, "Excessive normal-DPI cache budget");
+    if (w.grid->devicePixelRatioF() == 1)
+        expect(thumbs->cache.maxCost() <= 12 * 1024, "Excessive normal-DPI cache budget");
     w.view(false);
     expect(thumbs->cache.isEmpty() && thumbs->waiting.isEmpty(), "Details retained grid images");
     w.view(true);

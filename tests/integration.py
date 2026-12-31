@@ -60,6 +60,21 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue((self.path / "link").is_symlink())
         self.assertTrue((self.path / "dir").is_dir())
 
+    def test_batch_options(self):
+        files = ["A.jpg", "Z.jpg"]
+        for name in files:
+            (self.path / name).touch()
+        for options, expected in [
+            (dict(action="number", descending=True), ["Z_1.jpg", "A_2.jpg"]),
+            (dict(action="prefix", text="pre-"), ["pre-A.jpg", "pre-Z.jpg"]),
+            (dict(action="suffix", text="-draft"), ["A-draft.jpg", "Z-draft.jpg"]),
+            (dict(action="replace", text=".jpg", replacement=".jpeg"), ["A.jpeg", "Z.jpeg"]),
+            (dict(action="lowercase"), ["a.jpg", "z.jpg"]),
+        ]:
+            with self.subTest(options=options):
+                plan = self.plan(files, intent=options)
+                self.assertEqual([step["after"] for step in plan], expected)
+
     def test_ranked_find(self):
         (self.path / "a").write_text("small")
         (self.path / "b").write_text("much larger")
