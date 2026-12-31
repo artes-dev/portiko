@@ -150,7 +150,7 @@ See [EXTENSIONS.md](EXTENSIONS.md#native-menu-commands) for runnable examples, p
 
 #### Bundled tools
 
-Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Each command asks for approval before it runs. These four extensions work locally without a model or cloud service.
+Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Commands run immediately when selected. Commands with options run when you submit the form. These four extensions work locally without a model or cloud service.
 
 | Extension | How to use it |
 | --- | --- |
@@ -187,7 +187,7 @@ Each menu action receives one UTF-8 JSON document on stdin. The selection contai
 {"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
 ```
 
-By default, return plain text on stdout or exit nonzero with a diagnostic on stderr. A manifest can also route output to the selection, clipboard, status area, a review window or a folder refresh. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
+By default, return plain text on stdout or exit nonzero with a diagnostic on stderr. A manifest can also route output to the selection, clipboard, status area, a review window or a folder refresh. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
 
 ## Implementation
 

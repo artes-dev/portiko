@@ -1,9 +1,10 @@
 #pragma once
 
-// Collect command-specific inputs and approval in one native dialog. A manifest
-// may request fields, never executable code, HTML or an arbitrary widget.
-static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
-                          const QString &permission, QJsonObject &values) {
+// Both the menus and the manager launch fieldless commands directly.
+static bool collectExtensionInputs(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
+                                   QJsonObject &values) {
+    if (cmd.inputs.isEmpty())
+        return true;
     QDialog dialog(parent);
     dialog.setObjectName("extensionForm");
     dialog.setWindowTitle(e.name);
@@ -14,7 +15,8 @@ static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCo
     auto mark = label("");
     mark->setPixmap(icon(cmd.icon, accent).pixmap(24));
     heading->addWidget(mark);
-    heading->addWidget(label(cmd.label.chopped(cmd.label.endsWith("…") ? 1 : 0), "title"), 1);
+    auto title = cmd.label.chopped(cmd.label.endsWith("…") ? 1 : 0);
+    heading->addWidget(label(title, "title"), 1);
     layout->addLayout(heading);
     auto fields = new QFormLayout;
     fields->setSpacing(10);
@@ -61,19 +63,11 @@ static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCo
             fields->addRow(label(caption), editor);
         }
     }
-    auto note = label(permission, "meta");
-    note->setWordWrap(true);
-    note->setObjectName("permission");
-    note->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(note);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    auto run = buttons->addButton("Run", QDialogButtonBox::AcceptRole);
+    auto run = buttons->addButton(title.replace("&", "&&"), QDialogButtonBox::AcceptRole);
     run->setObjectName("primary");
-    buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+    run->setDefault(true);
     layout->addWidget(buttons);
-    dialog.ensurePolished();
-    note->setMinimumHeight(note->heightForWidth(462) + 6);
-    dialog.resize(520, layout->totalHeightForWidth(520));
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() != QDialog::Accepted)
@@ -106,8 +100,7 @@ struct ExtensionChoices : QDialog {
         }
         return true;
     }
-    ExtensionChoices(QWidget *parent, const QJsonObject &result, const Extension &e, bool continuation)
-        : QDialog(parent) {
+    ExtensionChoices(QWidget *parent, const QJsonObject &result, bool continuation) : QDialog(parent) {
         setWindowTitle(result["title"].toString());
         setObjectName("extensionChoices");
         auto layout = column(this, 20);
@@ -166,13 +159,6 @@ struct ExtensionChoices : QDialog {
             resize(480, 160);
         } else {
             resize(760, 510);
-            if (continuation) {
-                auto note = label("Continuing runs " + e.program +
-                                      " again with the checked items. It can change files.",
-                                  "small");
-                note->setWordWrap(true);
-                layout->addWidget(note);
-            }
         }
         auto buttons =
             new QDialogButtonBox(items.isEmpty() ? QDialogButtonBox::Close : QDialogButtonBox::Cancel);

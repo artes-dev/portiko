@@ -1,5 +1,5 @@
 // Window methods. Build commands from metadata and the current pane only.
-// Capturing one selection snapshot also keeps confirmation and stdin in sync.
+// Use the selection from the menu that triggered the command.
 ExtensionContext extensionContext() const {
     ExtensionContext ctx;
     ctx.directory = path;
@@ -39,13 +39,12 @@ void addExtensionActions(QMenu &menu, const QString &placement, const ExtensionC
             target = menu.addMenu(icon(ExtensionManager::symbol(e)), QString(e.name).replace("&", "&&"));
         for (const auto &cmd : commands) {
             auto name = cmd.label;
-            auto action =
-                target->addAction(icon(strokes.contains(cmd.icon) ? cmd.icon : "plugin"),
-                                  name.replace("&", "&&"), this, [this, e, cmd, ctx] {
-                                      QJsonObject inputs;
-                                      if (ExtensionManager::confirmRun(this, e, cmd, ctx, prefs, inputs))
-                                          runExtension(e, cmd, ctx, inputs);
-                                  });
+            auto action = target->addAction(icon(strokes.contains(cmd.icon) ? cmd.icon : "plugin"),
+                                            name.replace("&", "&&"), this, [this, e, cmd, ctx] {
+                                                QJsonObject inputs;
+                                                if (collectExtensionInputs(this, e, cmd, inputs))
+                                                    runExtension(e, cmd, ctx, inputs);
+                                            });
             action->setMenuRole(QAction::NoRole);
             action->setProperty("extensionKey", e.key);
             action->setProperty("commandId", cmd.id);
@@ -92,7 +91,7 @@ void runExtension(const Extension &e, const ExtensionCommand &cmd, const Extensi
     if (!inputs.isEmpty())
         request["inputs"] = inputs;
     if (cmd.viewFiles) {
-        // Capture the current filter only after the user approves this command.
+        // Collect visible files only when the command runs, never while opening a menu.
         QJsonArray visible;
         for (int row = 0; row < sorted.rowCount(); ++row) {
             const auto &entry = files.rows.at(sorted.mapToSource(sorted.index(row, 0)).row());
@@ -150,7 +149,7 @@ void dispatchExtension(const Extension &e, const ExtensionCommand &cmd, const Ex
                         problem("Invalid extension results.");
                         return;
                     }
-                    ExtensionChoices dialog(this, doc.object(), e, continuation);
+                    ExtensionChoices dialog(this, doc.object(), continuation);
                     if (dialog.exec() != QDialog::Accepted)
                         return;
                     names = dialog.checked();

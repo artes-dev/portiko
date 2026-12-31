@@ -143,11 +143,8 @@ static void testExtensions(const QString &base) {
     manage([&](auto &dlg) {
         dlg.search->setText("List & count");
         expect(dlg.current().key == a.key && dlg.run->isEnabled(), "Action not restored");
-        confirm(false);
         dlg.run->click();
-        expect(dlg.requested.program.isEmpty(), "Cancelled action ran");
-        confirm();
-        dlg.run->click();
+        expect(dlg.requested.program == a.program, "Run did not launch the action directly");
     });
     bool received = false;
     QTimer closeOutput;
@@ -180,8 +177,8 @@ static void testExtensions(const QString &base) {
                w.inspectors.size() == Extension::shippedInspectors().size(),
            "Removal changed original files or left an inspector registered");
 
-    // A standalone program contributes multiple real menu actions. None may
-    // start before confirmation, and every result must stay in its source pane.
+    // Opening the menu must not run the program. Triggering the action
+    // launches it directly and results must stay in the originating pane.
     const auto tool = base + "/native-menu-test";
     write(tool, R"(#!/usr/bin/env python3
 import json,sys
@@ -232,9 +229,6 @@ elif command!="reload":
     expect(copyAction && copyAction->text() == "Copy A && B" && !copyAction->icon().isNull(),
            "Native label or icon missing");
     QApplication::clipboard()->setText("unchanged");
-    confirm(false);
-    copyAction->trigger();
-    expect(QApplication::clipboard()->text() == "unchanged", "Confirmation skipped");
     for (bool general : {false, true}) {
         QTimer::singleShot(0, [&] {
             auto popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
@@ -243,7 +237,7 @@ elif command!="reload":
         });
         w.menu(w.mapToGlobal(QPoint(15, 15)), general);
     }
-    confirm();
+    expect(QApplication::clipboard()->text() == "unchanged", "Menu discovery ran a command");
     copyAction->trigger();
     expect(QTest::qWaitFor([&] { return QApplication::clipboard()->text() == "input.demo"; }, 3000),
            "Clipboard result failed");
@@ -253,7 +247,6 @@ elif command!="reload":
     auto invoke = [&](QString menu, QString command) {
         auto act = find(barMenu(menu), command);
         expect(act, "Missing contributed command");
-        confirm();
         act->trigger();
     };
     invoke("edit", "info");

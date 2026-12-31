@@ -1,4 +1,4 @@
-// Exercise shipped manifests, host confirmation and both legs of the native
+// Exercise shipped manifests, direct invocation and both legs of the native
 // result picker. All changes are confined to a disposable local repository.
 static void testBundled(const QString &base) {
     QSettings().clear();
@@ -45,14 +45,11 @@ static void testBundled(const QString &base) {
                 continue;
             QTimer::singleShot(0, [configure] {
                 auto d = QApplication::activeModalWidget();
-                if (configure)
-                    return configure(d);
-                auto msg = qobject_cast<QMessageBox *>(d);
-                expect(msg && msg->defaultButton() == msg->button(QMessageBox::Cancel), "Missing approval");
-                for (auto b : msg->buttons())
-                    if (msg->buttonRole(b) == QMessageBox::AcceptRole)
-                        return b->click();
-                qFatal("Missing Run");
+                expect(!qobject_cast<QMessageBox *>(d), "Extension unexpectedly requested approval");
+                if (configure) {
+                    expect(d && d->objectName() == "extensionForm", "Missing command options");
+                    configure(d);
+                }
             });
             action->trigger();
             return;
@@ -112,11 +109,12 @@ static void testBundled(const QString &base) {
         expect(text && text->toPlainText().contains("No changes between these revisions"),
                "Revisions not passed to worker");
     });
+    invoke("resize", [](QWidget *d) { qobject_cast<QDialog *>(d)->reject(); });
+    expect(!QFileInfo::exists(dir.filePath("sky-resized.png")), "Cancelled resize created output");
     invoke("resize", [](QWidget *d) {
         auto edge = d->findChild<QSpinBox *>("input-edge");
         expect(edge && edge->maximum() == 16384, "Resize input missing");
-        auto note = d->findChild<QLabel *>("permission");
-        expect(note && note->height() >= note->heightForWidth(note->width()), "Permission text clipped");
+        expect(!d->findChild<QLabel *>("permission"), "Options still show permission prompt");
         edge->setValue(32);
         d->findChild<QPushButton *>("primary")->click();
     });

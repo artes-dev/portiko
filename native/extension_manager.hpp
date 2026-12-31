@@ -1,7 +1,7 @@
 #pragma once
 
 // This dialog owns its discovery results. No action is started by discovery,
-// installation or configuration. The browser launches the confirmed action.
+// installation or configuration. The browser launches the requested action.
 struct ExtensionManager : QDialog {
     QSettings &prefs;
     const QString folder;
@@ -163,33 +163,14 @@ struct ExtensionManager : QDialog {
         box.setText(message);
         box.exec();
     }
-    static bool ask(QWidget *parent, QString title, QString text, QString action) {
-        QMessageBox box(QMessageBox::Question, title, "", QMessageBox::Cancel, parent);
+    bool confirm(QString title, QString text, QString action) {
+        QMessageBox box(QMessageBox::Question, title, "", QMessageBox::Cancel, this);
         box.setTextFormat(Qt::PlainText);
         box.setText(text);
         auto yes = box.addButton(action, QMessageBox::AcceptRole);
         box.setDefaultButton(QMessageBox::Cancel);
         box.exec();
         return box.clickedButton() == yes;
-    }
-    bool confirm(QString title, QString text, QString action) { return ask(this, title, text, action); }
-    static bool confirmRun(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
-                           const ExtensionContext &ctx, const QSettings &prefs, QJsonObject &values) {
-        const QString input =
-            e.input(prefs) == "folder" ? "the current folder only"
-            : ctx.names.isEmpty()      ? "the current folder"
-            : ctx.names.size() == 1
-                ? "the current folder and one selected item"
-                : QString("the current folder and %1 selected items").arg(ctx.names.size());
-        const QString clip = cmd.result == "clipboard" ? " Its output will replace your clipboard." : "";
-        QString permission = "This program can read and change files. It receives " + input;
-        if (cmd.viewFiles)
-            permission += " and the names of visible files";
-        permission += "." + clip + "\n\n" + ctx.directory;
-        if (!cmd.inputs.isEmpty())
-            return extensionForm(parent, e, cmd, e.program + "\n\n" + permission, values);
-        return ask(parent, "Run extension",
-                   "Run “" + cmd.label + "” using " + e.program + "?\n\n" + permission, "Run");
     }
     static QString symbol(const Extension &e) {
         if (e.renderer())
@@ -347,7 +328,7 @@ struct ExtensionManager : QDialog {
                     "code you trust.\n\n" +
                     (e.renderer()
                          ? "This inspector starts disabled. Enable it separately for automatic previews."
-                         : "This action asks for confirmation each time it runs."),
+                         : "This action runs as soon as you choose it or submit its options."),
                 "Install"))
             return;
         if (auto message = e.install(folder, prefs); !message.isEmpty())
@@ -372,8 +353,7 @@ struct ExtensionManager : QDialog {
         if (e.renderer() || !e.enabled(prefs))
             return;
         const auto cmd = e.actionCommands().at(commandPicker->currentIndex());
-        if (!cmd.matches(context, e.input(prefs)) ||
-            !confirmRun(this, e, cmd, context, prefs, requestedInputs))
+        if (!cmd.matches(context, e.input(prefs)) || !collectExtensionInputs(this, e, cmd, requestedInputs))
             return;
         requested = e;
         requestedCommand = cmd;

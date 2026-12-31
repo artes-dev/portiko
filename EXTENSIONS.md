@@ -4,7 +4,7 @@ Portiko supports two executable interfaces. Pick the one that matches when your 
 
 | Interface | Trigger | Input on stdin | Output on stdout |
 | --- | --- | --- | --- |
-| Menu action | The user chooses a command from a menu or **Extensions** and confirms | One versioned JSON document | Plain text or a declared native result |
+| Menu action | The user chooses a command from a menu or clicks **Run** in **Extensions** | One versioned JSON document | Plain text or a declared native result |
 | Inspector renderer | A user selects a matching file while previews are enabled | UTF-8 document text | An HTML fragment for the inspector |
 
 Both interfaces launch a process directly with no arguments and close stdin after writing the input. Read until EOF. Use any language that supports standard streams. A script needs a working shebang. Keep logs out of stdout.
@@ -19,7 +19,7 @@ Select an entry to see its source, copy its installed path, toggle **Enabled** o
 
 ## Native menu commands
 
-An action can add several commands to Portiko's own Qt menus. Each has a label, icon, placement, selection rule and result type. Portiko builds menus from metadata and the active pane's loaded file list. The program starts only after the user invokes a command and confirms its path.
+An action can add several commands to Portiko's own Qt menus. Each has a label, icon, placement, selection rule and result type. Portiko builds menus from metadata and the active pane's loaded file list. Choosing a command runs it immediately. If the command declares input fields, Portiko collects those values first. Opening a menu never starts an extension.
 
 ### Try a command
 
@@ -86,8 +86,8 @@ else:
 | `when` | Optional. `always` is the default. Use `background` for an empty selection, `selection` for any nonempty selection, `file` or `folder` for exactly one, and `files` or `folders` for one or more of that kind. `files-or-background` accepts files or no selection. Links count only for general selections. |
 | `extensions` | Optional array of lowercase suffixes without dots. Every selected item must be a regular file with one of these suffixes. Omit for folder and background commands. |
 | `repository` | Optional boolean. Set to true to show this command only when Portiko detects a Git working tree. |
-| `viewFiles` | Optional boolean. Set to true to request visible regular filenames after confirmation. **Folder only** disables this command. |
-| `inputs` | Optional array of up to six fields in the run dialog. See below. |
+| `viewFiles` | Optional boolean. Set to true to request visible regular filenames at launch. **Folder only** disables this command. |
+| `inputs` | Optional array of up to six fields in the command options dialog. See below. |
 | `next` | Optional continuation command ID for `choices`. Must differ from the initial command ID. |
 | `result` | Optional. Use one of the output modes below. |
 
@@ -95,7 +95,7 @@ A version-1 action manifest can declare 1–24 commands and must fit in 8 KiB. S
 
 ### Native input fields
 
-Use unique field IDs following the command ID rules. Portiko shows these fields together with the execution approval. The example below shows the supported types.
+Use unique field IDs following the command ID rules. Portiko shows these fields when the user chooses the command. Submitting the form runs the action. Canceling leaves it unstarted. The example below shows the supported types.
 
 ```json
 [
@@ -169,7 +169,7 @@ actions="${XDG_CONFIG_HOME:-$HOME/.config}/Bloodfile/Bloodfile/plugins"
 install -Dm755 selection.py "$actions/List selection"
 ```
 
-Select a few files, choose the action in **Extensions**, click **Run**, check the executable path and confirm. **Refresh** discovers manual changes. **Open extensions folder** opens your user directory in a new tab.
+Select a few files, choose the action in **Extensions** and click **Run**. **Refresh** discovers manual changes. **Open extensions folder** opens your user directory in a new tab.
 
 ### Discovery and protocol v1
 
@@ -192,7 +192,7 @@ Portiko scans the directory `plugins/` beside its actual executable first, then 
 
 **Configure** offers **Folder and selection**, **Require a selection** and **Folder only**. Requiring a selection disables **Run** when nothing is selected. All modes include the directory. A user-installed action can also take a JSON object such as `{"format":"short"}`. Read it with `request.get("settings", {})`. The host stores settings in plain text, so keep secrets out of this field.
 
-Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Confirming the extension allows it to run. Portiko's batch review, collision checks and undo do not apply to extension writes.
+Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Portiko's batch review, collision checks and undo do not apply to extension writes.
 
 With the default text result, exit zero to display UTF-8 plain text. Empty output displays “No output”. A short stderr message on success appears in the status area. On failure, exit nonzero and describe the problem on stderr. Keep stdout within **4 MiB** and finish within the configured time limit of **1–30 seconds** (default 30). Exceeding these limits can terminate the process. There is no streaming results UI.
 
