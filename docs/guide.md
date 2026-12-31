@@ -209,7 +209,7 @@ The recorded run compared Portiko 0.1.0 and Dolphin 26.12.0 on CachyOS with an A
 
 The test uses an isolated home directory, XDG settings and D-Bus session. It excludes the Plasma compositor and monitor latency. The isolated session logged unavailable PipeWire and systemd user services. A full Plasma session may behave differently.
 
-The test captures a settled reference window for each step. It checks the pixels covering the filenames in visible rows 2 through 5, skipping the first row's focus outline. It polls with a 1 ms sleep between attempts. The CSV records two elapsed times for each task.
+The test captures a settled reference window for each step. It polls for an exact pixel match over roughly four filenames, normally rows 2 through 5, with a 1 ms sleep between attempts. Dolphin sometimes leaves a 15 px gap above its header. Two incomplete runs stopped on that layout change. In the published run, the harness looked for the same filename pixels within 18 px vertically in Dolphin, less than one row. It kept the count and Portiko probes fixed. The CSV records two elapsed times for each task.
 
 - **`names_ms`** is the first match with the reference filenames. This is the chart metric. It measures what you can see and does not require every off-screen item to finish loading.
 - **`ready_ms`** is the first poll where both the filenames and the final item count match. An app can update its status bar later than the list. Reversing the sort keeps the count unchanged.
@@ -239,3 +239,28 @@ python3 scripts/benchmark_report.py build/benchmark
 Review the PNG references in `build/benchmark/` before interpreting the results. They can show local mount names. Check that each action produced the expected files, count and view. If fonts or application layouts differ, adjust `PROBES` and the name header coordinates in `scripts/benchmark.py`. A timeout stops the run and saves a diagnostic screenshot.
 
 The report generator validates the paired observations and writes `desktop.svg` and `results.md` next to the CSV and environment metadata. To rebuild the published chart from the recorded data alone, run `python3 scripts/benchmark_report.py docs/benchmarks`.
+
+### Compare two Portiko builds
+
+The [before-and-after results](benchmarks/comparison/results.md) come from a separate run. Both builds used the same files, screen probes, keyboard events and alternating order. The benchmark checked that their final item counts matched for every task. Each build has its own reference filenames because the old view could jump to the last screen of matches when a filter was applied. The new view starts at the first match when filtering from the top without a selection.
+
+The report measures the reduction in median time as `100 × (previous − new) / previous`. It applies the threshold to unrounded medians for both milestones on all ten tasks. Individual runs can overlap, particularly on the shortest tasks where the polling interval is a substantial fraction of the measurement.
+
+To compare your current checkout with the build used for the previous chart, run the following commands from the repository root. This comparison uses two Portiko builds and doesn't require Dolphin.
+
+```sh
+git worktree add --detach build/control 62c25c2
+make -C build/control -j2 all
+scripts/benchmark.sh 100 10000 --runs 12 --baseline build/control
+python3 scripts/benchmark_report.py build/benchmark/comparison
+python3 scripts/benchmark_report.py --check --min-reduction 10 build/benchmark/comparison
+```
+
+The comparison directory contains its own [samples](benchmarks/comparison/samples.csv) and [environment](benchmarks/comparison/environment.json), including both Git revisions. The Dolphin chart and its samples stay separate.
+
+### What changed
+
+- Portiko scans each folder on navigation. It starts the scan while updating the address bar and reuses breadcrumb buttons when the layout stays the same. When traveling through history, it gives a fast scan up to 1 ms to finish before painting an empty list.
+- On flat listings of at least 4,096 entries, the Blood worker sends the first 256 results before reading the remaining metadata in batches with up to four tasks. It preserves directory order and uses the same metadata and symlink rules as the serial path.
+- The two views share a sorted list of row numbers. Filtering and toggling dotfiles reuse that order. A regular scan reads metadata for hidden entries too, which can cost more in folders with many hidden files. Recursive searches still skip hidden subtrees when hidden files are off. Press **F5** to force a fresh scan.
+- The inspector and the assistant's network client initialize on first use. Portiko groups rapid view preference changes into one save so the next frame can appear before the settings file is flushed to disk.

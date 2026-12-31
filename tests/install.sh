@@ -12,7 +12,9 @@ mkdir -p "$HOME" "$work/shim" "$work/release"
 tar -xzf "$archive" --strip-components=1 -C "$work/release"
 cd "$work/release"
 # The README should render from an extracted archive without a source checkout.
-for doc in README.md INSTALL.md EXTENSIONS.md docs/guide.md docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json}; do
+for doc in README.md INSTALL.md EXTENSIONS.md docs/guide.md \
+           docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json} \
+           docs/benchmarks/comparison/{results.md,samples.csv,environment.json}; do
     test -s "$doc"
 done
 grep -Fq '(docs/benchmarks/desktop.svg)' README.md

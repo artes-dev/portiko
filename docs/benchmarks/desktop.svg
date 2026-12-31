@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="742" viewBox="0 0 1080 742" font-family="DejaVu Sans, sans-serif" role="img" aria-labelledby="title desc">
 <title id="title">Median time to display filenames in Portiko and Dolphin</title>
-<desc id="desc">Launch with 100 files, Portiko 87.9 ms, Dolphin 173.4 ms. Launch with 10,000 files, Portiko 103.0 ms, Dolphin 302.1 ms. Enter folder · 10,000 files, Portiko 22.1 ms, Dolphin 133.7 ms. Back to 100 files, Portiko 5.9 ms, Dolphin 12.4 ms. Forward to 10,000 files, Portiko 20.8 ms, Dolphin 108.2 ms. Filter to 100 matches, Portiko 7.9 ms, Dolphin 15.8 ms. Clear the filter, Portiko 8.0 ms, Dolphin 101.1 ms. Show 200 hidden files, Portiko 38.1 ms, Dolphin 28.6 ms. Hide them again, Portiko 31.3 ms, Dolphin 104.5 ms. Reverse name sort, Portiko 17.2 ms, Dolphin 12.3 ms.</desc>
+<desc id="desc">Launch with 100 files, Portiko 75.4 ms, Dolphin 180.6 ms. Launch with 10,000 files, Portiko 83.3 ms, Dolphin 316.2 ms. Enter folder · 10,000 files, Portiko 15.8 ms, Dolphin 136.6 ms. Back to 100 files, Portiko 5.0 ms, Dolphin 13.5 ms. Forward to 10,000 files, Portiko 14.7 ms, Dolphin 110.0 ms. Filter to 100 matches, Portiko 5.8 ms, Dolphin 17.1 ms. Clear the filter, Portiko 3.5 ms, Dolphin 104.1 ms. Show 200 hidden files, Portiko 3.7 ms, Dolphin 26.2 ms. Hide them again, Portiko 3.5 ms, Dolphin 105.5 ms. Reverse name sort, Portiko 6.2 ms, Dolphin 13.9 ms.</desc>
 <rect width="100%" height="100%" rx="18" fill="#15171f"/>
 <text x="30" y="48" text-anchor="start" font-size="30" font-weight="700" fill="#f4f5fb">Time to display filenames</text>
 <text x="31" y="80" text-anchor="start" font-size="18" font-weight="400" fill="#b7bccd">Median milliseconds   ·   12 runs per app   ·   Lower is better</text>
@@ -23,74 +23,74 @@
 <text x="1047" y="133" text-anchor="end" font-size="17" font-weight="700" fill="#b7bccd">Time saved</text>
 <path d="M30 148L1050 148" stroke="#303341"/>
 <text x="31" y="181" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Launch with 100 files</text>
-<rect x="307" y="163" width="95.340" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="181" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">87.9</text>
-<rect x="307" y="177" width="188.005" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="181" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">173.4</text>
-<text x="1047" y="181" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  49%</text>
+<rect x="307" y="163" width="81.772" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="181" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">75.4</text>
+<rect x="307" y="177" width="195.857" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="181" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">180.6</text>
+<text x="1047" y="181" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  58%</text>
 <path d="M30 202L1050 202" stroke="#303341"/>
 <text x="31" y="235" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Launch with 10,000 files</text>
-<rect x="307" y="217" width="111.688" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="235" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">103.0</text>
-<rect x="307" y="231" width="327.615" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="235" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">302.1</text>
-<text x="1047" y="235" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  66%</text>
+<rect x="307" y="217" width="90.382" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="235" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">83.3</text>
+<rect x="307" y="231" width="342.845" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="235" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">316.2</text>
+<text x="1047" y="235" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  74%</text>
 <path d="M30 256L1050 256" stroke="#303341"/>
 <text x="31" y="289" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Enter folder · 10,000 files</text>
-<rect x="307" y="271" width="23.918" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="289" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">22.1</text>
-<rect x="307" y="285" width="144.965" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="289" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">133.7</text>
-<text x="1047" y="289" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  84%</text>
+<rect x="307" y="271" width="17.185" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="289" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">15.8</text>
+<rect x="307" y="285" width="148.147" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="289" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">136.6</text>
+<text x="1047" y="289" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  88%</text>
 <path d="M30 310L1050 310" stroke="#303341"/>
 <text x="31" y="343" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Back to 100 files</text>
-<rect x="307" y="325" width="6.351" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="343" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">5.9</text>
-<rect x="307" y="339" width="13.394" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="343" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">12.4</text>
-<text x="1047" y="343" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  53%</text>
+<rect x="307" y="325" width="5.386" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="343" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">5.0</text>
+<rect x="307" y="339" width="14.623" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="343" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">13.5</text>
+<text x="1047" y="343" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  63%</text>
 <path d="M30 364L1050 364" stroke="#303341"/>
 <text x="31" y="397" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Forward to 10,000 files</text>
-<rect x="307" y="379" width="22.512" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="397" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">20.8</text>
-<rect x="307" y="393" width="117.349" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="397" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">108.2</text>
-<text x="1047" y="397" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  81%</text>
+<rect x="307" y="379" width="15.985" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="397" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">14.7</text>
+<rect x="307" y="393" width="119.308" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="397" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">110.0</text>
+<text x="1047" y="397" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  87%</text>
 <path d="M30 418L1050 418" stroke="#303341"/>
 <text x="31" y="451" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Filter to 100 matches</text>
-<rect x="307" y="433" width="8.542" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="451" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">7.9</text>
-<rect x="307" y="447" width="17.184" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="451" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">15.8</text>
-<text x="1047" y="451" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  50%</text>
+<rect x="307" y="433" width="6.304" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="451" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">5.8</text>
+<rect x="307" y="447" width="18.532" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="451" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">17.1</text>
+<text x="1047" y="451" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  66%</text>
 <path d="M30 472L1050 472" stroke="#303341"/>
 <text x="31" y="505" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Clear the filter</text>
-<rect x="307" y="487" width="8.674" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="505" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">8.0</text>
-<rect x="307" y="501" width="109.640" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="505" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">101.1</text>
-<text x="1047" y="505" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  92%</text>
+<rect x="307" y="487" width="3.771" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="505" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">3.5</text>
+<rect x="307" y="501" width="112.867" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="505" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">104.1</text>
+<text x="1047" y="505" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  97%</text>
 <path d="M30 526L1050 526" stroke="#303341"/>
 <text x="31" y="559" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Show 200 hidden files</text>
-<rect x="307" y="541" width="41.361" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="559" text-anchor="end" font-size="19" font-weight="400" fill="#c8a3ff">38.1</text>
-<rect x="307" y="555" width="31.009" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="559" text-anchor="end" font-size="19" font-weight="700" fill="#65c5ed">28.6</text>
-<text x="1047" y="559" text-anchor="end" font-size="16" font-weight="700" fill="#65c5ed">Dolphin  25%</text>
+<rect x="307" y="541" width="4.036" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="559" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">3.7</text>
+<rect x="307" y="555" width="28.398" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="559" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">26.2</text>
+<text x="1047" y="559" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  86%</text>
 <path d="M30 580L1050 580" stroke="#303341"/>
 <text x="31" y="613" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Hide them again</text>
-<rect x="307" y="595" width="33.986" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="613" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">31.3</text>
-<rect x="307" y="609" width="113.341" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="613" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">104.5</text>
-<text x="1047" y="613" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  70%</text>
+<rect x="307" y="595" width="3.847" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="613" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">3.5</text>
+<rect x="307" y="609" width="114.400" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="613" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">105.5</text>
+<text x="1047" y="613" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  97%</text>
 <path d="M30 634L1050 634" stroke="#303341"/>
 <text x="31" y="667" text-anchor="start" font-size="18" font-weight="400" fill="#f4f5fb">Reverse name sort</text>
-<rect x="307" y="649" width="18.658" height="10" rx="2" fill="#c8a3ff"/>
-<text x="778" y="667" text-anchor="end" font-size="19" font-weight="400" fill="#c8a3ff">17.2</text>
-<rect x="307" y="663" width="13.351" height="10" rx="2" fill="#65c5ed"/>
-<text x="894" y="667" text-anchor="end" font-size="19" font-weight="700" fill="#65c5ed">12.3</text>
-<text x="1047" y="667" text-anchor="end" font-size="16" font-weight="700" fill="#65c5ed">Dolphin  28%</text>
+<rect x="307" y="649" width="6.763" height="10" rx="2" fill="#c8a3ff"/>
+<text x="778" y="667" text-anchor="end" font-size="19" font-weight="700" fill="#c8a3ff">6.2</text>
+<rect x="307" y="663" width="15.039" height="10" rx="2" fill="#65c5ed"/>
+<text x="894" y="667" text-anchor="end" font-size="19" font-weight="400" fill="#65c5ed">13.9</text>
+<text x="1047" y="667" text-anchor="end" font-size="16" font-weight="700" fill="#c8a3ff">Portiko  55%</text>
 <path d="M30 688L1050 688" stroke="#444654"/>
 <text x="31" y="720" text-anchor="start" font-size="16" font-weight="400" fill="#b7bccd">Time saved compares the faster median with the slower one for each task.</text>
 </svg>

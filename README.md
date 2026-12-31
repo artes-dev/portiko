@@ -86,11 +86,13 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Performance
 
-Portiko displayed filenames sooner in **8 of 10 tasks** on this CachyOS machine. With both apps already open, navigating to a folder of 10,000 files took a median **22.1 ms** in Portiko and **133.7 ms** in Dolphin. Clearing a filter took **8.0 ms** and **101.1 ms**, respectively.
+Portiko displayed filenames sooner in **all 10 tasks** on this CachyOS machine. Opening a folder of 10,000 files in a running window took a median **15.8 ms** in Portiko and **136.6 ms** in Dolphin. Revealing 200 hidden files took **3.7 ms** and **26.2 ms**, respectively.
 
-![Median time to display filenames in ten tasks. Portiko was quicker on launch, navigation, filtering and hiding files. Dolphin was quicker at showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
+![Median time to display filenames in ten desktop tasks. Portiko was quicker in all ten, including showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
 
-Dolphin revealed hidden files and reversed the name sort sooner. Each task ran 12 times per app in a 1280 × 800 details view with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
+Each task ran 12 times per app in a 1280 × 800 details view under Xvfb with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
+
+In a [separate comparison with the previous Portiko build](docs/benchmarks/comparison/results.md), median times fell **17.5% to 89.6%** across both measurements. Portiko now sorts the listing once and reuses it for filtering and toggling hidden files.
 
 [Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
 

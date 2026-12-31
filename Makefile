@@ -35,6 +35,7 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	blood test
 	cd plugins/markdown && blood check && blood lint && blood test
 	python3 scripts/benchmark_report.py --check docs/benchmarks
+	python3 scripts/benchmark_report.py --check --min-reduction 10 docs/benchmarks/comparison
 	python3 tests/integration.py
 	python3 tests/context.py
 	python3 tests/duplicates.py
