@@ -13,6 +13,7 @@ tar -xzf "$archive" --strip-components=1 -C "$work/release"
 cd "$work/release"
 # The README should render from an extracted archive without a source checkout.
 for doc in README.md INSTALL.md EXTENSIONS.md docs/guide.md \
+           notices/blood/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} \
            docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json} \
            docs/benchmarks/comparison/{results.md,samples.csv,environment.json}; do
     test -s "$doc"

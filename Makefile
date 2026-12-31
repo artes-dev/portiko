@@ -49,7 +49,10 @@ install: all
 
 bundle:
 	bash scripts/package.sh
-.PHONY: all check install bundle
+
+packages:
+	bash packaging/build.sh
+.PHONY: all check install bundle packages
 
 .PHONY: bundled
 bundled: $(MD) $(MD).json | build

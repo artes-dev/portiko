@@ -1,5 +1,27 @@
 # Installing Portiko
 
+## Linux packages
+
+Download one file for your **x86-64** desktop and `SHA256SUMS` from the [Portiko 0.1.0 release](https://github.com/artes-dev/portiko/releases/tag/0.1.0). Use a fresh download directory. Run `sha256sum -c --ignore-missing SHA256SUMS` there and check that the file you chose reports `OK`. The packages are unsigned. The checksum checks download integrity.
+
+| Distribution | Run in the download directory |
+| --- | --- |
+| CachyOS and Arch Linux | `sudo pacman -U ./portiko-0.1.0-1-x86_64.pkg.tar.zst` |
+| Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives | `sudo apt install ./portiko_0.1.0-1_amd64.deb` |
+| Fedora | `sudo dnf install ./portiko-0.1.0-1.fedora.x86_64.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./portiko-0.1.0-1.suse.x86_64.rpm` |
+| Enterprise Linux 10, including Rocky Linux 10 | `sudo dnf install ./portiko-0.1.0-1.el10.x86_64.rpm` |
+
+Launch **Portiko** from the application menu or run `/usr/bin/portiko "$HOME"`. To remove it, uninstall `portiko` with the same package manager. Settings and models stay in your home directory. A previous user install in `~/.local` can take precedence over the system launcher. Check `command -v portiko` if an older version still opens.
+
+### AppImage
+
+For other x86-64 Linux desktops with glibc 2.36 or newer, try the AppImage. Run `chmod +x portiko-0.1.0-x86_64.AppImage` once, then `./portiko-0.1.0-x86_64.AppImage`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
+
+The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries, OpenMP, OpenSSL and external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
+
+The native packages and AppImage include the offline assistant and extensions. They do not download a model or change your default file manager. To install the optional CPU runtime and model for your user account, open **Settings → File assistant → On-device GGUF → Set up local AI** and save.
+
 ## Quick start
 
 Choose a release archive that matches your Linux architecture and system libraries, or build from a source checkout. If you downloaded the archive and its matching `.sha256` file, verify the checksum before extracting. For example, on x86-64 with version 0.1.0, run these commands in the download directory.
@@ -21,7 +43,7 @@ If your system is missing packages, run `./install.sh --install-deps` instead. T
 
 PDF inspection uses `pdfinfo` and `pdftoppm`. The `--install-deps` option installs Poppler (`poppler` on Arch and CachyOS, `poppler-utils` on Debian, Ubuntu and Fedora). Other file types remain available without these tools.
 
-A fresh installation includes a CPU version of **llama.cpp** and **MiniCPM5-2B Q4_K_M**. No GPU, API key, preinstalled model or background service is required. The server starts on loopback when a request first needs the model. [Common folder questions](docs/guide.md#ask-about-files) work without starting it. Press **Ctrl+K** and try “number files by creation date”. Review the proposed names before applying changes.
+On a fresh install, `./install.sh` downloads a CPU version of **llama.cpp** and **MiniCPM5-2B Q4_K_M** by default. No GPU, API key, preinstalled model or background service is required. The server starts on loopback when a request first needs the model. [Common folder questions](docs/guide.md#ask-about-files) work without starting it. Press **Ctrl+K** and try “number files by creation date”. Review the proposed names before applying changes.
 
 ## Installation options
 
@@ -64,9 +86,13 @@ Install Ark for archive actions and a terminal emulator for the terminal shortcu
 | `~/.local/share/bloodfile/` | Versioned llama.cpp runtime and `models/MiniCPM5-2B-Q4_K_M.gguf` under `XDG_DATA_HOME` |
 | `~/.cache/bloodfile/` | Private build compiler under `XDG_CACHE_HOME`, when needed |
 
-The installer supports x86-64 and AArch64 release artifacts. The SHA-256 digests and filenames are pinned in `scripts/bootstrap.py` (or `build/bootstrap.py` in a release). Downloads come from [llama.cpp b10723](https://github.com/ggml-org/llama.cpp/releases/tag/b10723), [OpenBMB MiniCPM5-2B GGUF](https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/tree/8ad02b786ab81e33d465e1c80562640c55ab2877) and [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). To supply these files locally, set `BLOODFILE_ARTIFACT_DIR` to an absolute directory containing the original files under their release filenames. The same checksums apply. Missing artifacts are downloaded when needed.
+The source installer supports x86-64 and AArch64 toolchains and AI downloads. The SHA-256 digests and filenames are pinned in `scripts/bootstrap.py` (or `build/bootstrap.py` in a release). Downloads come from [llama.cpp b10723](https://github.com/ggml-org/llama.cpp/releases/tag/b10723), [OpenBMB MiniCPM5-2B GGUF](https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/tree/8ad02b786ab81e33d465e1c80562640c55ab2877) and [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). To supply these files locally, set `BLOODFILE_ARTIFACT_DIR` to an absolute directory containing the original files under their release filenames. The same checksums apply. Missing artifacts are downloaded when needed.
 
 ## Building a release
+
+To build all formats on an x86-64 Linux host, run `make packages` from a source checkout. You need the build dependencies above, the official Blood distribution with its notices, Docker, curl and network access. The build uses a generic CPU target, compiles the Qt library on Debian 12, runs makepkg in Arch Linux and verifies the pinned AppImage runtime. Outputs and `SHA256SUMS` go to `build/release/0.1.0/`.
+
+Run `bash tests/packages.sh` on a desktop with Xvfb, xdotool and the runtime dependencies installed. The test downloads distribution images and dependencies, installs and removes each native package in disposable containers and exercises the archive and AppImage on a virtual X display. Package manager logs are in `build/package-tests/`.
 
 Run `make bundle` on your target distro to build generic-CPU binaries in a clean temporary directory. Distribute the matching tarball and checksum from `build/`. The archive contains the app, extensions and installer. The recipient needs no compiler. Qt and glibc come from the recipient's OS, so rebuild for incompatible distro versions.
 

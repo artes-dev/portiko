@@ -15,7 +15,19 @@ cp -R native assets "$stage/src/"
 cp -R plugins/markdown plugins/bundled 'plugins/Storage breakdown' 'plugins/Storage breakdown.json' "$stage/src/plugins/"
 cp -R scripts "$stage/src/"
 ccpath=$(python3 scripts/bootstrap.py --compiler)
-PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all
+PATH="$(dirname "$ccpath"):$PATH"
+export PATH BLOOD_CPU=generic
+if [[ -n ${PORTIKO_QT_IMAGE:-} ]]; then
+    # Keep the compiler and its cache on the host. Build the Qt library against
+    # the release baseline so a rolling-release host doesn't raise the minimum Qt.
+    make -C "$stage/src" -j2 build/portiko bundled
+    docker run --rm --network none --user "$(id -u):$(id -g)" \
+        -v "$stage/src:/work" -w /work "$PORTIKO_QT_IMAGE" make build/libbloodfile-qt.so
+else
+    make -C "$stage/src" -j2 all
+fi
+toolchain=$(dirname "$(realpath "$ccpath")")
+install -Dm644 -t "$stage/$name/notices/blood" "$toolchain"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt}
 (
     cd "$stage/src/build"
     cp -R bloodfile libbloodfile-qt.so plugins setup-ai bootstrap.py "$stage/$name/build/"

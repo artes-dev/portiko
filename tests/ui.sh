@@ -27,7 +27,7 @@ elif [[ -n "${BF_TEST_MODEL:-}" ]]; then
 fi
 xvfb-run -a -s '-screen 0 1280x1024x24 -dpi 96' bash -euo pipefail <<'CHECK'
 work="$TMP_FIXTURE"
-build/bloodfile "$work/sample" >build/ui-test.log 2>&1 &
+"${PORTIKO_TEST_BIN:-build/bloodfile}" "$work/sample" >build/ui-test.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 window() {

@@ -12,7 +12,11 @@ Navigate with the keyboard, review changes on your current Git branch, preview a
 
 ## Install
 
-Portiko runs on Wayland and X11 with Qt 6. You can try it alongside your current file manager. The installer leaves your default folder handler unchanged.
+**[Download Portiko 0.1.0 for Linux x86-64](https://github.com/artes-dev/portiko/releases/tag/0.1.0)**. Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. The AppImage bundles Qt and runs without a system install. [See commands and checksums](INSTALL.md#linux-packages).
+
+Portiko runs on Wayland and X11. You can try it alongside your current file manager. Native packages and the AppImage start offline on first use. To add the local model, open **Settings → File assistant → On-device GGUF → Set up local AI**.
+
+### Install from an archive or source
 
 If you have a [release archive](INSTALL.md#quick-start), extract it and open a terminal in that folder. To install from source, get the code with Git.
 
