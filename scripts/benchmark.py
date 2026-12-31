@@ -123,6 +123,21 @@ def pixels(win, rect):
     return win.get_image(*rect, X.ZPixmap, 0xFFFFFFFF).data
 
 
+def filename_region(app):
+    x, y, w, h = PROBES[app][0]
+    # Dolphin sometimes leaves a 15 px gap above its header. Keep the exact
+    # reference and allow it to move vertically by less than one row.
+    margin = 18 if app == "Dolphin" else 0
+    return x, y - margin, w, h + 2 * margin
+
+
+def matches_rows(region, reference, width):
+    if len(region) == len(reference):
+        return region == reference
+    pos = region.find(reference)
+    return pos >= 0 and pos % (width * 4) == 0
+
+
 def capture(win, path):
     g = win.get_geometry()
     if (g.width, g.height) != (1280, 800):
@@ -183,7 +198,7 @@ class Desktop:
             self.key("Escape")
             time.sleep(0.25)
         elif task == "reverse_sort":
-            x, y = (251, 118) if app != "Dolphin" else (223, 59)
+            x, y = (251, 118) if app != "Dolphin" else (223, 68)
             xtest.fake_input(self.d, X.MotionNotify, x=x, y=y)
             self.d.sync()
             time.sleep(0.10)
@@ -206,7 +221,8 @@ class Desktop:
             if any(len(set(buf)) < 8 for buf in refs):
                 raise RuntimeError(f"Blank reference for {key}")
         rows, status = self.refs[key]
-        if before == rows:
+        region = filename_region(app)
+        if before is not None and matches_rows(before, rows, names[2]):
             raise RuntimeError(
                 f"No name change for {key}. Check the screenshot coordinates."
             )
@@ -214,7 +230,7 @@ class Desktop:
         # debounced long after the requested filenames are already visible.
         visible = None
         while time.perf_counter() - start < 8:
-            if pixels(win, names) == rows:
+            if matches_rows(pixels(win, region), rows, names[2]):
                 if visible is None:
                     visible = time.perf_counter()
                 if pixels(win, count) == status:
@@ -239,7 +255,7 @@ class Desktop:
             for i, task in enumerate(tasks):
                 before = None
                 if i:
-                    before = pixels(win, PROBES[app][0])
+                    before = pixels(win, filename_region(app))
                     start = self.trigger(app, task)
                 results[task] = self.observe(app, task, win, start, warm, before)
                 if not i:
