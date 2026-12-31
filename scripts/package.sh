@@ -24,10 +24,10 @@ cp -R assets "$stage/$name/"
 install -Dm755 plugins/digest.py "$stage/$name/plugins/digest.py"
 install -Dm644 plugins/digest.py.json "$stage/$name/plugins/digest.py.json"
 cp scripts/install-files.sh "$stage/$name/scripts/"
-cp install.sh bloodfile.desktop README.md INSTALL.md "$stage/$name/"
-for doc in EXTENSIONS.md LICENSE; do
-    if [[ -f "$doc" ]]; then cp "$doc" "$stage/$name/"; fi
-done
+cp install.sh bloodfile.desktop README.md INSTALL.md EXTENSIONS.md "$stage/$name/"
+install -Dm644 docs/guide.md "$stage/$name/docs/guide.md"
+install -Dm644 -t "$stage/$name/docs/screenshots" docs/screenshots/{graphite,porcelain,archive-inspector,duplicate-finder}.png
+if [[ -f LICENSE ]]; then cp LICENSE "$stage/$name/"; fi
 mkdir -p build
 tar -C "$stage" -czf "build/$name.tar.gz" "$name"
 (cd build && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")

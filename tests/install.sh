@@ -11,6 +11,16 @@ prefix="$HOME/.local"
 mkdir -p "$HOME" "$work/shim" "$work/release"
 tar -xzf "$archive" --strip-components=1 -C "$work/release"
 cd "$work/release"
+# The README should render from an extracted archive without a source checkout.
+for doc in README.md INSTALL.md EXTENSIONS.md docs/guide.md; do
+    test -s "$doc"
+done
+mapfile -t screenshots < <(grep -oE 'docs/screenshots/[a-z0-9-]+\.png' README.md)
+test "${#screenshots[@]}" -ge 2
+for shot in "${screenshots[@]}"; do
+    test -s "$shot"
+done
+
 for name in blood make curl sudo; do
     # shellcheck disable=SC2016 # Expanded by the shim when invoked.
     printf '#!/bin/sh\necho "$0" >> "$HOME/unexpected"\nexit 42\n' > "$work/shim/$name"
