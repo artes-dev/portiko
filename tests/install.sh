@@ -37,6 +37,9 @@ echo "unrelated" > "$dest/bin/portiko"
 if ./install.sh --offline --prefix "$dest" >"$work/log" 2>&1; then exit 1; fi
 grep -Fx "unrelated" "$dest/bin/portiko"
 rm "$dest/bin/portiko"
+icons="$dest/share/icons/hicolor"
+mkdir -p "$icons/scalable/apps"
+echo 'old logo' > "$icons/scalable/apps/bloodfile.svg"
 ./install.sh --offline --prefix "$dest"
 cmp LICENSE "$dest/share/licenses/portiko/LICENSE"
 "$dest/bin/portiko" --version | grep '^Portiko '
@@ -44,17 +47,41 @@ test "$dest/bin/portiko" -ef "$dest/bin/bloodfile"
 launcher="$dest/share/applications/bloodfile.desktop"
 grep -Fx 'Name=Portiko' "$launcher"
 grep -Fx 'Icon=portiko' "$launcher"
+grep -Fx 'StartupWMClass=bloodfile' "$launcher"
 grep -Fx "Exec=\"$dest/bin/portiko\" %u" "$launcher"
-icons="$dest/share/icons/hicolor"
 cmp assets/portiko/portiko.svg "$icons/scalable/apps/portiko.svg"
+test "$icons/scalable/apps/bloodfile.svg" -ef "$icons/scalable/apps/portiko.svg"
 for size in 16 22 32 48 64 128 256 512 1024; do
     cmp "assets/portiko/portiko-$size.png" "$icons/${size}x${size}/apps/portiko.png"
+    test "$icons/${size}x${size}/apps/bloodfile.png" -ef "$icons/${size}x${size}/apps/portiko.png"
 done
 if command -v desktop-file-validate >/dev/null; then
     desktop-file-validate "$launcher"
 fi
 test ! -e "$config"
 test ! -e "$XDG_DATA_HOME/bloodfile"
+
+# A running Plasma session needs a refresh on upgrade, but packaging must
+# never talk to the host session. Use stand-ins for the optional tools.
+(
+    mkdir "$work/desktop-tools"
+    export PATH="$work/desktop-tools:$PATH"
+    export XDG_CURRENT_DESKTOP=KDE DBUS_SESSION_BUS_ADDRESS=disabled
+    for name in gtk-update-icon-cache kbuildsycoca6 dbus-send; do
+        cat > "$work/desktop-tools/$name" <<'SH'
+#!/bin/sh
+echo "${0##*/} $*" >> "$HOME/refresh"
+SH
+        chmod +x "$work/desktop-tools/$name"
+    done
+    XDG_DATA_HOME="$dest/share" DESTDIR="$work/staging" bash scripts/install-files.sh "$dest"
+    test ! -e "$HOME/refresh"
+    touch "$icons/icon-theme.cache"
+    XDG_DATA_HOME="$dest/share" bash scripts/install-files.sh "$dest"
+    grep -Fx "gtk-update-icon-cache -qft $icons" "$HOME/refresh"
+    grep -q '^kbuildsycoca6 ' "$HOME/refresh"
+    grep -Fx 'dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0' "$HOME/refresh"
+)
 
 # A bad download must leave the installer retryable and settings untouched.
 mkdir -p "$work/bad" "$(dirname "$config")"

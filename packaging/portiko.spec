@@ -36,5 +36,6 @@ cp -a /work/root/usr %{buildroot}/
 /usr/lib/bloodfile
 /usr/share/applications/bloodfile.desktop
 /usr/share/icons/hicolor/*/apps/portiko.*
+/usr/share/icons/hicolor/*/apps/bloodfile.*
 /usr/share/doc/portiko
 %license /usr/share/licenses/portiko

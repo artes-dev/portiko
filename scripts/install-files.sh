@@ -35,11 +35,16 @@ install -Dm644 LICENSE "$root/share/licenses/portiko/LICENSE"
 ln -sfnT "$target" "$root/bin/portiko"
 ln -sfnT "$target" "$root/bin/bloodfile"
 icons="$root/share/icons/hicolor"
+# Plasma can look up a pinned launcher by its stable desktop ID before the
+# window supplies an icon. Replace the old Bloodfile artwork on upgrades too.
 install -Dm644 assets/portiko/portiko.svg "$icons/scalable/apps/portiko.svg"
+ln -sfnT portiko.svg "$icons/scalable/apps/bloodfile.svg"
 for file in assets/portiko/portiko-*.png; do
     size=${file##*-}
     size=${size%.png}
-    install -Dm644 "$file" "$icons/${size}x${size}/apps/portiko.png"
+    dir="$icons/${size}x${size}/apps"
+    install -Dm644 "$file" "$dir/portiko.png"
+    ln -sfnT portiko.png "$dir/bloodfile.png"
 done
 touch "$icons"
 exe="$prefix/bin/portiko"
@@ -53,3 +58,20 @@ while IFS= read -r line; do
 done < bloodfile.desktop > "$tmp"
 chmod 644 "$tmp"
 mv -fT "$tmp" "$root/share/applications/bloodfile.desktop"
+
+# Package managers run their own cache hooks. Never notify the host desktop
+# while staging packages or installing to a different data directory.
+if [[ -z ${DESTDIR:-} && "$prefix/share" == "${XDG_DATA_HOME:-$HOME/.local/share}" ]]; then
+    if [[ -f "$icons/icon-theme.cache" ]] && command -v gtk-update-icon-cache >/dev/null; then
+        gtk-update-icon-cache -qft "$icons" || true
+    fi
+    if [[ -n ${DBUS_SESSION_BUS_ADDRESS:-} && :${XDG_CURRENT_DESKTOP:-}: == *:KDE:* ]]; then
+        if command -v kbuildsycoca6 >/dev/null; then
+            kbuildsycoca6 || true
+        fi
+        # KIconLoader::emitChange(Desktop) invalidates Plasma's in-memory icons.
+        if command -v dbus-send >/dev/null; then
+            dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 || true
+        fi
+    fi
+fi

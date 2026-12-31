@@ -50,7 +50,9 @@ check_image() {
         test "$(bloodfile --version)" = "Portiko $version"
         test -x /usr/lib/bloodfile/setup-ai
         test -f /usr/share/applications/bloodfile.desktop
-        test -f /usr/share/icons/hicolor/scalable/apps/portiko.svg
+        icons=/usr/share/icons/hicolor
+        test "$icons/scalable/apps/bloodfile.svg" -ef "$icons/scalable/apps/portiko.svg"
+        test "$icons/32x32/apps/bloodfile.png" -ef "$icons/32x32/apps/portiko.png"
         test -d /usr/lib/bloodfile/plugins
         echo "$license_sha  /usr/share/licenses/portiko/LICENSE" | sha256sum -c -
         # Minimal images can exclude documentation while retaining licenses.
