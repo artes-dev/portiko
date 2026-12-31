@@ -1,6 +1,6 @@
 Package: portiko
 Version: @VERSION@-1
-Architecture: amd64
+Architecture: @ARCH@
 Section: utils
 Priority: optional
 Maintainer: Portiko maintainers <artes-dev@users.noreply.github.com>

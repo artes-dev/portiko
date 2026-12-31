@@ -4,7 +4,26 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(awk -F'"' '/version:/ {print $2; exit}' package.blood)
 assets=$(realpath "build/release/$version")
-(cd "$assets" && sha256sum -c SHA256SUMS)
+arch=$(uname -m)
+case $arch in
+    x86_64)
+        deb_arch=amd64
+        machine="Advanced Micro Devices X86-64"
+        extra=("portiko-$version-1-x86_64.pkg.tar.zst" portiko-"$version"-1.{fedora,el10,suse}.x86_64.rpm
+               "portiko-$version-linux-x86_64.tar.gz" "portiko-$version-linux-x86_64.tar.gz.sha256") ;;
+    aarch64)
+        deb_arch=arm64
+        machine=AArch64
+        extra=() ;;
+    *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
+esac
+deb="portiko_${version}-1_${deb_arch}.deb"
+image="$assets/portiko-$version-$arch.AppImage"
+(
+    cd "$assets"
+    sha256sum -c SHA256SUMS
+    diff -u <(printf '%s\n' "$deb" "${image##*/}" "${extra[@]}" | sort) <(awk '{print $2}' SHA256SUMS | sort)
+)
 license_sha=$(sha256sum LICENSE | cut -d' ' -f1)
 mkdir -p build/package-tests
 
@@ -15,6 +34,7 @@ check_image() {
         "$image" bash -ec '
         case $format in
             deb)
+                test "$(dpkg-deb -f /pkg/*.deb Architecture)" = "$(dpkg --print-architecture)"
                 apt-get update -qq
                 DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y /pkg/*.deb ;;
             arch)
@@ -61,8 +81,9 @@ check_image() {
     ' >"build/package-tests/$name.log" 2>&1
 }
 declare -A jobs=()
-while read -r image format name; do
-    check_image "$image" "$format" "$name" &
+while read -r distro format name; do
+    if [[ $arch == aarch64 && $format != deb ]]; then continue; fi
+    check_image "$distro" "$format" "$name" &
     jobs[$name]=$!
 done <<'MATRIX'
 debian:bookworm-slim deb debian12
@@ -80,16 +101,20 @@ for name in "${!jobs[@]}"; do
         echo "$name passed"
     else
         echo "$name failed. See build/package-tests/$name.log" >&2
+        tail -40 "build/package-tests/$name.log" >&2
         failed=1
     fi
 done
 work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
-image="$assets/portiko-$version-x86_64.AppImage"
 [[ $("$image" --appimage-extract-and-run --version) == "Portiko $version" ]]
 (cd "$work" && "$image" --appimage-extract >/dev/null)
 cmp LICENSE "$work/squashfs-root/usr/share/licenses/portiko/LICENSE"
+for binary in "$image" "$work/squashfs-root/usr/lib/bloodfile/"{bloodfile,libbloodfile-qt.so,plugins/inspectors/markdown}; do
+    LC_ALL=C readelf -h "$binary" | grep -F "Machine:" | grep -F "$machine"
+done
 PORTIKO_TEST_BIN="$work/squashfs-root/AppRun" bash tests/ui.sh
+if [[ $arch == aarch64 ]]; then exit "$failed"; fi
 archive="$assets/portiko-$version-linux-x86_64.tar.gz"
 bash tests/install.sh "$archive"
 tar -C "$work" -xzf "$archive"

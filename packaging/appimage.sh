@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Use a private Qt installation. Keep its paths out of programs opened by Portiko.
 set -euo pipefail
-image="out/portiko-$1-x86_64.AppImage"
-sys=/usr/lib/x86_64-linux-gnu
+image="out/portiko-$1-$2.AppImage"
+sys=/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
 cp -a root AppDir
 app=AppDir/usr/lib/bloodfile
 qt="$app/qt"
@@ -17,7 +17,7 @@ EOF
 chmod +x AppDir/AppRun
 cp AppDir/usr/share/icons/hicolor/256x256/apps/portiko.png AppDir/
 ln -s portiko.png AppDir/.DirIcon
-cp /work/portiko-"$1"-linux-x86_64/bloodfile.desktop AppDir/portiko.desktop
+cp "/work/portiko-$1-linux-$2/bloodfile.desktop" AppDir/portiko.desktop
 cp AppDir/portiko.desktop AppDir/usr/share/applications/bloodfile.desktop
 desktop-file-validate AppDir/portiko.desktop
 printf '[Paths]\nPrefix=qt\nLibraries=lib\nPlugins=plugins\n' >"$app/qt.conf"

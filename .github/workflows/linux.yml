@@ -1,0 +1,101 @@
+name: Linux packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Build and test ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check target and release version
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          version=$(awk -F'"' '/version:/ {print $2; exit}' package.blood)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ $GITHUB_REF_TYPE == tag && $GITHUB_REF_NAME != "$version" ]]; then
+            echo "::error::Release tag must match package.blood ($version)"
+            exit 1
+          fi
+          echo "OUTPUT=build/release/$version" >> "$GITHUB_ENV"
+      - name: Install build and desktop test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang pkg-config qt6-base-dev qt6-svg-dev qt6-qpa-plugins qt6-wayland \
+            libglib2.0-bin libgomp1 python3-pil poppler-utils xdg-utils desktop-file-utils \
+            xvfb xauth xdotool fonts-dejavu-core
+          compiler=$(python3 scripts/bootstrap.py --compiler)
+          dirname "$compiler" >> "$GITHUB_PATH"
+      - name: Check source and desktop behavior
+        run: make -j2 check
+      - name: Build native packages
+        run: make packages
+      - name: Verify checksums, install, launch and remove packages
+        run: bash tests/packages.sh
+      - name: Include license
+        run: cp LICENSE "$OUTPUT/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portiko-linux-${{ matrix.arch }}
+          path: ${{ env.OUTPUT }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  attach:
+    name: Attach verified packages to the published release
+    needs: build
+    if: github.event_name == 'release'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: portiko-linux-*
+          path: downloads
+      - name: Verify both archives and combine checksums
+        run: |
+          mkdir release
+          for arch in x86_64 aarch64; do
+            dir="downloads/portiko-linux-$arch"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            cp "$dir"/portiko* release/
+          done
+          cmp downloads/portiko-linux-{x86_64,aarch64}/LICENSE
+          cp downloads/portiko-linux-x86_64/LICENSE release/
+          cd release
+          sha256sum portiko* > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 10
+      - name: Upload without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY"

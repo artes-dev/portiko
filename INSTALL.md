@@ -90,9 +90,20 @@ The source installer supports x86-64 and AArch64 toolchains and AI downloads. Th
 
 ## Building a release
 
-To build all formats on an x86-64 Linux host, run `make packages` from a source checkout. You need the build dependencies above, the official Blood distribution with its notices, Docker, curl and network access. The build uses a generic CPU target, compiles the Qt library on Debian 12, runs makepkg in Arch Linux and verifies the pinned AppImage runtime. Outputs and `SHA256SUMS` go to `build/release/0.1.0/`.
+Run `make packages` on a Linux host of the target architecture. You need the build dependencies above, the official Blood distribution with its notices, Docker, curl and network access. The build uses a generic CPU target, compiles the Qt library on Debian 12 and verifies the pinned AppImage runtime. Outputs and `SHA256SUMS` go to `build/release/<version>/`.
 
-Run `bash tests/packages.sh` on a desktop with Xvfb, xdotool and the runtime dependencies installed. The test downloads distribution images and dependencies, installs and removes each native package in disposable containers and exercises the archive and AppImage on a virtual X display. Package manager logs are in `build/package-tests/`.
+| Native host | Package formats |
+| --- | --- |
+| x86-64 | Arch, DEB (amd64), Fedora, openSUSE and EL10 RPMs, AppImage, tar.gz |
+| ARM64 (aarch64) | DEB (arm64), AppImage (aarch64) |
+
+Run `bash tests/packages.sh` on a desktop with Xvfb, xdotool and the runtime dependencies installed. The test downloads distribution images and dependencies, installs and removes each native package in disposable containers and exercises the AppImage and any release archive on a virtual X display. Package manager logs are in `build/package-tests/`.
+
+### GitHub Actions
+
+[Linux packages](https://github.com/artes-dev/portiko/actions/workflows/linux.yml) builds both architectures on native runners for pull requests to `main`, pushes to `main`, numeric version tags and manual runs. Download `portiko-linux-x86_64` or `portiko-linux-aarch64` from a successful run for 14 days. Extract the ZIP and run `sha256sum -c SHA256SUMS` in its directory. Restore the AppImage executable bit with `chmod +x ./*.AppImage`.
+
+Publishing a GitHub release starts a build from its tag. Use the exact version from `package.blood` without a leading `v`. After both builds and tests pass, the workflow attaches the packages, license and combined checksums to that release. It never replaces assets with the same names. A tag push alone leaves publication to the maintainer. The original 0.1.0 downloads remain x86-64 only.
 
 Run `make bundle` on your target distro to build generic-CPU binaries in a clean temporary directory. Distribute the matching tarball and checksum from `build/`. The archive contains the app, extensions and installer. The recipient needs no compiler. Qt and glibc come from the recipient's OS, so rebuild for incompatible distro versions.
 
