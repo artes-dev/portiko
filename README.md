@@ -2,7 +2,13 @@
 
 Bloodfile is a keyboard-oriented file explorer for Linux. Open a folder, see the active Git branch, inspect a file with Space, or use Ctrl+K to describe a selection or a batch rename. The application runs on Qt 6 under Wayland or X11.
 
-## Build and launch
+## Install and launch
+
+Run `./install.sh` in a checkout or extracted release. Use `./install.sh --install-deps` on a fresh CachyOS, Arch, Fedora, Debian or Ubuntu system that needs OS packages. A new install downloads and verifies a CPU runtime and a small model (about 1.6 GB). No existing llama.cpp, model, GPU or API key is required. Launch `~/.local/bin/bloodfile` or use your desktop's application menu.
+
+Use `./install.sh --offline` to skip AI setup. Offline commands remain available. A source build may still fetch the Blood compiler and packages. See [INSTALL.md](INSTALL.md) for prebuilt bundles, dependencies, upgrades and offline installation.
+
+### Developer build
 
 The first build fetches the Markdown package and its locked dependencies using Blood. The build uses Blood 0.0.28, Clang 16 or newer, GNU Make, pkg-config, a C++20 compiler and Qt 6 development files for Widgets, Network, Concurrent and SVG. Install the Wayland platform plugin on Wayland. Git, GNU coreutils and GIO provide repository operations, transfers and desktop Trash. A working terminal emulator enables F4. The GGUF and API providers are optional.
 
@@ -35,6 +41,17 @@ The installer preserves the existing folder association. To opt in, first record
 | Ctrl+Z | Review undo of the last batch rename while the file view has focus |
 | F4 / F5 | Terminal here or reload |
 | Ctrl+Shift+P | Actions and shortcut reference |
+| Ctrl+, | Settings |
+| Shift+F10 | Context menu for the selection |
+| Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
+
+### Settings and context menus
+
+Go to **Settings → Appearance → Color theme** to switch between Dark and Light. Saving applies your changes to the current window. New windows use the saved preferences. Adjust row density, icon size, location bar, title, sort order and detail columns. The Git column appears inside a working tree. Created times are unavailable on some filesystems.
+
+**Startup & tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
+
+Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file for Open with, copy and move, duplicate, symbolic links, rename, Trash and properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
 
 The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.
 
@@ -54,12 +71,12 @@ Read the before/after table before confirming. A small model can misunderstand t
 
 ### Providers and privacy
 
-Choose the provider in Settings or at the right of the prompt.
+Choose the provider in **Settings → File assistant** or at the right of the prompt. To add a local model after installing offline, choose **On-device GGUF → Set up local AI**, then save.
 
 | Provider | Requirements and data flow |
 | --- | --- |
 | Offline | A built-in parser handles the example phrases. No network or weights. |
-| On-device GGUF | Choose an installed llama-server executable and a compatible instruction model. Bloodfile starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
+| On-device GGUF | Use the managed runtime and model or select your own compatible files. Bloodfile starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
 | Local API | Use a loopback OpenAI-compatible chat completions URL and model ID, for example a running Ollama server. A local proxy may have its own forwarding policy. |
 | Cloud | Supply the HTTPS chat completions URL, a compatible model ID supporting JSON mode and a key in Settings or BLOODFILE_API_KEY. A prompt confirmation shows the endpoint host. The key is session-only. BLOODFILE_CA_FILE optionally supplies a trusted absolute PEM bundle for private HTTPS deployments. |
 
@@ -70,6 +87,8 @@ The inference request contains the typed text, protocol instructions, model iden
 The branch badge shows the current branch and the count of changed entries at this level. The Git column marks untracked files with ??, modifications with M, staged-only changes with a leading + and nested changes with ••. Open the badge to inspect the log, working diff or staged diff, stage or unstage selected paths, or switch local branches in a clean worktree. Staging a directory includes its children. Diff output is capped at 16 MiB. The app uses the local Git client and repository settings. Use trusted checkouts.
 
 ### Extensions
+
+See [EXTENSIONS.md](EXTENSIONS.md) for both protocols, runnable examples, limits, testing and packaging.
 
 #### Markdown inspector
 
@@ -99,7 +118,7 @@ Directory workers use a directory descriptor, statx and a reused buffer. The bin
 
 ## Verification
 
-`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. GIO's trash test needs a checkout on a filesystem with Trash support.
+`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. GIO's trash test needs a checkout on a filesystem with Trash support.
 
 ```sh
 BF_TEST_MODEL=/path/to/model.gguf BF_TEST_SERVER=/path/to/llama-server bash tests/ui.sh
