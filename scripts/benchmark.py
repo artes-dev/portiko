@@ -98,7 +98,11 @@ def metadata(args):
         "date": datetime.date.today().isoformat(),
         "commit": run("git", "rev-parse", "HEAD"),
         "portiko": run(APPS["Portiko"][0], "--version"),
-        "dolphin": run("dolphin", "--version"),
+        **(
+            {"baseline": run("git", "-C", str(args.baseline), "rev-parse", "HEAD")}
+            if args.baseline
+            else {"dolphin": run("dolphin", "--version")}
+        ),
         "qt": run("pkg-config", "--modversion", "Qt6Widgets"),
         "os": platform.freedesktop_os_release()["PRETTY_NAME"],
         "kernel": platform.release(),
@@ -173,13 +177,13 @@ class Desktop:
             )
             time.sleep(0.25)
         elif task == "filter":
-            self.key("Control_L+f" if app == "Portiko" else "Control_L+i")
+            self.key("Control_L+f" if app != "Dolphin" else "Control_L+i")
             time.sleep(0.25)
         elif task == "show_hidden":
             self.key("Escape")
             time.sleep(0.25)
         elif task == "reverse_sort":
-            x, y = (251, 118) if app == "Portiko" else (223, 59)
+            x, y = (251, 118) if app != "Dolphin" else (223, 59)
             xtest.fake_input(self.d, X.MotionNotify, x=x, y=y)
             self.d.sync()
             time.sleep(0.10)
@@ -251,11 +255,26 @@ class Desktop:
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("small", type=int, nargs="?", default=100)
     parser.add_argument("large", type=int, nargs="?", default=10000)
     parser.add_argument("--runs", type=int, default=12)
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        help="Compare with a built Portiko checkout in place of Dolphin",
+    )
     args = parser.parse_args()
+    if args.baseline:
+        binary = args.baseline.resolve() / "build/bloodfile"
+        if not binary.is_file():
+            parser.error(f"Build the baseline first. Missing {binary}")
+        del APPS["Dolphin"]
+        APPS["Baseline"] = [str(binary)]
+        PROBES["Baseline"] = PROBES["Portiko"]
+        OUT = OUT / "comparison"
+        OUT.mkdir(exist_ok=True)
     if not HOME.name.startswith("portiko-bench-") or HOME != Path(
         os.environ.get("GIT_CEILING_DIRECTORIES", "")
     ):
@@ -284,6 +303,16 @@ def main():
         for step in ("launch_small", "filter", "show_hidden"):
             if desktop.refs[app, step][1] == desktop.refs[app, "launch_large"][1]:
                 raise RuntimeError(f"{app} did not change the count for {step}")
+    if args.baseline:
+        for tasks in SESSIONS.values():
+            for task in tasks:
+                if (
+                    desktop.refs["Portiko", task][1]
+                    != desktop.refs["Baseline", task][1]
+                ):
+                    raise RuntimeError(
+                        f"Different item counts between builds for {task}"
+                    )
     (OUT / "environment.json").write_text(json.dumps(host, indent=2) + "\n")
     all_rows = []
     with (OUT / "samples.csv").open("w", newline="") as stream:

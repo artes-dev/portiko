@@ -28,6 +28,7 @@ def task_names(env):
 def load(directory):
     env = json.loads((directory / "environment.json").read_text())
     tasks = task_names(env)
+    apps = ("Portiko", "Baseline" if "baseline" in env else "Dolphin")
     samples = {}
     runs = env["runs"]
     if runs < 2:
@@ -38,7 +39,7 @@ def load(directory):
             key = n, app, task
             if (
                 not 1 <= n <= runs
-                or app not in ("Portiko", "Dolphin")
+                or app not in apps
                 or task not in tasks
                 or key in samples
             ):
@@ -53,12 +54,15 @@ def load(directory):
         raise ValueError("Incomplete benchmark data")
     groups = {
         label: tuple(
-            [samples[i, app, task] for i in range(1, runs + 1)]
-            for app in ("Portiko", "Dolphin")
+            [samples[i, app, task] for i in range(1, runs + 1)] for app in apps
         )
         for task, label in tasks.items()
     }
     return env, groups
+
+
+def reduction(new, old, col):
+    return 100 * (1 - median(x[col] for x in new) / median(x[col] for x in old))
 
 
 def tables(env, groups):
@@ -66,29 +70,49 @@ def tables(env, groups):
         q1, _, q3 = quantiles(values, n=4, method="inclusive")
         return f"{median(values):.1f} ({q1:.1f}–{q3:.1f})"
 
+    comparison = "baseline" in env
+    other = "Previous" if comparison else "Dolphin"
+    title = (
+        "Portiko before and after optimization"
+        if comparison
+        else "Desktop benchmark results"
+    )
+    version = (
+        f"Portiko `{env['commit'][:7]}` compared with `{env['baseline'][:7]}`"
+        if comparison
+        else f"{env['portiko']} and {env['dolphin'].capitalize()}"
+    )
     lines = [
-        "# Desktop benchmark results",
+        f"# {title}",
         "",
-        f"{env['portiko']} and {env['dolphin'].capitalize()} on {env['os']}, {env['date']}. "
+        f"{version} on {env['os']}, {env['date']}. "
         f"Each task ran {env['runs']} times per app. Lower times are better.",
         "",
         "The first number is the median time in milliseconds. The range in parentheses covers the middle 50% of runs (25th to 75th percentile). The last column counts paired rounds where Portiko took less time.",
         "",
     ]
+    if comparison:
+        lines += [
+            "Each percentage is the reduction in median latency relative to the previous build, calculated before rounding. The builds took turns going first on the same files. The two milestones are measured within each run.",
+            "",
+        ]
     for col, title in enumerate(
         ["Filenames visible", "Filenames and item count visible"]
     ):
         lines += [
             f"## {title}",
             "",
-            "| Task | Portiko (ms) | Dolphin (ms) | Portiko wins |",
-            "| --- | ---: | ---: | ---: |",
+            f"| Task | Portiko (ms) | {other} (ms) |"
+            + (" Reduction |" if comparison else "")
+            + " Portiko wins |",
+            "| --- | ---: | ---: | ---: |" + (" ---: |" if comparison else ""),
         ]
         for task, (a, b) in groups.items():
             p, d = [x[col] for x in a], [x[col] for x in b]
             wins = sum(x < y for x, y in zip(p, d))
+            saved = f" {reduction(a, b, col):.1f}% |" if comparison else ""
             lines.append(
-                f"| {task} | {summary(p)} | {summary(d)} | {wins}/{env['runs']} |"
+                f"| {task} | {summary(p)} | {summary(d)} |{saved} {wins}/{env['runs']} |"
             )
         lines.append("")
     lines += ["[Raw samples](samples.csv) · [Test environment](environment.json)", ""]
@@ -208,9 +232,25 @@ def main():
     parser.add_argument(
         "directory", type=Path, nargs="?", default=Path("build/benchmark")
     )
+    parser.add_argument(
+        "--min-reduction",
+        type=float,
+        help="Require this percent reduction in every paired median",
+    )
     args = parser.parse_args()
     env, groups = load(args.directory)
-    for name, render in (("desktop.svg", chart), ("results.md", tables)):
+    outputs = [("results.md", tables)]
+    if "baseline" not in env:
+        outputs.append(("desktop.svg", chart))
+    if args.min_reduction is not None:
+        if "baseline" not in env:
+            parser.error("--min-reduction needs a Portiko build comparison")
+        for task, (new, old) in groups.items():
+            for col, milestone in enumerate(("filenames", "filenames plus count")):
+                gain = reduction(new, old, col)
+                if gain < args.min_reduction:
+                    parser.error(f"{task} ({milestone}) improved by only {gain:.2f}%")
+    for name, render in outputs:
         path = args.directory / name
         content = render(env, groups)
         if args.check:
