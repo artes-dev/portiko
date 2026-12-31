@@ -11,7 +11,7 @@ static void expect(bool ok, const char *message) {
 static void edit(Window &window, std::function<void(QWidget *)> change, bool save = true) {
     QTimer::singleShot(0, [&] {
         auto dialog = QApplication::activeModalWidget();
-        expect(dialog && dialog->windowTitle() == "Settings", "Settings did not open");
+        expect(dialog && dialog->windowTitle() == "Configure Portiko", "Settings did not open");
         change(dialog);
         auto buttons = dialog->findChild<QDialogButtonBox *>();
         buttons->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel)->click();
@@ -197,9 +197,9 @@ int main(int argc, char **argv) {
     app.setApplicationName("Bloodfile");
     app.setApplicationDisplayName("Portiko");
     app.setOrganizationName("Bloodfile");
-    app.setStyle(new PortikoStyle);
     app.setQuitOnLastWindowClosed(false);
-    setApplicationTheme(false);
+    syncColors(app.palette());
+    const auto originalPalette = app.palette();
     QDir dir(root.filePath("files"));
     expect(dir.mkpath("subfolder"), "Cannot make test folder");
     for (auto name : {"file10.md", "file2.md", ".secret"}) {
@@ -274,7 +274,7 @@ int main(int argc, char **argv) {
             dlg->findChild<QCheckBox *>("dense")->click();
         },
         false);
-    expect(!lightTheme && !w.prefs.contains("theme") && !w.prefs.contains("dense"),
+    expect(app.palette() == originalPalette && !w.prefs.contains("theme") && !w.prefs.contains("dense"),
            "Cancel wrote settings");
     edit(w, [](QWidget *dlg) {
         for (auto id : {"fullTitle", "editablePath", "hidden", "hiddenLast", "natural", "createdColumn",
@@ -287,7 +287,7 @@ int main(int argc, char **argv) {
     loaded(w);
     expect(w.grid->iconSize().width() == 72 && w.singleClick && w.address->currentIndex() == 1 &&
                w.windowTitle().startsWith(dir.path()) && !w.list->isColumnHidden(5) &&
-               w.list->verticalHeader()->defaultSectionSize() == 29,
+               w.list->verticalHeader()->defaultSectionSize() == qMax(22, w.fontMetrics().height()) + 3,
            "Settings not applied");
     expect(w.sorted.rowCount() == 4 && w.sorted.index(1, 0).data() == "file2.md" &&
                w.sorted.index(3, 0).data() == ".secret",

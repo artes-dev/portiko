@@ -25,7 +25,7 @@ void stopLocal() {
     local = nullptr;
 }
 std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogButtonBox *buttons) {
-    auto provider = new PreferenceChoice;
+    auto provider = new QComboBox;
     provider->setObjectName("provider");
     provider->addItems({"Offline commands", "On-device GGUF  ·  llama.cpp",
                         "Local OpenAI-compatible server", "Cloud  ·  bring your own key"});

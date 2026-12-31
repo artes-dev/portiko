@@ -40,6 +40,7 @@ void setupInspector() {
     caption->addStretch();
     caption->addWidget(button("close", "", "Close inspector  F11", [this] { togglePane(); }));
     inspector->addWidget(inspectionScroll, 1);
+    inspectionScroll->setFrameShape(QFrame::NoFrame);
     inspectionScroll->setWidgetResizable(true);
     inspectionScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     inspectionScroll->setFocusPolicy(Qt::NoFocus);

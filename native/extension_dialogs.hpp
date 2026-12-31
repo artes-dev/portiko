@@ -34,7 +34,7 @@ static bool collectExtensionInputs(QWidget *parent, const Extension &e, const Ex
             editor = n;
             read << [n, id, &values] { values[id] = n->value(); };
         } else if (type == "choice") {
-            auto choice = new PreferenceChoice;
+            auto choice = new QComboBox;
             for (const auto &option : spec["options"].toArray())
                 choice->addItem(option.toString());
             choice->setCurrentText(spec["default"].toString());

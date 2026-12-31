@@ -174,6 +174,8 @@ void fillViewMenu(QMenu &menu) {
     check("Grid\tCtrl+2", active() == grid, [this] { view(true); });
     menu.addSeparator();
     check("Show hidden files\tCtrl+H", hidden, [this] { toggleHidden(); });
+    check("Places\tF9", !(owner ? owner : this)->side->isHidden(), [this] { togglePlaces(); });
+    check("Split View\tF3", owner || other, [this] { toggleSplit(); });
     check("Inspector\tF11", !pane->isHidden(), [this] { togglePane(); });
 }
 void fillSortMenu(QMenu &menu) {
@@ -298,7 +300,7 @@ void pasteAction(QMenu &menu, QString target, QString title) {
                    [this, target] { paste(QApplication::clipboard()->mimeData(), target, true); })
         ->setEnabled(!readOnlyLocation() && data && data->hasUrls());
 }
-void menu(QPoint point, bool generalActions = false) {
+void menu(QPoint point) {
     QMenu m(this);
     const auto ctx = extensionContext();
     const auto &names = ctx.names;
@@ -316,10 +318,8 @@ void menu(QPoint point, bool generalActions = false) {
     }
     const bool background = names.isEmpty();
     if (!background)
-        fileContext(generalActions ? *m.addMenu("Selection") : m, names);
-    if (background || generalActions) {
-        if (!background)
-            m.addSeparator();
+        fileContext(m, names);
+    if (background) {
         fillNewMenu(*m.addMenu(icon("plus"), "Create new"), ctx);
         pasteAction(m, path, "Paste\tCtrl+V");
         if (background)
@@ -334,12 +334,8 @@ void menu(QPoint point, bool generalActions = false) {
         fillSortMenu(*m.addMenu("Sort by"));
         m.addAction("Select all\tCtrl+A", this, [this] { active()->selectAll(); });
         m.addAction(icon("refresh"), "Refresh\tF5", this, [this] { load(true); });
-        if (generalActions) {
-            m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
-            menuBarToggle(m);
-        }
     }
-    addExtensionActions(m, generalActions ? "actions" : "context", ctx);
+    addExtensionActions(m, "context", ctx);
     m.addSeparator();
     if (search.isEmpty()) {
         m.addAction(icon("spark"), "Ask Portiko\tCtrl+K", this, [this] { prompt->setFocus(); });
@@ -349,7 +345,7 @@ void menu(QPoint point, bool generalActions = false) {
     if (!undo.isEmpty())
         m.addAction("Undo batch rename\tCtrl+Z", this, [this] { undoBatch(); });
     m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
-    if (background || generalActions) {
+    if (background) {
         m.addAction("Keyboard shortcuts", this, [this] { keyboardHelp(); });
     }
     m.addSeparator();

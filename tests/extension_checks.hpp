@@ -235,7 +235,10 @@ elif command!="reload":
             expect(popup && find(popup, "copy"), "Missing context or Actions command");
             popup->close();
         });
-        w.menu(w.mapToGlobal(QPoint(15, 15)), general);
+        if (general)
+            w.showActions();
+        else
+            w.menu(w.mapToGlobal(QPoint(15, 15)));
     }
     expect(QApplication::clipboard()->text() == "unchanged", "Menu discovery ran a command");
     copyAction->trigger();
@@ -281,8 +284,11 @@ elif command!="reload":
     w.other->selectNames({"render.json"});
     QMenu right;
     w.other->populateMenuBar(right, "tools");
-    expect(w.other->menuBar && !find(&right, "copy") && find(barMenu("tools"), "copy"),
-           "Wrong split selection");
+    expect(!w.other->menuBar && !w.other->appMenu->isVisible() &&
+               !find(&right, "copy") && !find(barMenu("tools"), "copy"),
+           "Shared menu bar ignored active split selection");
+    w.focusPane(false);
+    expect(find(barMenu("tools"), "copy"), "Menu did not follow focus back to left pane");
     w.closeSplit();
     manage([&](auto &dlg) {
         dlg.search->setText("Copy A & B");

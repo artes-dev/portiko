@@ -20,29 +20,42 @@ void updateColumns() {
 }
 void compactHeader() {
     const int available = surface->width();
-    const bool narrow = available < 715;
-    const bool tiny = available < 560;
-    upButton->setVisible(!tiny);
-    hiddenBtn->setVisible(!tiny);
-    positionKeycaps();
-    if (compact == narrow)
-        return;
-    filter->setMaximumWidth(narrow ? 115 : 216);
-    zoomLabel->setVisible(!narrow);
+    const int unit = qMax(32, back->sizeHint().width() + 4);
+    const bool narrow = available < 21 * unit;
+    upButton->setVisible(available >= 14 * unit);
+    refreshButton->setVisible(available >= 23 * unit);
+    hiddenBtn->setVisible(available >= 26 * unit);
     pin->setVisible(!narrow);
-    refreshButton->setVisible(!narrow);
+    peek->setVisible(available >= 16 * unit);
+    splitButton->setVisible(available >= 17 * unit);
+    gridBtn->setVisible(available >= 15 * unit);
+    listBtn->setVisible(available >= 15 * unit);
+    filter->setMaximumWidth(narrow ? 128 : 185);
+    zoomLabel->setVisible(!narrow);
     terminalButton->setVisible(!narrow);
-    newButton->setText(narrow ? "" : "  New");
-    newButton->findChild<QLabel *>("newChevron")->setVisible(!narrow);
-    newButton->setFixedWidth(narrow ? 36 : 110);
-    newButton->setStyleSheet(narrow ? "padding:5px;" : "padding:5px 27px 5px 8px;");
-    for (auto control : windowButtons->findChildren<QPushButton *>())
-        control->setFixedWidth(narrow ? 30 : 42);
-    surface->findChild<QWidget *>("terminalKey")->setVisible(!narrow);
-    surface->findChild<QWidget *>("terminalHint")->setVisible(!narrow);
-    compact = narrow;
-    if (!currentFolder().isEmpty())
-        crumbsForPath();
+    newButton->setToolButtonStyle(narrow ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    if (compact != narrow) {
+        compact = narrow;
+        if (!currentFolder().isEmpty())
+            crumbsForPath();
+    }
+}
+
+void togglePlaces() {
+    auto host = owner ? owner : this;
+    const bool show = host->side->isHidden();
+    host->side->setVisible(show);
+    host->prefs.setValue("sidebar/visible", show);
+}
+void toggleSplit() {
+    auto host = owner ? owner : this;
+    if (host->other)
+        host->closeSplit();
+    else
+        host->openSplit(currentFolder(), this);
+    host->splitButton->setChecked(host->other);
+    if (host->other)
+        host->other->splitButton->setChecked(true);
 }
 
 // Both sides use the same browser implementation, with independent tab history,
@@ -50,18 +63,14 @@ void compactHeader() {
 Window *sidebarTarget() {
     return other && otherActive ? other : this;
 }
-void markPane(bool focused) {
-    if (top->property("focusedPane").toBool() == focused)
-        return;
-    top->setProperty("focusedPane", focused);
-    top->style()->unpolish(top);
-    top->style()->polish(top);
-    top->update();
-}
 void focusPane(bool right) {
     otherActive = right;
-    markPane(!right);
-    other->markPane(right);
+    for (auto pane : {this, other}) {
+        bool focused = pane == sidebarTarget();
+        pane->navigation->setBackgroundRole(focused ? QPalette::AlternateBase : QPalette::Window);
+        pane->navigation->setAutoFillBackground(focused);
+    }
+    updateCaption();
     highlight();
 }
 void openSplit(const QString &folder, Window *from) {
@@ -70,11 +79,13 @@ void openSplit(const QString &folder, Window *from) {
         return;
     }
     flushView();
-    const int width = side->width();
+    const int width = side->isHidden() ? 0 : side->width();
     showInspector(false);
     inspect();
-    windowButtons->hide();
+    splitButton->setChecked(true);
     other = new Window(folder, this);
+    other->splitButton->setChecked(true);
+    other->appMenu->setVisible(!prefs.value("menuBar", false).toBool());
     panels->addWidget(other);
     panels->setStretchFactor(2, 1);
     const int available = panels->width() - width;
@@ -97,9 +108,11 @@ void closeSplit(bool keepRight = false) {
                               QMessageBox::Cancel) != QMessageBox::Yes)
         return;
     auto closing = std::exchange(other, nullptr);
-    windowButtons->show();
+    splitButton->setChecked(false);
     otherActive = false;
-    markPane(false);
+    navigation->setAutoFillBackground(false);
+    navigation->setBackgroundRole(QPalette::Window);
+    updateCaption();
     closing->cancel(closing->pdfWorker);
     closing->cancel(closing->scanner);
     closing->cancel(closing->gitStatus);

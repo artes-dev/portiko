@@ -75,7 +75,7 @@ void display(QString title, QString content) {
     auto v = column(&dlg, 16);
     auto t = new QPlainTextEdit;
     t->setReadOnly(true);
-    t->setStyleSheet("font-family:monospace;font-size:13px;");
+    t->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     t->setPlainText(content.isEmpty() ? "No output" : content);
     v->addWidget(t);
     auto r = row();
@@ -126,8 +126,9 @@ void crumbsForPath() {
         h->addWidget(current);
         return;
     }
-    const auto parts = path.split('/', Qt::SkipEmptyParts);
-    const int keep = crumbs->width() < 285 ? 1 : 3;
+    const bool underHome = path == home() || path.startsWith(home() + "/");
+    const auto parts = path.mid(underHome ? home().size() : 0).split('/', Qt::SkipEmptyParts);
+    const int keep = crumbs->width() < 235 ? 1 : crumbs->width() < 350 ? 2 : 3;
     const int count = 1 + qMin<int>(parts.size(), keep + 1);
 
     // Once the breadcrumb strip is full, most moves only change labels and
@@ -136,7 +137,7 @@ void crumbsForPath() {
         crumbButtons.clear();
         clearLayout(h);
         for (int i = 0; i < count; ++i) {
-            if (i > 1)
+            if (i > 0)
                 h->addWidget(label("/", "meta"));
             auto b = button(i ? "" : "home", "", "", {});
             connect(b, &QPushButton::clicked, this, [this, b] {
@@ -147,6 +148,13 @@ void crumbsForPath() {
                     navigate(dest);
             });
             b->setObjectName(i == count - 1 ? "currentCrumb" : "crumb");
+            b->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+            b->setStyleSheet("QPushButton {padding: 1px 3px;}");
+            if (i == count - 1) {
+                auto f = b->font();
+                f.setBold(true);
+                b->setFont(f);
+            }
             crumbButtons.append(b);
             h->addWidget(b);
         }
@@ -160,7 +168,7 @@ void crumbsForPath() {
             b->setToolTip(dest.toHtmlEscaped());
             b->setAccessibleName(dest);
         }
-        int budget = qBound(34, crumbs->width() / 5, 126);
+        int budget = qBound(30, crumbs->width() / 5, 126);
         if (index == count) {
             int room = crumbs->width() - 46;
             for (int i = 0; i < h->count() - 2; ++i)
@@ -169,8 +177,14 @@ void crumbsForPath() {
         }
         b->setText(fontMetrics().elidedText(name, Qt::ElideMiddle, budget).replace("&", "&&"));
     };
-    set("", "/");
-    QString current;
+    auto root = crumbButtons.first();
+    const auto symbol = underHome ? "home" : "drive";
+    if (root->property("bfSymbol").toString() != symbol) {
+        root->setIcon(icon(symbol));
+        root->setProperty("bfSymbol", symbol);
+    }
+    set(underHome && crumbs->width() > 260 ? "Home" : "", underHome ? home() : "/");
+    QString current = underHome ? home() : QString();
     for (int i = 0; i < parts.size(); ++i) {
         current += "/" + parts[i];
         if (i < parts.size() - keep) {
@@ -178,7 +192,7 @@ void crumbsForPath() {
                 set("…", current);
             continue;
         }
-        set(current == "/home" ? "Home" : parts[i], current);
+        set(parts[i], current);
     }
 }
 Tab &tab() {
@@ -195,17 +209,7 @@ void addTab(QString p) {
     pages.append(t);
     int idx = tabs->addTab(icon("folder", accent), labelOf(p));
     tabs->setCurrentIndex(idx);
-    auto x = button("close", "", "Close tab", {});
-    x->setFixedSize(23, 23);
-    x->setIconSize({13, 13});
-    connect(x, &QPushButton::clicked, this, [this, x] {
-        for (int i = 0; i < tabs->count(); i++)
-            if (tabs->tabButton(i, QTabBar::RightSide) == x) {
-                closeTab(i);
-                break;
-            }
-    });
-    tabs->setTabButton(idx, QTabBar::RightSide, x);
+    tabStrip->setVisible(tabs->count() > 1);
     if (invalid)
         say("Invalid location. Use a URL without a password.");
 }
@@ -222,6 +226,7 @@ void closeTab(int i) {
     QSignalBlocker b(tabs);
     pages.removeAt(i);
     tabs->removeTab(i);
+    tabStrip->setVisible(tabs->count() > 1);
     activate();
 }
 void navigate(QString dest) {
@@ -284,7 +289,7 @@ void activate() {
     load(false, t.history[t.pos].scroll);
     updateAddress();
     highlight();
-    positionKeycaps();
+    clearFilter->setVisible(false);
     active()->setFocus();
 }
 QStringList selection() {

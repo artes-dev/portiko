@@ -15,7 +15,7 @@ struct ExtensionManager : QDialog {
     QLabel *summary = label(""), *options = label("", "meta"), *location = label("", "meta");
     QLabel *badge = label("", "extensionBadge"), *hint = label("", "small"), *empty = label("", "meta");
     QCheckBox *enabled = new QCheckBox("Enabled");
-    QComboBox *commandPicker = new PreferenceChoice;
+    QComboBox *commandPicker = new QComboBox;
     QPushButton *configure, *remove, *run;
     Extension requested;
     ExtensionCommand requestedCommand;
@@ -97,9 +97,9 @@ struct ExtensionManager : QDialog {
         commandPicker->setAccessibleName("Extension command");
         right->addWidget(commandPicker);
         connect(commandPicker, &QComboBox::currentIndexChanged, this, [this] { showCommand(); });
-        right->addWidget(label("CONFIGURATION", "section"));
+        right->addWidget(label("Configuration", "section"));
         right->addWidget(options);
-        right->addWidget(label("PROGRAM", "section"));
+        right->addWidget(label("Program", "section"));
         auto program = row();
         location->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         program->addWidget(location, 1);
@@ -389,7 +389,7 @@ inline void ExtensionManager::configureCurrent() {
              "Images and PDFs use the built-in preview.");
     } else {
         note("Files to send when you run this action");
-        input = new PreferenceChoice;
+        input = new QComboBox;
         input->setObjectName("extensionInput");
         input->setAccessibleName("Action input");
         input->addItem("Folder and selection", "auto");
@@ -399,7 +399,7 @@ inline void ExtensionManager::configureCurrent() {
         layout->addWidget(input);
         auto line = row();
         line->addWidget(label("Time limit"), 1);
-        timeout = new PreferenceChoice;
+        timeout = new QComboBox;
         timeout->setObjectName("extensionTimeout");
         timeout->setAccessibleName("Time limit");
         for (int i = 1; i <= 30; ++i)

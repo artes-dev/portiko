@@ -14,6 +14,10 @@ void shortcuts() {
     bind("Ctrl+T", [this] { addTab(currentFolder()); });
     bind("Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
     bind("Ctrl+Tab", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
+    auto previous = [this] { tabs->setCurrentIndex((tabs->currentIndex() + tabs->count() - 1) % tabs->count()); };
+    bind("Ctrl+Shift+Tab", previous);
+    bind("Ctrl+PgUp", previous);
+    bind("Ctrl+PgDown", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
     bind("Ctrl+L", [this] { editPath(); });
     bind("Ctrl+F", [this] {
         filter->setFocus();
@@ -36,7 +40,7 @@ void shortcuts() {
     bind("F2", [this] { renameSelected(); });
     bind("Ctrl+1", [this] { view(false); });
     bind("Ctrl+2", [this] { view(true); });
-    bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center()), true); });
+    bind("Ctrl+Shift+P", [this] { showActions(); });
     bind("Ctrl+Shift+G", [this] { gitMenu(); });
     bind("Ctrl+Shift+E", [this] { plugins(); });
     bind("Ctrl+M", [this] { toggleMenuBar(); });
@@ -81,8 +85,6 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
-    if (obj == top || obj == identity)
-        return titleEvent(ev);
     if (ev->type() == QEvent::MouseButtonPress && (obj == list->viewport() || obj == grid->viewport())) {
         renameDelay.stop();
         pressedName = nameAtPress(static_cast<QMouseEvent *>(ev));
@@ -98,8 +100,6 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         if (obj == crumbs && !path.isEmpty()) {
             crumbRefresh.start();
         }
-        if (obj == filter || obj == prompt)
-            positionKeycaps();
         if (obj == placeScroll->viewport())
             resizePlaces();
         else if (obj == views)
@@ -235,11 +235,6 @@ void fillNewMenu(QMenu &m, const ExtensionContext &ctx) {
     m.addAction("Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
     m.addAction("File…", this, [this] { create("create"); });
     addExtensionActions(m, "new", ctx);
-}
-void newMenu() {
-    QMenu m(this);
-    fillNewMenu(m, extensionContext());
-    m.exec(newButton->mapToGlobal(QPoint(0, newButton->height())));
 }
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
     if (mutation)

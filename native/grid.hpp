@@ -3,7 +3,7 @@ void configureGridSize(int size) {
     if (!gridSizes.contains(size))
         size = defaultGridSize;
     grid->setIconSize({size, size});
-    grid->setGridSize({qMax(116, size + 36), size + 46});
+    grid->setGridSize({qMax(116, size + 36), size + qMax(46, grid->fontMetrics().height() + 21)});
     zoomLabel->setText(QString::number(size) + " px");
     zoomOut->setEnabled(size > gridSizes.first());
     zoomIn->setEnabled(size < gridSizes.last());
