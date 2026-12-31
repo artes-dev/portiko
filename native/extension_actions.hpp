@@ -123,7 +123,8 @@ void dispatchExtension(const Extension &e, const ExtensionCommand &cmd, const Ex
                 return;
             }
             auto current = [&] { return gen == generation && path == ctx.directory; };
-            say("");
+            if (notice->text().startsWith("Running "))
+                say("");
             if (cmd.result == "text") {
                 display(cmd.label, QString::fromUtf8(out));
             } else if (cmd.result == "status") {

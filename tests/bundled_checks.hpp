@@ -115,6 +115,8 @@ static void testBundled(const QString &base) {
     invoke("resize", [](QWidget *d) {
         auto edge = d->findChild<QSpinBox *>("input-edge");
         expect(edge && edge->maximum() == 16384, "Resize input missing");
+        auto note = d->findChild<QLabel *>("permission");
+        expect(note && note->height() >= note->heightForWidth(note->width()), "Permission text clipped");
         edge->setValue(32);
         d->findChild<QPushButton *>("primary")->click();
     });

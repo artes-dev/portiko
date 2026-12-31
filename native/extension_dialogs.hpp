@@ -7,7 +7,7 @@ static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCo
     QDialog dialog(parent);
     dialog.setObjectName("extensionForm");
     dialog.setWindowTitle(e.name);
-    dialog.resize(510, 260);
+    dialog.setMinimumWidth(520);
     auto layout = column(&dialog, 20);
     layout->setSpacing(16);
     auto heading = row();
@@ -26,6 +26,7 @@ static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCo
         QWidget *editor;
         if (type == "integer") {
             auto n = new QSpinBox;
+            n->setButtonSymbols(QAbstractSpinBox::NoButtons);
             n->setRange(spec["min"].toInt(), spec["max"].toInt());
             n->setValue(spec["default"].toInt());
             editor = n;
@@ -46,16 +47,33 @@ static bool extensionForm(QWidget *parent, const Extension &e, const ExtensionCo
         auto caption = spec["label"].toString();
         editor->setAccessibleName(caption);
         editor->setObjectName("input-" + id);
-        fields->addRow(label(caption), editor);
+        if (auto number = qobject_cast<QSpinBox *>(editor)) {
+            auto stepper = row();
+            stepper->addWidget(number, 1);
+            auto down = button("minus", "", "Decrease " + caption, [number] { number->stepDown(); });
+            auto up = button("plus", "", "Increase " + caption, [number] { number->stepUp(); });
+            down->setAutoRepeat(true);
+            up->setAutoRepeat(true);
+            stepper->addWidget(down);
+            stepper->addWidget(up);
+            fields->addRow(label(caption), stepper);
+        } else {
+            fields->addRow(label(caption), editor);
+        }
     }
     auto note = label(permission, "meta");
     note->setWordWrap(true);
+    note->setObjectName("permission");
+    note->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(note);
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto run = buttons->addButton("Run", QDialogButtonBox::AcceptRole);
     run->setObjectName("primary");
     buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
     layout->addWidget(buttons);
+    dialog.ensurePolished();
+    note->setMinimumHeight(note->heightForWidth(462) + 6);
+    dialog.resize(520, layout->totalHeightForWidth(520));
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() != QDialog::Accepted)

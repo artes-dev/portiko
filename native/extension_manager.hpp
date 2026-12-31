@@ -176,10 +176,10 @@ struct ExtensionManager : QDialog {
     static bool confirmRun(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
                            const ExtensionContext &ctx, const QSettings &prefs, QJsonObject &values) {
         const QString input =
-            e.input(prefs) == "folder"
-                ? "the current folder only"
-                : ctx.names.isEmpty() ? "the current folder"
-                : ctx.names.size() == 1 ? "the current folder and one selected item"
+            e.input(prefs) == "folder" ? "the current folder only"
+            : ctx.names.isEmpty()      ? "the current folder"
+            : ctx.names.size() == 1
+                ? "the current folder and one selected item"
                 : QString("the current folder and %1 selected items").arg(ctx.names.size());
         const QString clip = cmd.result == "clipboard" ? " Its output will replace your clipboard." : "";
         QString permission = "This program can read and change files. It receives " + input;
