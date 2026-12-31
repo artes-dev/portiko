@@ -65,6 +65,7 @@ static QPushButton *button(QString symbol, QString text, QString hint, Fn f, QSt
     return b;
 }
 #include "extension_manager.hpp"
+#include "trash_dialog.hpp"
 
 struct Location {
     QString path;

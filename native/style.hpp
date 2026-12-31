@@ -80,6 +80,7 @@ static const QHash<QString, QString> strokes = {
     {"link", "M10 7l2-2a5 5 0 017 7l-2 2M14 17l-2 2a5 5 0 01-7-7l2-2M8 16l8-8"},
     {"eye", "M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 11-6 0 3 3 0 016 0"},
     {"trash", "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"},
+    {"recover", "M3 10l5-5m-5 5 5 5M3 10h11a6 6 0 0 1 6 6v3"},
     {"pin", "M8 3h8l-1 6 4 5H5l4-5zM12 14v7"},
     {"more", "M4 12h1M11.5 12h1M19 12h1"},
     {"maximize", "M5 5h14v14H5z"},
@@ -305,6 +306,13 @@ QFrame#preview {border:none;}
 QSplitter::handle:horizontal {background:@border@;}
 QSplitter::handle {background:@border@;}
 QDialog {background:@canvas@;border:1px solid @border@;}
+#trashDialog QTreeView {border:1px solid @border@;border-radius:7px;}
+#trashDialog QHeaderView::section {padding:7px;}
+#trashDialog QTreeView::item {height:33px;padding:0 6px;}
+#trashDialog QTreeView::item:hover {background:@rowHover@;}
+#trashDialog QTreeView::item:selected {background:@selection@;color:@selectedInk@;}
+#trashDialog QPushButton:focus {border:1px solid @focus@;}
+#trashDialog QPushButton:disabled {color:@disabled@;}
 QCheckBox {spacing:8px;}
 QCheckBox::indicator {width:16px;height:16px;}
 QListWidget#settingsNav {background:@rail@;border:1px solid @border@;border-radius:9px;padding:6px;}

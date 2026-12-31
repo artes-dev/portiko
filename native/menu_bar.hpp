@@ -72,6 +72,7 @@ void populateMenuBar(QMenu &m, const QString &location) {
          })->setEnabled(forward->isEnabled());
         m.addAction(icon("up"), "Parent folder\tAlt+Up", this, [this] { up(); });
         m.addAction(icon("home"), "Home\tAlt+Home", this, [this] { navigate(home()); });
+        m.addAction(icon("trash"), "Trash", this, [this] { openTrash(); });
         m.addAction("Edit location\tCtrl+L", this, [this] { editPath(); });
     } else if (location == "tools") {
         m.addAction(icon("terminal"), "Open terminal here\tF4", this, [this] { terminal(); });

@@ -1,3 +1,69 @@
+static void testTrashWindow(Window &w, const QString &base) {
+    // Override the test profile's Trash and pass no mount points to the destructive test.
+    QTemporaryDir fixture(base + "/bin-XXXXXX");
+    expect(fixture.isValid(), "Missing isolated Trash");
+    const auto old = qgetenv("XDG_DATA_HOME");
+    const auto reset = qScopeGuard([&] { qputenv("XDG_DATA_HOME", old); });
+    qputenv("XDG_DATA_HOME", fixture.path().toUtf8());
+    expect(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) == fixture.path(),
+           "Unexpected Trash test location");
+    auto move = [&](QString name) {
+        auto path = fixture.filePath(name);
+        QFile f(path);
+        expect(f.open(QFile::WriteOnly), "Could not create Trash item");
+        f.write("contents");
+        f.close();
+        expect(QFile::moveToTrash(path), "Could not trash fixture");
+    };
+    move("first.pdf");
+    move("second.md");
+    TrashDialog dialog(&w, {});
+    dialog.show();
+    auto ready = [&] {
+        expect(QTest::qWaitFor([&] { return !dialog.busy; }, 3000), "Trash took too long");
+    };
+    ready();
+    expect(dialog.model.rowCount() == 2 && dialog.empty->isEnabled(), "Incorrect Trash list");
+    dialog.filter->setText("SECOND");
+    expect(dialog.proxy.rowCount() == 1, "Trash filter did not match");
+    dialog.view->selectAll();
+    expect(dialog.restore->isEnabled(), "Restore unavailable");
+    dialog.restore->click();
+    ready();
+    expect(dialog.model.rowCount() == 1 && QFileInfo(fixture.filePath("second.md")).size() == 8,
+           "Restoring a filtered item failed");
+    move("third.txt");
+    dialog.refresh->click();
+    ready();
+    dialog.filter->setText("first");
+    auto confirm = [](bool accept) {
+        QTimer::singleShot(0, [accept] {
+            auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            expect(box && box->defaultButton() == box->button(QMessageBox::Cancel) &&
+                       box->text().contains("2 items") && box->informativeText().contains("filter"),
+                   "Missing full Trash confirmation");
+            if (!accept)
+                return box->reject();
+            for (auto b : box->buttons())
+                if (box->buttonRole(b) == QMessageBox::DestructiveRole)
+                    return b->click();
+            qFatal("Missing Empty Trash action");
+        });
+    };
+    confirm(false);
+    dialog.empty->click();
+    expect(!dialog.busy && Trash::scan().items.size() == 2, "Cancelling emptied Trash");
+    confirm(true);
+    dialog.empty->click();
+    ready();
+    expect(!dialog.model.rowCount() && !dialog.empty->isEnabled() && !dialog.restore->isEnabled() &&
+               dialog.placeholder->text() == "Trash is empty" &&
+               QFileInfo::exists(fixture.filePath("second.md")),
+           "Incorrect state after emptying");
+    dialog.close();
+    puts("Trash listing, filtering, restoring, refresh, cancellation and empty state passed");
+}
+
 static void testSidebar(const QString &base) {
     QSettings().clear();
     const auto dir = base + "/Folder with spaces & text";
@@ -44,6 +110,19 @@ static void testSidebar(const QString &base) {
         QApplication::sendEvent(row, &event);
         QApplication::processEvents();
     };
+    auto trash = qobject_cast<QPushButton *>(find(w, "Places/trash"));
+    expect(trash && !trash->icon().isNull(), "Missing Trash icon");
+    auto inspectTrash = [] {
+        auto dialog = dynamic_cast<TrashDialog *>(QApplication::activeModalWidget());
+        expect(dialog && dialog->isVisible(), "Sidebar did not open Trash");
+        expect(QTest::qWaitFor([&] { return !dialog->busy; }, 3000), "Trash did not load");
+        dialog->reject();
+    };
+    QTimer::singleShot(0, inspectTrash);
+    trash->click();
+    choose(trash, "Open Trash", inspectTrash);
+    expect(w.path == dir && !trash->isChecked(), "Trash replaced the active directory");
+    testTrashWindow(w, base);
     choose(homeRow(), "Copy Location");
     expect(QApplication::clipboard()->text() == home() && w.path == dir,
            "Menu navigated or copied wrong path");

@@ -82,6 +82,10 @@ Right-click empty space to create, paste, change view or sorting and open a term
 
 ### Places and drives
 
+Click **Trash** in Places or choose **Go → Trash** to review deleted items. Filter by name or original location, sort by deletion date or size, and press **F5** to refresh. **Restore** returns selected items to their original folders if those folders exist and the names are available.
+
+Use **Empty Trash…** in the window or right-click the sidebar icon. The confirmation covers the entire listing, including items hidden by the filter. Emptying permanently deletes those items and their folder contents. Portiko reads the freedesktop Trash in your home data directory and on local block devices shown under Drives.
+
 Right-click a place, pinned folder or drive to open it in a new tab, window or split view. The menu also offers Properties, Copy Location, Paste into Folder and a terminal. In split view, each side has its own tabs and history. The accent line marks the active pane. **F3** closes the right pane.
 
 - **Hide** conceals one shortcut. **Hide Section** conceals the whole group. To restore either, right-click a heading or empty sidebar space, enable **Show All Entries**, then uncheck the hide option on the dimmed entry or heading. These preferences belong to Portiko. Hiding a drive leaves it mounted.

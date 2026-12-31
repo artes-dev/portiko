@@ -13,6 +13,7 @@ struct Place {
     QString key() const { return "sidebar/entries/" + id + "/"; }
     bool drive() const { return section == "Drives"; }
     bool bookmark() const { return section == "Pinned"; }
+    bool trash() const { return id == "Places/trash"; }
 };
 QStringList pinned() {
     return prefs.value("pinned").toStringList();
@@ -85,6 +86,18 @@ static QList<Place> driveEntries(const QByteArray &snapshot) {
 static QList<Place> drives() {
     QFile file("/proc/self/mountinfo");
     return driveEntries(file.open(QFile::ReadOnly) ? file.readAll() : QByteArray{});
+}
+
+void openTrash(bool empty = false) {
+    auto host = owner ? owner : this;
+    host->highlight("trash:/");
+    QStringList volumes;
+    for (const auto &drive : drives())
+        if (drive.symbol == "drive" && drive.device.startsWith("/dev/"))
+            volumes << drive.folder;
+    TrashDialog dialog(this, volumes, empty);
+    dialog.exec();
+    host->highlight();
 }
 
 void releaseDrive(const Place &item, bool eject) {
@@ -243,7 +256,11 @@ void sidebarMenu(QPoint global, Place item) {
         action->setChecked(value);
         connect(action, &QAction::triggered, this, change);
     };
-    if (!folder.isEmpty()) {
+    if (item.trash()) {
+        menu.addAction(icon("trash"), "Open Trash", this, [this] { openTrash(); });
+        menu.addAction("Empty Trash…", this, [this] { openTrash(true); });
+        menu.addSeparator();
+    } else if (!folder.isEmpty()) {
         if (item.drive()) {
             auto unmount = menu.addAction("Unmount", this, [this, item] { releaseDrive(item, false); });
             unmount->setEnabled(item.canUnmount);
@@ -271,6 +288,8 @@ void sidebarMenu(QPoint global, Place item) {
         else
             menu.addAction(icon("pin"), pinned().contains(folder) ? "Unpin Folder" : "Pin to Sidebar", this,
                            [=, this] { favorite(folder); });
+    }
+    if (!folder.isEmpty()) {
         check("Hide", prefs.value(item.key() + "hidden").toBool(), [=, this](bool hide) {
             prefs.setValue(item.key() + "hidden", hide);
             sidebar();
@@ -380,15 +399,17 @@ void sidebar() {
             bool hiddenItem = prefs.value(prefix + "hidden").toBool();
             if (!showAllPlaces && hiddenItem)
                 continue;
-            if (!item.drive()) {
+            if (!item.drive() && !item.trash()) {
                 item.name = prefs.value(prefix + "name", item.name).toString();
                 item.symbol = prefs.value(prefix + "symbol", item.symbol).toString();
                 if (!item.bookmark())
                     item.folder = prefs.value(prefix + "folder", item.folder).toString();
             }
             auto b = button(
-                item.symbol, item.name, item.folder,
+                item.symbol, item.name, item.trash() ? "View and empty Trash" : item.folder,
                 [this, item] {
+                    if (item.trash())
+                        return openTrash();
                     sidebarTarget()->navigate(item.folder);
                     highlight();
                 },
@@ -427,6 +448,7 @@ void sidebar() {
     standard("image", "Pictures", P::PicturesLocation);
     standard("music", "Music", P::MusicLocation);
     standard("video", "Videos", P::MoviesLocation);
+    defaults << Place("Places", "Trash", "trash", "trash:/");
     group("Places", defaults);
     QList<Place> bookmarks;
     for (const auto &folder : pinned())
@@ -446,7 +468,7 @@ void sidebar() {
     highlight();
 }
 
-void highlight() {
+void highlight(QString selected = {}) {
     pin->setChecked(pinned().contains(path));
     if (owner) {
         owner->highlight();
@@ -454,7 +476,8 @@ void highlight() {
     }
     if (other)
         other->pin->setChecked(pinned().contains(other->path));
-    const auto selected = sidebarTarget()->path;
+    if (selected.isEmpty())
+        selected = sidebarTarget()->path;
     for (int i = 0; i < places->count(); i++) {
         if (auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget()))
             b->setChecked(b->property("folder").toString() == selected);
