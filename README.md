@@ -12,7 +12,7 @@ Navigate with the keyboard, review changes on your current Git branch, preview a
 
 ## Install
 
-**[Download Portiko 0.1.1 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.1.1)** · [Installation commands and checksums](INSTALL.md#linux-packages)
+**[Download Portiko 0.1.1 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.1.1)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
 
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.

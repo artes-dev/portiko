@@ -55,6 +55,9 @@ jobs:
           dirname "$compiler" >> "$GITHUB_PATH"
       - name: Check source and desktop behavior
         run: make -j2 check
+      - name: Test release signing with a disposable key
+        if: matrix.arch == 'x86_64'
+        run: bash tests/sign-release.sh
       - name: Build native packages
         run: make packages
       - name: Verify checksums, install, launch and remove packages
@@ -70,20 +73,28 @@ jobs:
           retention-days: 14
 
   attach:
-    name: Attach verified packages to the published release
+    name: Sign and attach verified packages to the published release
     needs: build
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && github.ref_type == 'tag'
+    environment: portiko-release
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: packaging
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: portiko-linux-*
           path: downloads
       - name: Verify both archives and combine checksums
         run: |
+          export LC_ALL=C
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir release
           for arch in x86_64 aarch64; do
             dir="downloads/portiko-linux-$arch"
@@ -95,7 +106,22 @@ jobs:
           cd release
           sha256sum portiko* > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" -eq 10
+      - name: Sign packages and release manifest, then verify with the public key
+        env:
+          PORTIKO_SIGNING_SUBKEY: ${{ secrets.PORTIKO_SIGNING_SUBKEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          subkey=${PORTIKO_SIGNING_SUBKEY:?Missing release signing subkey}
+          unset PORTIKO_SIGNING_SUBKEY
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/portiko-gpg.XXXXXXXX")
+          trap 'gpgconf --kill all || true; rm -r -- "${GNUPGHOME:?}"' EXIT
+          printf '%s\n' "$subkey" | gpg --batch --import
+          unset subkey
+          bash packaging/sign-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" release signatures
       - name: Upload without replacing existing assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$GITHUB_REF_NAME" release/* signatures/* --repo "$GITHUB_REPOSITORY"

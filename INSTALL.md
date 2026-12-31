@@ -2,7 +2,35 @@
 
 ## Linux packages
 
-Run `uname -m` to check your architecture. Choose **x86-64** for `x86_64` or **ARM64** for `aarch64`. Download one package and `SHA256SUMS` from the [Portiko 0.1.1 release](https://github.com/artes-dev/portiko/releases/tag/0.1.1). Use a fresh download directory. Run `sha256sum -c --ignore-missing SHA256SUMS` there and check that the file you chose reports `OK`. The packages are unsigned. The checksum checks download integrity.
+Run `uname -m` to check your architecture. Choose **x86-64** for `x86_64` or **ARM64** for `aarch64`. Download a package from the [Portiko 0.1.1 release](https://github.com/artes-dev/portiko/releases/tag/0.1.1) into a fresh directory and verify it before installing.
+
+### Verify a download
+
+From the same release, download `portiko-release.asc`, `SHA256SUMS` and `SHA256SUMS.sig` alongside your package. With GnuPG installed, run the following in that directory.
+
+```sh
+gpg --show-keys --fingerprint portiko-release.asc
+```
+
+Check that there is exactly one primary key and its fingerprint matches the [Portiko release key](packaging/portiko-release.asc) you trust.
+
+```text
+EC8D 3B50 7F29 CA3F A9D4  AA05 27AB BC14 ED69 6E0F
+```
+
+Once it matches, verify the signed checksums and your file.
+
+```sh
+gpg --dearmor --output portiko-release.gpg portiko-release.asc &&
+  gpgv --keyring ./portiko-release.gpg SHA256SUMS.sig SHA256SUMS &&
+  sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Proceed only if GnuPG reports a good signature and the **exact file you plan to install** reports `OK`. These commands leave your personal and system package keyrings unchanged.
+
+Every package also has its own detached signature. To verify one directly, download its matching `.sig` file and run `gpgv --keyring ./portiko-release.gpg "$file.sig" "$file"` with `file` set to the package filename. The signatures are external to the packages, so tools such as Zypper can still report an unsigned RPM. On Arch, keep the detached signature outside the install directory unless you've configured pacman's trust for this key.
+
+To check the release as a whole, download `RELEASE.asc` and run `gpgv --keyring ./portiko-release.gpg --output - RELEASE.asc`. The signed text records the tag, Git object, source commit and SHA-256 hashes. Signing was added to 0.1.1 after publication, preserving its original Git tag and downloads. Version 0.1.0 remains unsigned.
 
 ### x86-64
 
@@ -32,7 +60,7 @@ The native packages and AppImage include the offline assistant and extensions. T
 
 ## Quick start
 
-The per-user archive is available for x86-64. Download the archive and its matching `.sha256` file, then verify the checksum and extract it in the download directory. For a source build on either architecture, skip this step.
+The per-user archive is available for x86-64. Download the archive and its matching `.sha256` file, [verify the download](#verify-a-download), then check the archive and extract it in the download directory. For a source build on either architecture, skip this step.
 
 ```sh
 sha256sum -c portiko-0.1.1-linux-x86_64.tar.gz.sha256 &&
@@ -111,7 +139,9 @@ Run `bash tests/packages.sh` on a desktop with Xvfb, xdotool and the runtime dep
 
 [Linux packages](https://github.com/artes-dev/portiko/actions/workflows/linux.yml) builds both architectures on native runners for pull requests to `main`, pushes to `main`, numeric version tags and manual runs. Download `portiko-linux-x86_64` or `portiko-linux-aarch64` from a successful run for 14 days. Extract the ZIP and run `sha256sum -c SHA256SUMS` in its directory. Restore the AppImage executable bit with `chmod +x ./*.AppImage`.
 
-Publishing a GitHub release starts a build from its tag. Use the exact version from `package.blood` without a leading `v`. After both builds and tests pass, the workflow attaches the packages, license and combined checksums to that release. It never replaces assets with the same names. A tag push alone leaves publication to the maintainer. The original 0.1.0 downloads remain x86-64 only.
+Publishing a GitHub release starts a build from its tag. Use the exact version from `package.blood` without a leading `v`. After both builds and tests pass, the release job signs the packages, license, checksums and release manifest, verifies every signature against the checked-in public key and uploads the assets. It never replaces existing files. A tag push alone runs build checks. Ordinary CI artifacts are unsigned.
+
+The `portiko-release` GitHub environment allows version tags only. Its `PORTIKO_SIGNING_SUBKEY` secret holds the ASCII-armored signing subkey for unattended signing. Keep the certification key and its encrypted backup outside CI. Before the signing subkey expires on 2029-12-30, create a new signing subkey under the same primary key, update `packaging/portiko-release.asc` with both public subkeys and replace the environment secret with the new signing subkey export. Run `bash tests/sign-release.sh` to exercise the signing checks with a disposable key.
 
 Run `make bundle` on your target distro to build generic-CPU binaries in a clean temporary directory. Distribute the matching tarball and checksum from `build/`. The archive contains the app, extensions and installer. The recipient needs no compiler. Qt and glibc come from the recipient's OS, so rebuild for incompatible distro versions.
 
