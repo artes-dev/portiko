@@ -15,11 +15,13 @@ int bf_rename(int fd, const char *from, const char *to) {
 int bf_desktop(const char *folder) {
     char file[PATH_MAX];
     ssize_t len = readlink("/proc/self/exe", file, sizeof(file) - 1);
-    if (len < 1) return 1;
+    if (len < 1)
+        return 1;
     file[len] = 0;
     const char *lib = "/libbloodfile-qt.so";
     char *tail = strrchr(file, '/');
-    if (!tail || (size_t)(tail - file) + strlen(lib) >= sizeof(file)) return 1;
+    if (!tail || (size_t)(tail - file) + strlen(lib) >= sizeof(file))
+        return 1;
     strcpy(tail, lib);
     void *handle = dlopen(file, RTLD_NOW | RTLD_GLOBAL);
     int (*run)(const char *) = handle ? dlsym(handle, "bf_run") : NULL;
