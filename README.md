@@ -59,6 +59,8 @@ Go to **Settings → Appearance → Color theme** to switch between Dark and Lig
 
 **Startup & tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
 
+Use **Word wrap** below the text preview to fit long lines to the inspector width. Clear it to scroll horizontally. The setting applies to plain text, Markdown previews and source, and persists across launches.
+
 Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file for Open with, copy and move, duplicate, symbolic links, rename, Trash and properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
 
 The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.

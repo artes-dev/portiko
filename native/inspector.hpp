@@ -39,6 +39,7 @@ struct DocumentView : QWidget {
     QTextEdit *rendered = new QTextEdit;
     QStackedWidget *pages = new QStackedWidget;
     QWidget *toolbar = new QWidget;
+    QCheckBox *wordWrap = new QCheckBox("Word wrap");
     QLabel *notice = new QLabel;
     QPushButton *showPreview = new QPushButton("Preview"), *showSource = new QPushButton("Source");
     QProcess *worker = nullptr;
@@ -69,6 +70,15 @@ struct DocumentView : QWidget {
         rendered->setDocument(new InspectorDocument(rendered));
         rendered->setReadOnly(true);
         rendered->setTextInteractionFlags(Qt::TextSelectableByKeyboard | Qt::TextSelectableByMouse);
+        wordWrap->setObjectName("wordWrap");
+        wordWrap->setCursor(Qt::PointingHandCursor);
+        wordWrap->setToolTip("Fit long lines to the inspector width");
+        layout->addWidget(wordWrap, 0, Qt::AlignLeft);
+        connect(wordWrap, &QCheckBox::toggled, this, [this](bool wrap) {
+            source->setLineWrapMode(wrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
+            rendered->setLineWrapMode(wrap ? QTextEdit::WidgetWidth : QTextEdit::NoWrap);
+        });
+        wordWrap->setChecked(true);
         setTheme(false);
         notice->setObjectName("small");
         notice->setWordWrap(true);
@@ -84,7 +94,7 @@ struct DocumentView : QWidget {
             a { color:%2; text-decoration:underline; }
             blockquote { margin-left:12px; margin-right:4px; color:%3; }
             code,pre { font-family:monospace; font-size:12px; color:%4; background-color:%5; }
-            pre { margin-top:8px; margin-bottom:10px; }
+            pre { white-space:pre-wrap; margin-top:8px; margin-bottom:10px; }
             table { border-collapse:collapse; margin-top:6px; margin-bottom:8px; }
             th,td { border:1px solid %6; } th { background:%7; color:%8; }
             del { text-decoration:line-through; }

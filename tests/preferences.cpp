@@ -181,6 +181,8 @@ int main(int argc, char **argv) {
     expect(lightTheme && w.selection() == QStringList{"file2.md"} && scroll->value() == 35 &&
                w.preview->rendered->isVisible(),
            "Theme switch reset the document or selection");
+    w.preview->wordWrap->click();
+    expect(!w.prefs.value("inspectorWordWrap", true).toBool(), "Word wrap preference was not saved");
     // A real right-click should preserve a group and clear it over the background.
     w.selectNames({"file2.md", "file10.md"});
     auto menuAt = [&](QPoint pt, int count, QString action) {
@@ -223,6 +225,9 @@ int main(int argc, char **argv) {
     }
     w.close();
     Window next({});
+    expect(!next.preview->wordWrap->isChecked() &&
+               next.preview->rendered->lineWrapMode() == QTextEdit::NoWrap,
+           "Word wrap preference was not restored");
     next.show();
     loaded(next);
     expect(next.tabs->count() == 2 && next.path == dir.path() && next.tabs->currentIndex() == 1 &&

@@ -44,5 +44,31 @@ int main(int argc, char **argv) {
     view.present(doc, program + ".missing", false);
     awaitResult(view);
     expect(view.source->toPlainText() == doc && view.notice->isVisible(), "failed renderer lost source");
+    view.resize(260, 400);
+    const auto line = QString("long line ").repeated(15) + QString(80, 'x');
+    view.present(line, {}, false);
+    QCoreApplication::processEvents();
+    expect(view.wordWrap->isVisible() && view.wordWrap->isChecked() &&
+               !view.source->horizontalScrollBar()->maximum(),
+           "Plain text should wrap by default");
+    view.wordWrap->click();
+    QCoreApplication::processEvents();
+    expect(view.source->horizontalScrollBar()->maximum() > 0 && view.source->toPlainText() == line,
+           "Unwrapped text should scroll horizontally without changing the text");
+    const auto markdown = line + "\n\n```\n" + line + "\n```";
+    view.present(markdown, program, false);
+    awaitResult(view);
+    QCoreApplication::processEvents();
+    expect(view.rendered->isVisible() && view.rendered->horizontalScrollBar()->maximum() > 0,
+           "Markdown ignored disabled wrapping");
+    view.wordWrap->click();
+    QCoreApplication::processEvents();
+    expect(!view.rendered->horizontalScrollBar()->maximum(), "Markdown or code block did not wrap");
+    view.showSource->click();
+    QCoreApplication::processEvents();
+    expect(!view.source->horizontalScrollBar()->maximum() && view.source->toPlainText() == markdown,
+           "Markdown source did not inherit wrap setting");
+    view.clear();
+    expect(!view.wordWrap->isVisible(), "Wrap checkbox visible without a text preview");
     qInfo("Inspector checks passed");
 }

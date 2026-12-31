@@ -300,6 +300,9 @@ struct Window : QWidget {
         inspector->addSpacing(10);
         inspector->addWidget(preview, 1);
         preview->setTheme(lightTheme);
+        preview->wordWrap->setChecked(prefs.value("inspectorWordWrap", true).toBool());
+        connect(preview->wordWrap, &QCheckBox::toggled, this,
+                [this](bool wrap) { prefs.setValue("inspectorWordWrap", wrap); });
         split->setSizes({810, 290});
         split->setChildrenCollapsible(false);
         auto footer = column(nullptr);
