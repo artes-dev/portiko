@@ -1,5 +1,24 @@
 #pragma once
 #include <numeric>
+#include <QStringConverter>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
+// Large clears can leave many non-contiguous allocations in glibc arenas.
+// Coalesce bursts (e.g. navigation) and release free pages after painting.
+static void reclaimAfterBrowse() {
+#if defined(__GLIBC__)
+    static QTimer *timer = [] {
+        auto t = new QTimer(qApp);
+        t->setSingleShot(true);
+        QObject::connect(t, &QTimer::timeout, t, [] { malloc_trim(0); });
+        return t;
+    }();
+    timer->start(350);
+#endif
+}
+
 static QString bytes(qint64 n) {
     return QLocale().formattedDataSize(n, n > 1023 ? 1 : 0, QLocale::DataSizeIecFormat);
 }
@@ -8,17 +27,19 @@ static const QSet<QString> &imageFormats() {
                                               "avif", "heic", "heif", "tif",  "tiff", "jxl", "svg"};
     return formats;
 }
+// Valid until the next model reset. Copy names before handing them to Qt
+// model clients, delayed callbacks or worker jobs.
 struct Entry {
-    QString name;
+    QStringView name;
     quint64 size, modified, created;
     int kind;
     QString renameSuffix() const {
         const auto dot = name.lastIndexOf('.');
-        return kind != 1 && dot > 0 ? name.mid(dot) : QString{};
+        return kind != 1 && dot > 0 ? name.mid(dot).toString() : QString{};
     }
     QString ext() const {
         int dot = name.lastIndexOf('.');
-        return dot > name.lastIndexOf('/') + 1 ? name.mid(dot + 1).toLower() : QString();
+        return dot > name.lastIndexOf('/') + 1 ? name.mid(dot + 1).toString().toLower() : QString();
     }
     QString type() const {
         if (kind == 1)
@@ -65,8 +86,42 @@ struct Entry {
         return it == types.end() ? icon("file") : icon(it->iconName, lightTheme ? it->light : it->dark);
     }
 };
+// Store filenames back-to-back, avoiding one heap allocation per row.
+// Offsets survive growth, moves and copies of the two backing arrays.
+class DirectoryRows {
+    struct Record {
+        quint64 size, modified, created;
+        qsizetype start;
+        int kind;
+    };
+    QVector<Record> records;
+    QString names;
+    bool hidden = false;
+
+  public:
+    void reserve(qsizetype bytes) {
+        records.reserve(bytes / 48);
+        names.reserve(bytes / 2);
+    }
+    void append(QByteArrayView utf8, quint64 size, quint64 modified, quint64 created, int kind) {
+        const auto start = names.size();
+        records.append({size, modified, created, start, kind});
+        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
+        names += decoder(utf8);
+        hidden |= start < names.size() && names.at(start) == '.';
+    }
+    bool hasHidden() const { return hidden; }
+    bool isEmpty() const { return records.isEmpty(); }
+    qsizetype size() const { return records.size(); }
+    Entry at(qsizetype row) const {
+        const auto &r = records.at(row);
+        const auto end = row + 1 < size() ? records.at(row + 1).start : names.size();
+        return {QStringView(names).sliced(r.start, end - r.start), r.size, r.modified, r.created, r.kind};
+    }
+};
+
 struct Files : QAbstractTableModel {
-    QVector<Entry> rows;
+    DirectoryRows rows;
     std::function<void(const Entry &, QString)> renameRequested;
     QJsonObject changes;
     QString base;
@@ -84,14 +139,14 @@ struct Files : QAbstractTableModel {
     QVariant data(const QModelIndex &i, int role) const override {
         if (!i.isValid() || i.row() >= rows.size())
             return {};
-        auto &e = rows[i.row()];
+        const auto e = rows.at(i.row());
         auto c = i.column();
         if (role == Qt::EditRole && !c)
-            return e.name;
+            return e.name.toString();
         if (role == Qt::DisplayRole) {
             switch (c) {
             case 0:
-                return e.name;
+                return e.name.toString();
             case 1:
                 return changes.value(e.name).toString();
             case 2:
@@ -107,7 +162,7 @@ struct Files : QAbstractTableModel {
             }
         }
         if (role == Qt::ToolTipRole && tooltips)
-            return e.name.toHtmlEscaped();
+            return e.name.toString().toHtmlEscaped();
         if (role == Qt::DecorationRole && !c)
             return e.symbol();
         if (role == Qt::TextAlignmentRole && c == 3)
@@ -158,11 +213,13 @@ struct Files : QAbstractTableModel {
         QList<QUrl> urls;
         for (auto i : idx)
             if (!i.column())
-                urls << QUrl::fromLocalFile(QDir(base).filePath(rows[i.row()].name));
+                urls << QUrl::fromLocalFile(QDir(base).filePath(rows.at(i.row()).name.toString()));
         m->setUrls(urls);
         return m;
     }
-    void replace(QVector<Entry> next) {
+    void replace(DirectoryRows next) {
+        if (rows.size() >= 8192 || next.size() >= 8192)
+            reclaimAfterBrowse();
         beginResetModel();
         rows = std::move(next);
         endResetModel();
@@ -192,6 +249,13 @@ struct Filter : QAbstractProxyModel {
         setSourceModel(&files);
         connect(&files, &Files::modelAboutToBeReset, this, [this] { beginResetModel(); });
         connect(&files, &Files::modelReset, this, [this] {
+            if (order.capacity() > 8192 && files.rowCount() < order.capacity() / 4) {
+                order = QVector<int>();
+                visible = QVector<int>();
+                inverse = QVector<int>();
+            }
+            if (visible.isSharedWith(order))
+                visible = QVector<int>();
             order.resize(files.rowCount());
             std::iota(order.begin(), order.end(), 0);
             reorder();
@@ -253,6 +317,13 @@ struct Filter : QAbstractProxyModel {
 
   private:
     void project() {
+        if (query.isEmpty() && (showHidden || !files.rows.hasHidden())) {
+            visible = order; // Implicitly shared until a filter excludes rows.
+            inverse.resize(order.size());
+            for (int i = 0; i < order.size(); ++i)
+                inverse[order.at(i)] = i;
+            return;
+        }
         visible.clear();
         visible.reserve(order.size());
         inverse.fill(-1, order.size());
@@ -275,6 +346,8 @@ struct Filter : QAbstractProxyModel {
             collator->setNumericMode(true);
             collator->setCaseSensitivity(Qt::CaseInsensitive);
         }
+        if (visible.isSharedWith(order))
+            visible = QVector<int>();
         std::stable_sort(order.begin(), order.end(), [this](int a, int b) {
             const auto &x = files.rows.at(a), &y = files.rows.at(b);
             if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
@@ -315,16 +388,16 @@ struct Filter : QAbstractProxyModel {
     }
 };
 
-static QVector<Entry> unpack(const QByteArray &raw) {
-    QVector<Entry> out;
-    out.reserve(raw.size() / 48);
+static DirectoryRows unpack(const QByteArray &raw) {
+    DirectoryRows out;
+    out.reserve(raw.size());
     for (qsizetype pos = 0; pos + 25 < raw.size();) {
         const char *p = raw.constData() + pos;
         qsizetype end = raw.indexOf('\0', pos + 25);
         if (end < 0)
             break;
-        out.append(Entry{QString::fromUtf8(p + 25, end - pos - 25), qFromLittleEndian<quint64>(p + 1),
-                         qFromLittleEndian<quint64>(p + 9), qFromLittleEndian<quint64>(p + 17), int(*p)});
+        out.append({p + 25, end - pos - 25}, qFromLittleEndian<quint64>(p + 1),
+                   qFromLittleEndian<quint64>(p + 9), qFromLittleEndian<quint64>(p + 17), int(*p));
         pos = end + 1;
     }
     return out;

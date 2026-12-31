@@ -57,12 +57,12 @@ void listVirtual(int scroll) {
         {"ls", remote}, {},
         [this, scroll](QByteArray output) {
             scanner = nullptr;
-            QVector<Entry> rows;
+            DirectoryRows rows;
             for (const auto &line : output.split('\n')) {
                 if (line.isEmpty() || line == "." || line == ".." || line.contains('/') ||
                     line.contains('\0'))
                     continue;
-                rows.append({QString::fromUtf8(line), 0, 0, 0, 4});
+                rows.append(line, 0, 0, 0, 4);
             }
             files.replace(std::move(rows));
             search.clear();

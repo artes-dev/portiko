@@ -82,8 +82,8 @@ void open(QModelIndex idx) {
         return;
     auto e = files.rows.at(sorted.mapToSource(idx).row());
     if (path.isEmpty())
-        return openVirtual(e.name);
-    auto full = QDir(path).filePath(e.name);
+        return openVirtual(e.name.toString());
+    auto full = QDir(path).filePath(e.name.toString());
     if (e.kind == 1 || (e.kind == 2 && QFileInfo(full).isDir()))
         navigate(full);
     else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(full)))
@@ -156,7 +156,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
             if (idx.isValid()) {
                 auto e = files.rows.at(sorted.mapToSource(idx).row());
                 if (e.kind == 1)
-                    dest = QDir(path).filePath(e.name);
+                    dest = QDir(path).filePath(e.name.toString());
             }
             paste(d->mimeData(), dest, false);
         }
@@ -292,10 +292,11 @@ void setupRename() {
     });
     files.renameRequested = [this](const Entry &entry, QString name) {
         // Finish closing Qt's editor before showing a possible extension warning.
-        QTimer::singleShot(0, this, [this, entry, name, folder = path, gen = generation] {
+        const auto before = entry.name.toString();
+        const auto suffix = entry.renameSuffix();
+        QTimer::singleShot(0, this, [this, before, suffix, name, folder = path, gen = generation] {
             if (gen != generation || !search.isEmpty() || mutation)
                 return;
-            const auto suffix = entry.renameSuffix();
             if (!suffix.isEmpty() && (name.size() <= suffix.size() || !name.endsWith(suffix)) &&
                 prefs.value("confirmExtension", true).toBool() &&
                 QMessageBox::question(
@@ -303,7 +304,7 @@ void setupRename() {
                     "Changing the file extension may affect which application opens this file. Continue?",
                     QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
                 return;
-            perform("rename", {entry.name}, name, folder);
+            perform("rename", {before}, name, folder);
         });
     };
 }

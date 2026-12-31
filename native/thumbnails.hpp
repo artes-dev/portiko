@@ -36,6 +36,9 @@ static QImage readThumbnail(const QString &path, QByteArray format, int edge) {
     auto image = reader.read();
     if (image.width() > edge || image.height() > edge)
         image = image.scaled(edge, edge, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    // Keep high bit-depth inputs within the same display cache budget.
+    if (image.depth() > 32)
+        image = std::move(image).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     return image;
 }
 
@@ -48,7 +51,7 @@ struct GridThumbnails : QObject {
     };
     QListView *view;
     Filter &model;
-    QCache<int, Preview> cache{48 * 1024}; // KiB, in memory only
+    QCache<int, Preview> cache{4096}; // KiB, sized to the viewport below
     QQueue<int> waiting;
     QSet<int> requested;
     quint64 generation = 0;
@@ -62,6 +65,8 @@ struct GridThumbnails : QObject {
         ++generation;
         waiting.clear();
         requested.clear();
+        if (cache.totalCost() >= 2048)
+            reclaimAfterBrowse();
         cache.clear();
     }
     void setEnabled(bool on) {
@@ -72,6 +77,23 @@ struct GridThumbnails : QObject {
         }
     }
     int pixelSize() const { return qMin(768, qCeil(view->iconSize().width() * view->devicePixelRatioF())); }
+    // Keep enough room for every visible cell including partial rows at
+    // fractional scale. Bound the extra scrollback to one screen or 4 MiB.
+    void updateBudget() {
+        const auto cell = view->gridSize();
+        if (cell.isEmpty())
+            return;
+        const int columns = qMax(1, view->viewport()->width() / cell.width());
+        const int rows = view->viewport()->height() / cell.height() + 2;
+        const int edge = pixelSize();
+        const qsizetype screen = qsizetype(columns) * rows * (1 + edge * edge * 4 / 1024);
+        const qsizetype budget = qMax<qsizetype>(4096, screen + qMin<qsizetype>(screen, 4096));
+        if (budget != cache.maxCost()) {
+            if (cache.totalCost() - budget >= 2048)
+                reclaimAfterBrowse();
+            cache.setMaxCost(budget);
+        }
+    }
     QModelIndex visibleIndex(int row) const {
         if (view->isVisible()) {
             auto index = model.mapFromSource(model.files.index(row, 0));
@@ -88,7 +110,7 @@ struct GridThumbnails : QObject {
                 continue;
             }
             const auto &entry = model.files.rows.at(row);
-            const auto file = QDir(model.files.base).filePath(entry.name);
+            const auto file = QDir(model.files.base).filePath(entry.name.toString());
             const auto format = entry.ext().toLatin1();
             const int edge = pixelSize();
             ++running;
@@ -113,6 +135,7 @@ struct GridThumbnails : QObject {
     QImage get(int row, const Entry &entry) {
         if (!enabled || entry.kind != 0 || !entry.size || entry.size > maxThumbnailBytes)
             return {};
+        updateBudget();
         auto cached = cache.object(row);
         if (cached && (cached->image.isNull() || cached->edge >= pixelSize()))
             return cached->image;
@@ -167,7 +190,7 @@ struct GridDelegate : NameDelegate {
                   : entry.name.startsWith('.') ? QColor(muted)
                                                : option.palette.text().color());
         p->drawText(caption, Qt::AlignCenter | Qt::TextSingleLine,
-                    option.fontMetrics.elidedText(entry.name, Qt::ElideMiddle, caption.width()));
+                    option.fontMetrics.elidedText(entry.name.toString(), Qt::ElideMiddle, caption.width()));
         p->restore();
     }
 };
