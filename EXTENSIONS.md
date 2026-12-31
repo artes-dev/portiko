@@ -83,11 +83,29 @@ else:
 | `label` | Required menu caption of up to 80 characters. Use plain text without tabs, control characters or shortcut hints. Ampersands are displayed literally. |
 | `menus` | Required, nonempty array. Use `context` for right-click, `actions` for **…** and **Ctrl+Shift+P**, `new` for the **New** button and **Create new** submenus, or `file`, `edit`, `view`, `go`, `tools` for the corresponding menu-bar entries. |
 | `icon` | Optional Portiko symbol name using the same syntax as an ID. Examples include `file`, `folder`, `copy`, `image`, `code`, `git`, `drive`, `terminal` and `archive`. Unknown names use the puzzle icon. See [the symbol catalog](native/style.hpp). |
-| `when` | Optional. `always` is the default. Use `background` for an empty selection, `selection` for any nonempty selection, `file` or `folder` for exactly one, and `files` or `folders` for one or more of that kind. Links count only for general selections. |
+| `when` | Optional. `always` is the default. Use `background` for an empty selection, `selection` for any nonempty selection, `file` or `folder` for exactly one, and `files` or `folders` for one or more of that kind. `files-or-background` accepts files or no selection. Links count only for general selections. |
 | `extensions` | Optional array of lowercase suffixes without dots. Every selected item must be a regular file with one of these suffixes. Omit for folder and background commands. |
+| `repository` | Optional boolean. Set to true to show this command only when Portiko detects a Git working tree. |
+| `viewFiles` | Optional boolean. Set to true to request visible regular filenames after confirmation. **Folder only** disables this command. |
+| `inputs` | Optional array of up to six fields in the run dialog. See below. |
+| `next` | Optional continuation command ID for `choices`. Must differ from the initial command ID. |
 | `result` | Optional. Use one of the output modes below. |
 
-A version-1 action manifest can declare 1–24 commands and must fit in 8 KiB. The top-level `extensions` field is reserved for inspector manifests. **Configure** can hide menu commands while keeping the action available in the manager. **Folder only** blocks commands that need a selection. **Require a selection** blocks background commands.
+A version-1 action manifest can declare 1–24 commands and must fit in 8 KiB. Supply an optional top-level `description` of up to 180 characters for the manager. The top-level `extensions` field is reserved for inspector manifests. When an extension declares at least three commands and several apply to the same menu, Portiko groups them in a submenu. **Configure** can hide menu commands while keeping the action available in the manager. **Folder only** blocks commands that need a selection. **Require a selection** blocks background commands.
+
+### Native input fields
+
+Use unique field IDs following the command ID rules. Portiko shows these fields together with the execution approval. The example below shows the supported types.
+
+```json
+[
+  {"id":"edge","label":"Maximum edge (px)","type":"integer","min":1,"max":16384,"default":1920},
+  {"id":"format","label":"Format","type":"choice","options":["PNG","JPEG","WebP"],"default":"PNG"},
+  {"id":"from","label":"From revision","type":"text","default":"HEAD~1"}
+]
+```
+
+Integer bounds must be within ±1 billion and include the default. Choices need 1–32 options and a default from that list. Text defaults may be empty or use the label rules. Text entries can be up to 256 characters. The host sends the current values under `inputs` for that invocation. Validate values in the worker too. See [Image Tools](plugins/bundled/image-tools.py.json) and [Git Companion](plugins/bundled/git-companion.py.json).
 
 ### Native results
 
@@ -97,11 +115,25 @@ A version-1 action manifest can declare 1–24 commands and must fit in 8 KiB. T
 | `status` | A short plain-text message for the status area. |
 | `clipboard` | Exact UTF-8 clipboard content, including any trailing newline. Empty output preserves the clipboard. |
 | `select` | A JSON array of relative filenames, e.g. `["one.txt","docs/two.md"]`. All names must be present in the current view. Empty or unmatched lists preserve the selection. Portiko discards results if the listing or selection changed during execution. |
-| `refresh` | Output is ignored. Portiko reloads the original pane if the listing is still current. |
+| `refresh` | Portiko reloads the original pane if the listing is still current. An optional short message appears in the status area. |
+| `choices` | A JSON object for a searchable checklist. With no `next`, the checked IDs select existing files in the original view. With `next`, the action button approves a second call to the same program. |
 
 The [Storage breakdown manifest](plugins/Storage%20breakdown.json) and [Blood worker](inventory.blood) demonstrate both `text` and `select`. The worker can select the largest file without parsing a directory listing in the UI. Portiko validates results in the originating pane and never interprets stdout as shell commands or Qt markup.
 
 The manager stores an installed action manifest with its preferences. To update a manifest, remove and reinstall the extension. Bundled actions ship their manifest next to the program. Manually copied executables and programs installed without a manifest retain their original request format. Under **Configure**, they can opt into the right-click, Actions and Tools menus.
+
+### Review and continue
+
+Return a title (up to 120 characters), optional summary (1,024), and up to 10,000 items. Each row requires a unique, nonempty string `id` and a display `label` (up to 4,096 characters each). `detail` (256) and `checked` (default false) are optional. Filtering preserves checks. An empty list displays the summary without a run button.
+
+```json
+{"title":"Duplicate Finder","summary":"Review matching files.","items":[
+  {"id":"report.pdf","label":"report.pdf","detail":"Group 1"},
+  {"id":"report (copy).pdf","label":"report (copy).pdf","detail":"Group 1","checked":true}
+]}
+```
+
+The [Duplicate Finder worker](duplicates.blood) uses this form to select checked files without modifying them. For a continuation, also return an `action` button label such as `Extract selected`. Portiko passes the original request back to the same executable with `command` set to the manifest's `next` and `choices` set to the checked IDs. This call uses `refresh` and cannot chain another continuation. Changes to the active listing or selection invalidate pending choices. Verify IDs against the source again before writing, as in [Archive Inspector](plugins/bundled/archive-inspector.py).
 
 
 ## Menu actions
@@ -153,6 +185,9 @@ Portiko scans the directory `plugins/` beside its actual executable first, then 
 | `directory` | Absolute path of the active folder. Use this as the base for file operations. The process working directory is unspecified. |
 | `selection` | Array of relative names. Recursive search can supply nested paths. An empty array denotes an empty selection or **Folder only** mode. Each extension defines its own empty-selection behavior. |
 | `command` | Selected command ID for actions installed with a command manifest. Omitted for plain executable actions. |
+| `inputs` | Optional object of values from the native input fields. |
+| `viewFiles` | Array of visible regular filenames, relative to the directory, sent only when requested. Recursive search can include nested paths. |
+| `choices` | Array of checked string IDs sent on the second call of a review action. |
 | `settings` | Optional JSON object configured for this action. Omitted when empty. Validate values and supply defaults for missing keys. |
 
 **Configure** offers **Folder and selection**, **Require a selection** and **Folder only**. Requiring a selection disables **Run** when nothing is selected. All modes include the directory. A user-installed action can also take a JSON object such as `{"format":"short"}`. Read it with `request.get("settings", {})`. The host stores settings in plain text, so keep secrets out of this field.

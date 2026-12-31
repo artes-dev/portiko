@@ -34,6 +34,8 @@ The installer leaves the default folder handler in place. To opt in, save the ou
 
 A release archive runs on a matching Linux architecture with compatible glibc, libstdc++, OpenMP and Qt 6 libraries (Widgets, Network, Concurrent, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, curl, CA certificates, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
 
+The installer includes Image Tools, Duplicate Finder, Git Companion and Archive Inspector. Image Tools and its tests use Pillow 9.1+ with WebP support. The `--install-deps` option includes `python-pillow` on Arch and CachyOS, `python3-pil` on Debian and Ubuntu, or `python3-pillow` on Fedora. If Pillow is missing the installer warns you and leaves the other features available. All four tools work with `--offline`.
+
 Install Ark for archive actions and a terminal emulator for the terminal shortcut. These desktop integrations are optional.
 
 | Default path | Contents |

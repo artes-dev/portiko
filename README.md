@@ -148,6 +148,25 @@ Commands can appear alongside built-in items in the right-click menu, **New**, t
 
 See [EXTENSIONS.md](EXTENSIONS.md#native-menu-commands) for runnable examples, protocol details and packaging.
 
+#### Bundled tools
+
+Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Each command asks for approval before it runs. These four extensions work locally without a model or cloud service.
+
+| Extension | How to use it |
+| --- | --- |
+| Image Tools | Select JPEG, PNG or WebP images to resize by longest edge, convert format, compress to WebP or strip metadata. Convert also accepts static BMP, GIF and TIFF. The commands write new sibling files with unique names. |
+| Duplicate Finder | Choose **Find duplicate files…** on empty space to compare visible files. Select one file to find its matches or several to compare just those files. Review the checked copies, then click **Select checked files**. This only selects files. |
+| Git Companion | In a Git working tree, view history or compare two revisions. Select paths to narrow the results. Right-click committed files to copy GitHub links pinned to the current commit. |
+| Archive Inspector | Select one ZIP or TAR archive and choose **Inspect archive…**. Filter the file list, check the entries you want, and choose **Extract selected**. A new folder beside the archive preserves the internal paths. |
+
+Image Tools uses Pillow 9.1+ with WebP support. It supports still images up to 40 megapixels and 128 MiB each. Resizing keeps the aspect ratio and never enlarges an image. Metadata stripping re-encodes the copy. Review copies before removing originals.
+
+Duplicate Finder compares sizes before streaming SHA-256 over candidates. It skips symbolic links, counts hard-linked aliases once and leaves one file per group unchecked. With a single file selected it keeps that file unchecked. Otherwise it prefers the oldest creation timestamp, then the shortest name and alphabetical order. A recursive search can include nested files in the view. Review is limited to 10,000 rows.
+
+Git Companion shows up to 100 commits. Revision comparison defaults to `HEAD~1` and `HEAD`. Permalinks require a GitHub.com `origin` or `upstream` and refer to committed content. An unpushed commit may be unavailable on GitHub.
+
+Archive Inspector supports ZIP-family files and TAR variants supported by Python, including gzip, bzip2 and xz. It skips links, duplicate paths, unsafe names and encrypted ZIP entries. Limits are 10,000 entries, 2 GiB expanded TAR and 512 MiB per extraction. The filter leaves previous checks intact. Check the count before extracting. If a job is forcibly stopped, inspect the output folder for partial results.
+
 #### Markdown inspector
 
 Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. The **Extensions → Markdown → Enabled** checkbox controls automatic previews across launches.
@@ -168,7 +187,7 @@ Each menu action receives one UTF-8 JSON document on stdin. The selection contai
 {"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
 ```
 
-By default, return plain text on stdout or exit nonzero with a diagnostic on stderr. A manifest can also route output to the selection, clipboard, status area or a folder refresh. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
+By default, return plain text on stdout or exit nonzero with a diagnostic on stderr. A manifest can also route output to the selection, clipboard, status area, a review window or a folder refresh. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
 
 ## Implementation
 
