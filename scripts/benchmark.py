@@ -73,7 +73,7 @@ def configure():
     config = Path(os.environ["XDG_CONFIG_HOME"])
     (config / "Bloodfile").mkdir(exist_ok=True)
     (config / "Bloodfile/Bloodfile.conf").write_text(
-        "[General]\ngrid=false\nhidden=false\ndescending=false\nsortColumn=0\npane=false\nmode=0\n"
+        "[General]\ngrid=false\nhidden=false\ndescending=false\nsortColumn=0\npane=false\n"
     )
     (config / "dolphinrc").write_text(
         "[General]\nGlobalViewProps=true\nShowStatusBar=FullWidth\nRememberOpenedTabs=false\n"

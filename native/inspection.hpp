@@ -303,10 +303,10 @@ void inspect() {
     }
     auto e = files.rows.at(sorted.mapToSource(ids.first()).row());
     if (path.isEmpty()) {
-        details->setText(Locations::child(remote, e.name));
+        details->setText(Locations::child(remote, e.name.toString()));
         return;
     }
-    inspectedFile = QDir(path).filePath(e.name);
+    inspectedFile = QDir(path).filePath(e.name.toString());
     propertiesBox->show();
     pic->setPixmap(e.symbol().pixmap(22, 22));
     auto date = [](QLabel *value, quint64 t) {
@@ -314,7 +314,7 @@ void inspect() {
         value->setText(t ? dt.toString("MMM d, yyyy") : "—");
         value->setToolTip(t ? dt.toString("yyyy-MM-dd HH:mm:ss") : "Unavailable");
     };
-    fileName->setText(QFileInfo(e.name).fileName());
+    fileName->setText(QFileInfo(inspectedFile).fileName());
     fileName->setToolTip(publicLocation(inspectedFile).toHtmlEscaped());
     typeValue->setText(e.kind == 0 && !e.ext().isEmpty()
                            ? (e.ext() == "pdf" ? "PDF document" : e.type() + " file")
@@ -372,6 +372,8 @@ void inspect() {
         QString text;
         bool changed = false;
     };
+    const auto fileSize = e.size;
+    const auto extension = e.ext();
     auto worker = new QFutureWatcher<PreviewData>(this);
     connect(worker, &QFutureWatcherBase::finished, this, [=, this] {
         worker->deleteLater();
@@ -383,13 +385,12 @@ void inspect() {
             paper->present(image, false);
         } else if (!text.isEmpty()) {
             details->hide();
-            preview->present(text, changed ? QString() : renderer.program, e.size > quint64(limit),
-                             e.ext());
+            preview->present(text, changed ? QString() : renderer.program, fileSize > quint64(limit), extension);
             if (changed) {
                 preview->notice->setText("Renderer missing or changed. Reinstall it in Extensions.");
                 preview->notice->show();
             }
-        } else if (!e.size)
+        } else if (!fileSize)
             details->setText("Empty file");
     });
     worker->setFuture(QtConcurrent::run([full, imageFile, limit, renderer]() -> PreviewData {

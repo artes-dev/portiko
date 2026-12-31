@@ -4,6 +4,8 @@ QAbstractItemView *active() {
     return static_cast<QAbstractItemView *>(views->currentWidget());
 }
 void view(bool icons) {
+    if (!icons && active() == grid)
+        thumbnails->reset();
     views->setCurrentIndex(icons);
     gridBtn->setChecked(icons);
     zoomBar->setVisible(icons);
@@ -491,7 +493,7 @@ void scanFolder(bool keep, int scroll, int gen) {
         });
     if (!keep) {
         connect(scanner, &QProcess::readyReadStandardOutput, this, [this, p = scanner, gen] {
-            if (gen == generation && files.rows.empty() && p->bytesAvailable() > 6500) {
+            if (gen == generation && files.rows.isEmpty() && p->bytesAvailable() > 6500) {
                 files.replace(unpack(p->peek(16384)));
                 counts();
             }

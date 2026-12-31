@@ -2,6 +2,8 @@
 void configureGridSize(int size) {
     if (!gridSizes.contains(size))
         size = defaultGridSize;
+    if (size < grid->iconSize().width())
+        thumbnails->reset();
     grid->setIconSize({size, size});
     grid->setGridSize({qMax(116, size + 36), size + 46});
     zoomLabel->setText(QString::number(size) + " px");

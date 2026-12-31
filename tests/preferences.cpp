@@ -30,6 +30,38 @@ static void loaded(Window &window) {
 #include "bundled_checks.hpp"
 #include "rename_checks.hpp"
 
+static void testListingMemory() {
+    Files files;
+    Filter proxy(files);
+    DirectoryRows listing;
+    const QString name = QString::fromUtf8("École/東京/🦉.txt");
+    listing.append(name.toUtf8(), 1, 2, 3, 0);
+    for (int i = 0; i < 10000; ++i)
+        listing.append(QByteArray::number(i), i, 0, 0, 0);
+    files.replace(std::move(listing));
+    auto first = files.index(0, 0);
+    const auto original = first.data().toString();
+    expect(original == name && files.rows.at(0).ext() == "txt" &&
+               proxy.visible.isSharedWith(proxy.order), "Directory projection copied or corrupted names");
+    proxy.filter("東京", false);
+    expect(proxy.rowCount() == 1 && proxy.index(0, 0).data() == original &&
+               proxy.mapFromSource(first).row() == 0, "Unicode name was lost during filtering");
+    proxy.filter("", false);
+    proxy.sort(3, Qt::DescendingOrder);
+    expect(proxy.index(0, 0).data() == "9999" && proxy.visible.isSharedWith(proxy.order),
+           "Projection did not rejoin the sorted order");
+    files.replace({});
+    expect(original == name && proxy.order.capacity() == 0 && proxy.visible.capacity() == 0 &&
+               proxy.inverse.capacity() == 0, "Empty folder retained a large listing");
+    QByteArray partial(25, 0);
+    partial += "first.txt";
+    partial.append(char(0));
+    partial += QByteArray(25, 0) + "unfinished";
+    auto decoded = unpack(partial);
+    expect(decoded.size() == 1 && decoded.at(0).name == QStringLiteral("first.txt"),
+           "Partial listing included a truncated name");
+}
+
 static void testGrid(const QString &base) {
     QSettings().clear();
     QDir dir(base);
@@ -106,6 +138,10 @@ static void testGrid(const QString &base) {
     expect(w.grid->iconSize().width() == 256 && !w.zoomIn->isEnabled(), "Size menu failed");
     expect(QTest::qWaitFor([&] { return preview(0).width() >= 256; }, 3000),
            "Thumbnail stayed low resolution");
+    expect(thumbs->cache.maxCost() <= 12 * 1024, "Excessive normal-DPI cache budget");
+    w.view(false);
+    expect(thumbs->cache.isEmpty() && thumbs->waiting.isEmpty(), "Details retained grid images");
+    w.view(true);
     w.grid->scrollToBottom();
     ready(w.sorted.rowCount() - 1);
     edit(w, [](QWidget *dlg) { dlg->findChild<QCheckBox *>("gridThumbnails")->click(); });
@@ -114,6 +150,11 @@ static void testGrid(const QString &base) {
     w.grid->scrollToTop();
     w.grid->viewport()->repaint();
     expect(thumbs->running > 0 && thumbs->running <= 2, "Unexpected number of concurrent decoders");
+    w.view(false);
+    expect(QTest::qWaitFor([&] { return !thumbs->running; }) && thumbs->cache.isEmpty(),
+           "Late thumbnails repopulated an inactive grid");
+    w.view(true);
+    w.grid->viewport()->repaint();
     w.navigate(dir.filePath("other"));
     loaded(w);
     ready(0);
@@ -308,6 +349,7 @@ int main(int argc, char **argv) {
     testDesign(root.path());
     testExtensions(root.path());
     testBundled(root.path());
+    testListingMemory();
     testGrid(root.path());
     testRename(root.path());
     testSidebar(root.path());

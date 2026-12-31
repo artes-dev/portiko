@@ -16,7 +16,7 @@ void batchRename() {
         const auto index = subset ? selected.at(i) : sorted.index(i, 0);
         const auto &entry = files.rows.at(sorted.mapToSource(index).row());
         if (entry.kind == 0)
-            names << entry.name;
+            names << entry.name.toString();
     }
     if (names.isEmpty()) {
         say("No regular files to rename");

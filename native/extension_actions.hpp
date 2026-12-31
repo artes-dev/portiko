@@ -6,7 +6,7 @@ ExtensionContext extensionContext() const {
     ctx.repository = !branchName.isEmpty();
     for (const auto &idx : list->selectionModel()->selectedRows()) {
         const auto &entry = files.rows.at(sorted.mapToSource(idx).row());
-        ctx.names << entry.name;
+        ctx.names << entry.name.toString();
         if (entry.kind == 0) {
             ++ctx.files;
             ctx.suffixes.insert(entry.ext());
@@ -100,7 +100,7 @@ void runExtension(const Extension &e, const ExtensionCommand &cmd, const Extensi
         for (int row = 0; row < sorted.rowCount(); ++row) {
             const auto &entry = files.rows.at(sorted.mapToSource(sorted.index(row, 0)).row());
             if (entry.kind == 0)
-                visible.append(entry.name);
+                visible.append(entry.name.toString());
         }
         request["viewFiles"] = visible;
     }
