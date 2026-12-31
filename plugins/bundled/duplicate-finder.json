@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "Duplicate Finder",
+  "commands": [{
+    "id": "duplicates",
+    "label": "Find duplicate files…",
+    "menus": ["context", "actions", "tools"],
+    "when": "files-or-background",
+    "icon": "copy",
+    "viewFiles": true,
+    "result": "choices"
+  }]
+}

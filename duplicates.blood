@@ -1,0 +1,140 @@
+namespace bloodfile
+
+@derive(std.Json)
+priv struct DuplicateRequest {
+    version: u64
+    directory: str
+    selection: Vec<str>
+    viewFiles: Vec<str>
+    command: str
+}
+
+@derive(std.Json)
+priv struct CopyChoice {
+    id: str
+    label: str
+    detail: str
+    checked: bool
+}
+
+@derive(std.Json)
+priv struct DuplicateReport {
+    title: str
+    summary: str
+    items: Vec<CopyChoice>
+}
+
+// Avoid opening symlinks at any level, including in recursive search results.
+priv fn open_copy(dir: std.os.DirFd, path: str) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno } {
+    let at = path.find("/") ?? path.len()
+    if at < path.len() {
+        let child = dir.open_dir_at_nofollow(path[0..at])?
+        defer child.close_quiet()
+        return open_copy(child, path[at+1..path.len()])?
+    }
+    let flags = std.os.O_RDONLY | std.os.O_NONBLOCK | std.os.O_CLOEXEC | std.os.o_nofollow()
+    dir.open_at_bytes(std.bytes.of_str(path), flags, 0)?
+}
+
+priv fn copy_digest(dir: std.os.DirFd, c: Candidate, mut scratch: Vec<u8>) -> str needs { std.os.Libc } fails { std.os.Errno } {
+    let fd = open_copy(dir, c.name)?
+    defer std.os.close_quiet(move fd)
+    let st = fd.fstat()?
+    if (std.sys.stat_mode(st) & 61440) != 32768 || std.sys.stat_ino(st) != c.st.ino ||
+        std.sys.stat_dev(st) != c.st.dev() || std.sys.stat_size(st).to_u64() != c.st.size { return "" }
+    let sum = std.crypto.Sha256.new()
+    let total: u64 = 0
+    while total < c.st.size {
+        let n = fd.read(mut scratch)?
+        if n == 0 || n > c.st.size - total { return "" }
+        sum.update(scratch.view_of()[0..n])
+        total += n
+    }
+    std.enc.hex_32(sum.finish())
+}
+
+priv struct CopyGroup {
+    size: u64
+    names: Vec<str>
+}
+
+priv fn duplicates() -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    let body = std.sys.Stdio.read_all_bytes(16777216)?
+    let req = std.json.decode_bytes<DuplicateRequest>(body.view_of()) catch {
+        std.json.Bad { .. } => { return error("Invalid duplicate search") }
+    }
+    if req.version != 1 || req.command != "duplicates" { return error("Unknown duplicate command") }
+    let dir = std.os.DirFd.open_dir(req.directory) catch { std.os.Errno { .. } => { return error("Cannot read folder") } }
+    defer dir.close_quiet()
+    let focus = if req.selection.len() == 1 { req.selection[0].clone() } else { "" }
+    let names = if req.selection.len() > 1 { req.selection.clone() } else { req.viewFiles.clone() }
+    names.sort()
+    if !focus.is_empty() {
+        names.insert(0, focus.clone()) catch { std.NotFound { .. } => { return error("Invalid selection") } }
+    }
+    let candidates: Vec<Candidate> = []
+    let counts: std.Map<u64, u64> = std.Map.new()
+    let seen: std.Set<str> = std.Set.new()
+    let buf = std.bytes.Bytes.new()
+    let skipped: u64 = 0
+    for name in names {
+        let parts = name.split("/")
+        if parts.len() > 128 || !parts.all({ part => leaf(part) }) { return error("Invalid relative filename") }
+        let st = metadata(dir, name, mut buf)
+        if (st.mode & 61440) != 32768 {
+            skipped += 1
+            continue
+        }
+        if !seen.insert("${st.dev_major}:${st.dev_minor}:${st.ino}") { continue }
+        let count = counts.get_cloned(st.size) ?? 0
+        counts.insert(st.size, count + 1)
+        candidates.push(Candidate { name: name.clone(), st })
+    }
+    // Read only candidates of equal size. A single selected file restricts
+    // the comparison to files of its size. Reuse a fixed streaming buffer.
+    let scratch: Vec<u8> = Vec.filled(131072, 0)
+    let slots: std.Map<str, u64> = std.Map.new()
+    let groups: Vec<CopyGroup> = []
+    let target = if focus.is_empty() { 0 } else { metadata(dir, focus, mut buf).size }
+    for c in candidates {
+        if (!focus.is_empty() && c.st.size != target) || (counts.get_cloned(c.st.size) ?? 0) < 2 { continue }
+        let digest = copy_digest(dir, c, mut scratch) ?? ""
+        if digest.is_empty() || identity(c.st) != identity(metadata(dir, c.name, mut buf)) {
+            skipped += 1
+            continue
+        }
+        let k = slots.get_cloned(digest) ?? groups.len()
+        if k == groups.len() {
+            slots.insert(digest.clone(), k)
+            groups.push(CopyGroup { size: c.st.size, names: [] })
+        }
+        groups[k].names.push(c.name.clone())
+    }
+    groups.sort_by { a, b => b.size.cmp(a.size) }
+    let items: Vec<CopyChoice> = []
+    let count: u64 = 0
+    let copies: u64 = 0
+    let space: u64 = 0
+    for group in groups {
+        if group.names.len() < 2 || (!focus.is_empty() && !group.names.contains(focus)) { continue }
+        if items.len() + group.names.len() > 10000 { return error("Too many duplicates. Narrow the selection and try again.") }
+        count += 1
+        for i in 0..group.names.len() {
+            let name = group.names[i]
+            let label = name.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+            items.push(CopyChoice { id: name.clone(), label, detail: "Group $count  ·  ${volume(group.size)}", checked: i > 0 })
+            if i > 0 {
+                copies += 1
+                space += group.size
+            }
+        }
+    }
+    let summary = if count == 0 { "No duplicate files found." } else {
+        let set = if count == 1 { "group" } else { "groups" }
+        let noun = if copies == 1 { "copy" } else { "copies" }
+        "$count $set  ·  $copies extra $noun  ·  ${volume(space)}. One file per group is left unchecked. No files will be deleted."
+    }
+    if skipped > 0 { summary.push(" Skipped $skipped inaccessible or changed entries.") }
+    std.sys.Stdio.write_out(std.json.encode(DuplicateReport { title: "Duplicate Finder", summary, items }))?
+    0
+}
