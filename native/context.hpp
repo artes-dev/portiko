@@ -303,7 +303,7 @@ void menu(QPoint point, bool generalActions = false) {
     }
     m.addSeparator();
     if (search.isEmpty()) {
-        m.addAction(icon("spark"), "Ask Bloodfile\tCtrl+K", this, [this] { prompt->setFocus(); });
+        m.addAction(icon("spark"), "Ask Portiko\tCtrl+K", this, [this] { prompt->setFocus(); });
         if (!branchName.isEmpty())
             fillGitMenu(*m.addMenu(icon("git"), "Git"));
     }

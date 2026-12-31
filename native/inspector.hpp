@@ -106,12 +106,12 @@ struct DocumentView : QWidget {
         )";
         rendered->setStyleSheet(
             light ? "QTextEdit {background:#ffffff; border:1px solid #d4dfea; padding:6px;}"
-                  : "QTextEdit {background:#161c25; border:1px solid #2a3341; padding:6px;}");
+                  : "QTextEdit {background:#14171b; border:1px solid #2a3341; padding:6px;}");
         rendered->document()->setDefaultStyleSheet(
-            light ? rules.arg("#122138", "#006d60", "#50637c", "#006a60", "#edf3f7", "#c9d6e2", "#e2f4f0",
-                              "#07574e")
-                  : rules.arg("#eef4ff", "#72dfcb", "#a1b7d4", "#9de8d8", "#10151c", "#39485c", "#20343a",
-                              "#8be6d6"));
+            light ? rules.arg("#122138", "#673d9e", "#50637c", "#57368a", "#edf3f7", "#c9d6e2", "#f1eafa",
+                              "#552f87")
+                  : rules.arg("#eef4ff", "#d4baff", "#a1b7d4", "#dfc7ff", "#1a1e23", "#39485c", "#322b45",
+                              "#d9bcff"));
         // QTextDocument only applies style rules when importing the fragment.
         if (!fragment.isEmpty()) {
             auto scroll = rendered->verticalScrollBar();

@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/portiko">
+    <file alias="portiko.svg">../assets/portiko/portiko.svg</file>
+    <file alias="on-dark.svg">../assets/portiko/on-dark.svg</file>
+    <file alias="on-light.svg">../assets/portiko/on-light.svg</file>
+  </qresource>
+</RCC>

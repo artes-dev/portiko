@@ -21,7 +21,7 @@ if [[ "${BF_TEST_TLS:-}" = 1 ]]; then
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" -addext 'subjectAltName=IP:127.0.0.1' -keyout "$work/key.pem" -out "$BLOODFILE_CA_FILE" 2>/dev/null
     python3 tests/mock_api.py "$work" &
     mock_pid=$!
-    for i in {1..50}; do test -s "$work/config/Bloodfile/Bloodfile.conf" && break; sleep .1; done
+    for _ in {1..50}; do test -s "$work/config/Bloodfile/Bloodfile.conf" && break; sleep .1; done
 elif [[ -n "${BF_TEST_MODEL:-}" ]]; then
     printf '[General]\nmode=1\nserver=%s\ngguf=%s\n' "$BF_TEST_SERVER" "$BF_TEST_MODEL" > "$work/config/Bloodfile/Bloodfile.conf"
 fi
@@ -33,10 +33,15 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 window() {
     timeout 25 xdotool search --all --onlyvisible --pid "$pid" --sync --name "$1" | sed -n 1p
 }
-main=$(window 'sample — Bloodfile')
+main=$(window 'sample — Portiko')
 test -n "$main"
 focus(){ xdotool windowfocus "$main"; }
 focus; sleep .4
+xdotool key ctrl+comma
+settings=$(window '^Settings( — Portiko)?$')
+xdotool windowfocus "$settings" key Escape
+sleep .2
+focus
 xdotool key ctrl+l
 xdotool type --delay 1 "$work"
 xdotool key Return

@@ -110,7 +110,8 @@ struct Window : QWidget {
     quint16 localPort = 0;
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
-    QLabel *logo = label(""), *sparkle = label("");
+    PortikoWordmark *logo = new PortikoWordmark;
+    QLabel *sparkle = label("");
     QAction *filterIcon = nullptr;
     Window *owner, *other = nullptr;
     bool otherActive = false, showAllPlaces = false, compact = false;
@@ -150,7 +151,6 @@ struct Window : QWidget {
         setMinimumSize(owner ? 400 : 870, 540);
         if (!owner)
             resize(1280, 800);
-        setWindowIcon(icon("logo"));
         if (!owner && prefs.contains("geometry"))
             restoreGeometry(prefs.value("geometry").toByteArray());
         auto root = row(this);
@@ -177,14 +177,9 @@ struct Window : QWidget {
         identity->setObjectName("identity");
         identity->setFixedHeight(46);
         identity->installEventFilter(this);
-        auto brand = row(identity, 19);
-        logo->setPixmap(icon("logo").pixmap(32, 32));
+        auto brand = row(identity, 18);
         brand->addWidget(logo);
-        auto name = label("Bloodfile", "brand");
-        brand->addWidget(name);
         brand->addStretch();
-        logo->setAttribute(Qt::WA_TransparentForMouseEvents);
-        name->setAttribute(Qt::WA_TransparentForMouseEvents);
         sideLayout->addWidget(identity);
         auto nav = column(nullptr, 11);
         nav->setContentsMargins(11, 16, 11, 12);
@@ -209,8 +204,8 @@ struct Window : QWidget {
         nav->addWidget(scroll, 1);
         nav->addWidget(
             button("plugin", "Extensions", "Run or manage plugins", [this] { plugins(); }, "sideBtn"));
-        nav->addWidget(button(
-            "settings", "Settings", "Configure Bloodfile  Ctrl+,", [this] { settings(); }, "sideBtn"));
+        nav->addWidget(
+            button("settings", "Settings", "Configure Portiko  Ctrl+,", [this] { settings(); }, "sideBtn"));
         auto layout = column(surface);
         layout->setSpacing(0);
         top->setFixedHeight(46);
@@ -525,8 +520,7 @@ struct Window : QWidget {
         for (int i = 0; i < tabs->count(); ++i)
             tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
         filterIcon->setIcon(icon("search", muted));
-        setWindowIcon(icon("logo"));
-        logo->setPixmap(icon("logo").pixmap(32, 32));
+        logo->setTheme(light);
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         newButton->findChild<QLabel *>("newChevron")->setPixmap(icon("down", primaryInk).pixmap(16, 16));
         updateProvider();
@@ -551,10 +545,13 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     char name[] = "bloodfile";
     char *argv[] = {name, nullptr};
     QApplication app(argc, argv);
+    // Preserve the KDE application ID, QSettings and installed extension paths.
     app.setApplicationName("Bloodfile");
+    app.setApplicationDisplayName("Portiko");
+    app.setWindowIcon(QIcon(":/portiko/portiko.svg"));
     app.setOrganizationName("Bloodfile");
     app.setDesktopFileName("bloodfile");
-    app.setStyle(new BloodfileStyle);
+    app.setStyle(new PortikoStyle);
     setApplicationTheme(QSettings().value("theme").toString() == "light");
     Window window(*folder ? QFileInfo(QString::fromUtf8(folder)).absoluteFilePath() : QString());
     window.show();

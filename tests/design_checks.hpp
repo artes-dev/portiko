@@ -28,6 +28,18 @@ static void testDesign(const QString &base) {
     loaded(w);
     expect(!lightTheme && (w.windowFlags() & Qt::FramelessWindowHint) && w.windowButtons->isVisible(),
            "Graphite or title bar unavailable");
+    expect(w.windowTitle().endsWith(" — Portiko") && w.logo->isVisible() && w.logo->mark.isValid() &&
+               !QIcon(":/portiko/portiko.svg").pixmap(32).isNull(),
+           "Portiko title or artwork missing");
+    auto wordmark = [&] {
+        QImage image(w.logo->size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        w.logo->mark.render(&painter, image.rect());
+        painter.end();
+        return image;
+    };
+    const auto darkMark = wordmark();
     expect(w.newButton->isVisible() && w.gridBtn->isVisible() && w.filterKey->isVisible(),
            "Navigation tools missing");
     edit(w, [](QWidget *dlg) {
@@ -46,6 +58,7 @@ static void testDesign(const QString &base) {
     expect(w.typeValue->text() == "TOML file" && w.info->text().contains("selected"), "Missing metadata");
     systemPalette("245,245,250");
     expect(QTest::qWaitFor([&] { return lightTheme; }, 3000), "Missed live KDE palette change");
+    expect(w.logo->mark.isValid() && wordmark() != darkMark, "Wordmark did not follow KDE theme");
     expect(QTest::qWaitFor(
                [&] {
                    return w.fileName->text() == "config.toml" && source->colors->light &&

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(awk -F'"' '/version:/ {print $2; exit}' package.blood)
-name="bloodfile-$version-linux-$(uname -m)"
+name="portiko-$version-linux-$(uname -m)"
 stage=$(mktemp -d)
 trap 'rm -r -- "$stage"' EXIT
 mkdir -p "$stage/$name"/{build,scripts}
@@ -11,14 +11,18 @@ mkdir -p "$stage/$name"/{build,scripts}
 # cannot accidentally be included in the portable archive.
 mkdir -p "$stage/src/plugins"
 cp ./*.blood Makefile "$stage/src/"
-cp -R native "$stage/src/"
+cp -R native assets "$stage/src/"
 cp -R plugins/markdown 'plugins/Storage breakdown' "$stage/src/plugins/"
 cp -R scripts "$stage/src/"
 ccpath=$(python3 scripts/bootstrap.py --compiler)
 PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all
-cp -R "$stage/src/build/." "$stage/$name/build/"
+(
+    cd "$stage/src/build"
+    cp -R bloodfile libbloodfile-qt.so plugins setup-ai bootstrap.py "$stage/$name/build/"
+)
+cp -R assets "$stage/$name/"
 cp scripts/install-files.sh "$stage/$name/scripts/"
-cp install.sh bloodfile.desktop bloodfile.svg README.md INSTALL.md "$stage/$name/"
+cp install.sh bloodfile.desktop README.md INSTALL.md "$stage/$name/"
 for doc in EXTENSIONS.md LICENSE; do
     if [[ -f "$doc" ]]; then cp "$doc" "$stage/$name/"; fi
 done

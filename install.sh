@@ -14,7 +14,7 @@ while (($#)); do
         -h|--help)
             cat <<'HELP'
 Usage: ./install.sh [--prefix PATH] [--offline | --local-ai] [--install-deps]
-Installs Bloodfile under ~/.local and sets up a CPU model on first install (~1.6 GB).
+Installs Portiko under ~/.local and sets up a CPU model on first install (~1.6 GB).
   --offline       Skip AI downloads and preserve any existing provider.
   --local-ai      Explicitly set up and select the managed model, even on upgrade.
   --install-deps  Install required OS packages with the system package manager.
@@ -25,14 +25,8 @@ HELP
     shift
 done
 
-[[ $(uname -s) == Linux ]] || { echo "Bloodfile requires Linux." >&2; exit 1; }
+[[ $(uname -s) == Linux ]] || { echo "Portiko requires Linux." >&2; exit 1; }
 [[ $prefix == /* ]] || { echo "Use an absolute --prefix." >&2; exit 2; }
-if [[ -e "$prefix/bin/bloodfile" || -L "$prefix/bin/bloodfile" ]]; then
-    if [[ $(readlink "$prefix/bin/bloodfile" || true) != ../lib/bloodfile/bloodfile ]]; then
-        echo "Another file owns $prefix/bin/bloodfile. Choose another --prefix." >&2
-        exit 1
-    fi
-fi
 
 # Distribution package installation is opt-in. Never run the app installer as root.
 source_install=false
@@ -95,7 +89,7 @@ DESTDIR='' bash scripts/install-files.sh "$prefix"
 if command -v update-desktop-database >/dev/null; then
     update-desktop-database "$prefix/share/applications" || true
 fi
-echo "Installed $prefix/bin/bloodfile"
+echo "Installed $prefix/bin/portiko"
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/Bloodfile/Bloodfile.conf
 if [[ $model == skip ]]; then
@@ -105,7 +99,7 @@ elif [[ $model == auto && -f $config ]] && grep -qE '^(mode|server|gguf|cloudUrl
 else
     echo "Setting up local AI with llama.cpp and MiniCPM5-2B (~1.6 GB on first install)."
     if ! paths=$("$prefix/lib/bloodfile/setup-ai" --paths); then
-        echo "Bloodfile is installed. Retry AI setup with ./install.sh --local-ai." >&2
+        echo "Portiko is installed. Retry AI setup with ./install.sh --local-ai." >&2
         exit 1
     fi
     python3 - "$config" "$paths" "$model" <<'PY'
@@ -119,7 +113,7 @@ config = Path(sys.argv[1])
 server, model = sys.argv[2].splitlines()
 config.parent.mkdir(parents=True, exist_ok=True)
 if config.is_symlink():
-    sys.exit("Settings are symlinked. Select the model from Bloodfile settings.")
+    sys.exit("Settings are symlinked. Select the model from Portiko settings.")
 lines = config.read_text().splitlines() if config.exists() else []
 values = {"mode": "1", "server": server, "gguf": model}
 if "[General]" not in lines:
@@ -135,5 +129,5 @@ with tempfile.NamedTemporaryFile(mode="w", dir=config.parent, delete=False) as t
     temp.write("\n".join(lines) + "\n")
 os.replace(temp.name, config)
 PY
-    echo "Local AI selected. Open a new Bloodfile window and press Ctrl+K."
+    echo "Local AI selected. Open a new Portiko window and press Ctrl+K."
 fi

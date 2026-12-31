@@ -1,10 +1,10 @@
-# Bloodfile
+# <img src="assets/portiko/portiko.svg" width="36" height="36" alt=""> Portiko
 
-Bloodfile is a keyboard-oriented file explorer for Linux. Open a folder, see the active Git branch, inspect a file with Space, or use Ctrl+K to describe a selection or a batch rename. The application runs on Qt 6 under Wayland or X11.
+Portiko is a keyboard-oriented file explorer for Linux. Open a folder, see the active Git branch, inspect a file with Space, or use Ctrl+K to describe a selection or a batch rename. The application runs on Qt 6 under Wayland or X11.
 
 ## Install and launch
 
-Run `./install.sh` in a checkout or extracted release. Use `./install.sh --install-deps` on a fresh CachyOS, Arch, Fedora, Debian or Ubuntu system that needs OS packages. A new install downloads and verifies a CPU runtime and a small model (about 1.6 GB). No existing llama.cpp, model, GPU or API key is required. Launch `~/.local/bin/bloodfile` or use your desktop's application menu.
+Run `./install.sh` in a checkout or extracted release. Use `./install.sh --install-deps` on a fresh CachyOS, Arch, Fedora, Debian or Ubuntu system that needs OS packages. A new install downloads and verifies a CPU runtime and a small model (about 1.6 GB). No existing llama.cpp, model, GPU or API key is required. Launch `~/.local/bin/portiko` or use your desktop's application menu.
 
 Use `./install.sh --offline` to skip AI setup. Offline commands remain available. A source build may still fetch the Blood compiler and packages. See [INSTALL.md](INSTALL.md) for prebuilt bundles, dependencies, upgrades and offline installation.
 
@@ -14,12 +14,14 @@ The first build fetches the Markdown package and its locked dependencies using B
 
 ```sh
 make -j2
-./build/bloodfile .
+./build/portiko .
 make install
-bloodfile ~/Downloads
+portiko ~/Downloads
 ```
 
-The default install prefix is `~/.local`. The executable, desktop library and bundled plugin stay together in `lib/bloodfile`. The installer adds a symlink in `bin`, a desktop entry and a scalable icon. Set `PREFIX=/usr DESTDIR=/path/to/staging` for distro packaging. Rebuild against the target distro's Qt and glibc. For older CPUs use `BLOOD_CPU=generic make` in a clean checkout.
+The default install prefix is `~/.local`. The installer adds the `portiko` command, a desktop entry and the recessed arch icon in SVG and nine PNG sizes. Portiko keeps the original `bloodfile` command, `bloodfile.desktop` ID and storage paths so existing shortcuts, settings, extensions and local models keep working.
+
+The executable, desktop library and bundled plugins live in `lib/bloodfile`. Set `PREFIX=/usr DESTDIR=/path/to/staging` for distro packaging. Rebuild against the target distro's Qt and glibc. For older CPUs use `BLOOD_CPU=generic make` in a clean checkout.
 
 The installer preserves the existing folder association. To opt in, first record the current handler with `xdg-mime query default inode/directory`. Run `xdg-mime default bloodfile.desktop inode/directory` to switch and repeat the query to verify. To return to Dolphin run `xdg-mime default org.kde.dolphin.desktop inode/directory`. KDE's D-Bus FileManager1 service and application-specific “show in folder” commands are separate from this association.
 
@@ -50,7 +52,7 @@ The installer preserves the existing folder association. To opt in, first record
 
 ### Grid thumbnails
 
-Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Bloodfile remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
+Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
 
 Visible images load in the background at their original aspect ratio. The grid uses a 48 MiB memory cache and writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
@@ -58,7 +60,7 @@ Visible images load in the background at their original aspect ratio. The grid u
 
 **Graphite Dark** is the default. Choose **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance → Color theme**. System mode follows the Plasma window color in `kdeglobals` and falls back to Qt’s system color scheme. Saving updates the open window and both split panes. New windows use your saved choice.
 
-Drag the empty title bar or the Bloodfile logo to move the window. Double-click to maximize or restore. The path segments open ancestor folders. Click the current folder or press **Ctrl+L** to type a path. The Git branch and grid zoom controls share the status bar with the item count and selection size.
+Drag the empty title bar or the Portiko logo to move the window. Double-click to maximize or restore. The path segments open ancestor folders. Click the current folder or press **Ctrl+L** to type a path. The Git branch and grid zoom controls share the status bar with the item count and selection size.
 
 Adjust row density, icon size, location bar, title, sort order and detail columns. The Git column appears inside a working tree. Created times are unavailable on some filesystems.
 
@@ -80,10 +82,10 @@ Right-click empty space to create, paste, change view or sorting and open a term
 
 Right-click a place, pinned folder or drive to open it in a new tab, window or split view. The menu also offers Properties, Copy Location, Paste into Folder and a terminal. In split view, each side has its own tabs and history. The accent line marks the active pane. **F3** closes the right pane.
 
-- **Hide** conceals one shortcut. **Hide Section** conceals the whole group. To restore either, right-click a heading or empty sidebar space, enable **Show All Entries**, then uncheck the hide option on the dimmed entry or heading. These preferences belong to Bloodfile. Hiding a drive leaves it mounted.
+- **Hide** conceals one shortcut. **Hide Section** conceals the whole group. To restore either, right-click a heading or empty sidebar space, enable **Show All Entries**, then uncheck the hide option on the dimmed entry or heading. These preferences belong to Portiko. Hiding a drive leaves it mounted.
 - Choose **Add Entry** on a section or empty space to add a pinned shortcut. Use **Edit** to change its label, path or icon. Removing a shortcut leaves the folder intact.
 - Use the section menu to change icon sizes, refresh drives or unlock the sidebar for resizing.
-- **Unmount** asks for confirmation. Bloodfile disables it for the root filesystem and shared block devices. Optical media can offer **Eject**. The Partition Manager action opens the installed KDE utility for a local device.
+- **Unmount** asks for confirmation. Portiko disables it for the root filesystem and shared block devices. Optical media can offer **Eject**. The Partition Manager action opens the installed KDE utility for a local device.
 
 The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.
 
@@ -95,7 +97,7 @@ Press **Ctrl+K**, type a question and press **Enter**. The reply appears above t
 - “What's in this folder?” describes the current folder. “What's in the selected folder?” describes one selected subfolder.
 - “How many fonts are in Inter?” counts font files across formats. “How many .ttf files are in Inter?” counts one extension.
 
-Bloodfile reads the folder directly each time. It groups files by extension, counts subfolders and symbolic links separately, and skips their contents. **Ctrl+H** controls whether hidden items count. Folder questions cover the whole folder even when the quick filter is active. Use quotes around names with ambiguous wording, such as “What's in the folder 'The Archive'?”
+Portiko reads the folder directly each time. It groups files by extension, counts subfolders and symbolic links separately, and skips their contents. **Ctrl+H** controls whether hidden items count. Folder questions cover the whole folder even when the quick filter is active. Use quotes around names with ambiguous wording, such as “What's in the folder 'The Archive'?”
 
 For searches and batch edits, select files to restrict the operation, or clear the selection to include the entire filtered view. Searches select the matches and report how many were found.
 
@@ -116,11 +118,11 @@ Choose the provider in **Settings → File assistant** or at the right of the pr
 | Provider | Requirements and data flow |
 | --- | --- |
 | Offline | A built-in parser handles the example phrases. No network or weights. |
-| On-device GGUF | Use the managed runtime and model or select your own compatible files. Bloodfile starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
+| On-device GGUF | Use the managed runtime and model or select your own compatible files. Portiko starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
 | Local API | Use a loopback OpenAI-compatible chat completions URL and model ID, for example a running Ollama server. A local proxy may have its own forwarding policy. |
 | Cloud | Supply the HTTPS chat completions URL, a compatible model ID supporting JSON mode and a key in Settings or BLOODFILE_API_KEY. A prompt confirmation shows the endpoint host. The key is session-only. BLOODFILE_CA_FILE optionally supplies a trusted absolute PEM bundle for private HTTPS deployments. |
 
-Common folder questions are answered locally in every mode, without starting a model or contacting a provider. For other phrasing the configured model can identify the question and its target. Bloodfile computes the answer locally.
+Common folder questions are answered locally in every mode, without starting a model or contacting a provider. For other phrasing the configured model can identify the question and its target. Portiko computes the answer locally.
 
 The inference request contains the typed text, protocol instructions, model identifier and generation parameters. It excludes automatic directory listings, paths and file contents. Anything pasted into the prompt is part of the request. Model output is treated as data. Opening a file, terminal or plugin is a separate user action.
 
@@ -172,11 +174,11 @@ The TLS test uses a temporary HTTPS endpoint, a dummy credential and OpenSSL. Th
 
 ### Local benchmark
 
-CachyOS on x86-64, Qt 6.12.1, Dolphin 26.12.0, Btrfs, warm cache, seven launches per application per size. Bloodfile used its default details view and Dolphin used its default icon view. Fixtures contained empty text files.
+CachyOS on x86-64, Qt 6.12.1, Dolphin 26.12.0, Btrfs, warm cache, seven launches per application per size. Portiko used its default details view and Dolphin used its default icon view. Fixtures contained empty text files.
 
-| Files | Bloodfile median | Dolphin median |
+| Files | Portiko median | Dolphin median |
 | ---: | ---: | ---: |
-| 100 | 78.9 ms | 198.1 ms |
-| 10,000 | 93.8 ms | 253.3 ms |
+| 100 | 193.7 ms | 359.7 ms |
+| 10,000 | 124.8 ms | 286.9 ms |
 
-These measurements cover launch through display of the final file count. They do not measure cold disks, in-process navigation, remote mounts, thumbnail completion or file transfer throughput.
+These measurements cover launch through display of the final file count. Launch times varied across the two runs for both applications, so compare the applications within each row. Cold disks, in-process navigation, remote mounts, thumbnail completion and file transfer throughput were outside the test.

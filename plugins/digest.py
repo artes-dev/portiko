@@ -7,7 +7,7 @@ from pathlib import Path
 
 request = json.load(sys.stdin)
 if request["version"] != 1:
-    sys.exit("Unsupported Bloodfile protocol")
+    sys.exit("Unsupported Portiko protocol")
 base = Path(request["directory"])
 for name in request["selection"]:
     path = base / name

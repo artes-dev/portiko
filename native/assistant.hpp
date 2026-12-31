@@ -104,7 +104,7 @@ std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogBut
                             .trimmed()
                             .section('\r', -1)
                             .section('\n', -1);
-        if (progress.startsWith("Bloodfile setup failed.") || progress == "Setup cancelled.")
+        if (progress.startsWith("Portiko setup failed.") || progress == "Setup cancelled.")
             installer->setProperty("diagnostic", progress);
         if (!progress.isEmpty())
             status->setText(status->fontMetrics().elidedText(progress, Qt::ElideMiddle, 460));

@@ -17,10 +17,26 @@ for name in blood make curl sudo; do
     chmod +x "$work/shim/$name"
 done
 
-./install.sh --offline --prefix "$HOME/with spaces"
-"$HOME/with spaces/bin/bloodfile" --version
+dest="$HOME/with spaces"
+mkdir -p "$dest/bin"
+echo "unrelated" > "$dest/bin/portiko"
+if ./install.sh --offline --prefix "$dest" >"$work/log" 2>&1; then exit 1; fi
+grep -Fx "unrelated" "$dest/bin/portiko"
+rm "$dest/bin/portiko"
+./install.sh --offline --prefix "$dest"
+"$dest/bin/portiko" --version | grep '^Portiko '
+test "$dest/bin/portiko" -ef "$dest/bin/bloodfile"
+launcher="$dest/share/applications/bloodfile.desktop"
+grep -Fx 'Name=Portiko' "$launcher"
+grep -Fx 'Icon=portiko' "$launcher"
+grep -Fx "Exec=\"$dest/bin/portiko\" %f" "$launcher"
+icons="$dest/share/icons/hicolor"
+cmp assets/portiko/portiko.svg "$icons/scalable/apps/portiko.svg"
+for size in 16 22 32 48 64 128 256 512 1024; do
+    cmp "assets/portiko/portiko-$size.png" "$icons/${size}x${size}/apps/portiko.png"
+done
 if command -v desktop-file-validate >/dev/null; then
-    desktop-file-validate "$HOME/with spaces/share/applications/bloodfile.desktop"
+    desktop-file-validate "$launcher"
 fi
 test ! -e "$config"
 test ! -e "$XDG_DATA_HOME/bloodfile"

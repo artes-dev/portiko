@@ -170,4 +170,4 @@ if __name__ == "__main__":
         else:
             sys.exit("Usage: setup-ai [--paths]")
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
-        sys.exit(f"Bloodfile setup failed. {exc}")
+        sys.exit(f"Portiko setup failed. {exc}")

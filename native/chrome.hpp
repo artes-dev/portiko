@@ -121,8 +121,8 @@ struct FileRow : QStyledItemDelegate {
                        rect.height() - 2);
             p->setRenderHint(QPainter::Antialiasing);
             p->setPen(Qt::NoPen);
-            p->setBrush(selected ? (lightTheme ? QColor("#dbf4ef") : QColor("#193939"))
-                                 : (lightTheme ? QColor("#f1f6f9") : QColor("#1b222a")));
+            p->setBrush(selected ? (lightTheme ? QColor("#eee6fb") : QColor("#322b45"))
+                                 : (lightTheme ? QColor("#f4f1fa") : QColor("#24252e")));
             p->drawRoundedRect(pill, 6, 6);
             if (selected)
                 p->fillRect(QRect(3, pill.top(), 3, pill.height()), QColor(accent));
@@ -132,10 +132,8 @@ struct FileRow : QStyledItemDelegate {
             opt.icon.paint(p, rect.left(), rect.center().y() - 11, 22, 22);
             rect.adjust(32, 0, 0, 0);
         }
-        if (selected && i.column() == 0)
-            opt.font.setWeight(QFont::DemiBold);
         p->setFont(opt.font);
-        p->setPen(selected && i.column() != 1 ? QColor(lightTheme ? "#061817" : "#f5fbfa")
+        p->setPen(selected && i.column() != 1 ? QColor(lightTheme ? "#1c112c" : "#fcfaff")
                                               : opt.palette.color(QPalette::Text));
         p->drawText(rect, opt.displayAlignment | Qt::TextSingleLine,
                     QFontMetrics(opt.font).elidedText(opt.text, Qt::ElideMiddle, rect.width()));
@@ -151,9 +149,9 @@ struct FileHeader : QHeaderView {
     void paintSection(QPainter *p, const QRect &rect, int column) const override {
         p->save();
         p->setClipRect(rect);
-        p->fillRect(rect, QColor(lightTheme ? "#f5f7f9" : "#191e24"));
+        p->fillRect(rect, QColor(lightTheme ? "#f5f7f9" : "#191d22"));
         p->fillRect(rect.left(), rect.bottom(), rect.width(), 1,
-                    QColor(lightTheme ? "#e3e7ec" : "#393f48"));
+                    QColor(lightTheme ? "#e3e7ec" : "#454951"));
         auto title = model()->headerData(column, Qt::Horizontal).toString();
         bool sorted = isSortIndicatorShown() && sortIndicatorSection() == column;
         bool right = column == 3;
@@ -163,7 +161,7 @@ struct FileHeader : QHeaderView {
             text.adjust(space, 0, 0, 0);
         else
             text.adjust(0, 0, -space, 0);
-        auto fg = lightTheme ? "#283447" : "#d6dbe3";
+        auto fg = lightTheme ? "#283447" : "#e5e6ec";
         p->setPen(QColor(fg));
         title = fontMetrics().elidedText(title, Qt::ElideRight, text.width());
         p->drawText(text, Qt::AlignVCenter | (right ? Qt::AlignRight : Qt::AlignLeft), title);

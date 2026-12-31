@@ -13,7 +13,7 @@ from PIL import Image
 root = Path(__file__).resolve().parents[1]
 x = display.Display().screen().root
 apps = {
-    "Bloodfile": [str(root / "build/bloodfile")],
+    "Portiko": [str(root / "build/bloodfile")],
     "Dolphin": ["dolphin", "--new-window"],
 }
 
@@ -37,7 +37,7 @@ def sample(title, folder, target=None):
                     try:
                         if (
                             w.get_attributes().map_state == X.IsViewable
-                            and (w.get_wm_class() or [""])[-1].lower() == title.lower()
+                            and (w.get_wm_class() or [""])[-1].lower() == Path(apps[title][0]).name.lower()
                             and w.get_geometry().width > 500
                         ):
                             win = w
@@ -48,7 +48,7 @@ def sample(title, folder, target=None):
                 if target is None:
                     time.sleep(1.0)
                 g = win.get_geometry()
-                left, bottom = (216, 25) if title == "Bloodfile" else (204, 25)
+                left, bottom = (216, 25) if title == "Portiko" else (204, 25)
                 if target is None:
                     data = win.get_image(
                         0, 0, g.width, g.height, X.ZPixmap, 0xFFFFFFFF

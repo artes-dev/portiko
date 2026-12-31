@@ -15,11 +15,11 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
     if cmd == "--inventory" { return inventory()? }
     if cmd == "--answer" && args.len() >= 2 { return answer(args[1], (args.get_cloned(2) ?? "") == "h")? }
     if cmd == "--version" {
-        std.sys.Stdio.write_out("Bloodfile 0.1.0\n")?
+        std.sys.Stdio.write_out("Portiko 0.1.0\n")?
         return 0
     }
     if cmd == "--help" {
-        std.sys.Stdio.write_out("Usage: bloodfile [DIRECTORY]\n")?
+        std.sys.Stdio.write_out("Portiko file manager\nUsage: portiko [DIRECTORY]\n")?
         return 0
     }
     if cmd == "--scan" && args.len() >= 2 {

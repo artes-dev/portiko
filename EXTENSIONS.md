@@ -1,6 +1,6 @@
-# Writing Bloodfile extensions
+# Writing Portiko extensions
 
-Bloodfile supports two executable interfaces. Pick the one that matches when your code should run.
+Portiko supports two executable interfaces. Pick the one that matches when your code should run.
 
 | Interface | Trigger | Input on stdin | Output on stdout |
 | --- | --- | --- | --- |
@@ -9,7 +9,7 @@ Bloodfile supports two executable interfaces. Pick the one that matches when you
 
 Both interfaces launch a process directly with no arguments and close stdin after writing the input. Read until EOF. Use any language that supports standard streams. A script needs an executable bit and a working shebang. Keep logs out of stdout.
 
-**Install only trusted code.** Extensions run with your user account's permissions, including access to files and the network. Bloodfile removes `BLOODFILE_API_KEY` from its environment. Other environment variables can reach extensions. The preview widget blocks external resources, but the extension process itself is unsandboxed. Never pass filenames or document contents to a shell.
+**Install only trusted code.** Extensions run with your user account's permissions, including access to files and the network. Portiko removes `BLOODFILE_API_KEY` from its environment. Other environment variables can reach extensions. The preview widget blocks external resources, but the extension process itself is unsandboxed. Never pass filenames or document contents to a shell.
 
 ## Menu actions
 
@@ -24,7 +24,7 @@ import sys
 
 request = json.load(sys.stdin)
 if request.get("version") != 1:
-    sys.exit("Unsupported Bloodfile protocol")
+    sys.exit("Unsupported Portiko protocol")
 names = request["selection"]
 print(f"{len(names)} selected in {request['directory']}")
 for name in names:
@@ -43,7 +43,7 @@ Select a few files, open **Extensions → List selection**, check the executable
 
 ### Discovery and protocol v1
 
-Bloodfile scans the directory `plugins/` beside its actual executable first, then the user directory above. Each directly contained, visible, executable regular file becomes an action named after its filename. Symlinks and subdirectories are skipped. User actions require no manifest.
+Portiko scans the directory `plugins/` beside its actual executable first, then the user directory above. Each directly contained, visible, executable regular file becomes an action named after its filename. Symlinks and subdirectories are skipped. User actions require no manifest.
 
 ```json
 {"version":1,"directory":"/home/me/project","selection":["README.md","notes/a b.md"]}
@@ -55,7 +55,7 @@ Bloodfile scans the directory `plugins/` beside its actual executable first, the
 | `directory` | Absolute path of the active folder. Use this as the base for file operations. The process working directory is unspecified. |
 | `selection` | Array of relative names. Recursive search can supply nested paths. An empty array means nothing is selected. Each extension defines its own empty-selection behavior. |
 
-Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Confirming the extension allows it to run. Bloodfile's batch review, collision checks and undo do not apply to extension writes.
+Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Confirming the extension allows it to run. Portiko's batch review, collision checks and undo do not apply to extension writes.
 
 Exit zero to display UTF-8 plain text. Empty output displays “No output”. A short stderr message on success appears in the status area. On failure, exit nonzero and describe the problem on stderr. Keep stdout within **4 MiB** and finish within **30 seconds**. Exceeding these limits can terminate the process. There is no streaming results UI.
 
@@ -92,10 +92,10 @@ chmod 755 build/plugins/inspectors/lines
 sample=$(mktemp -d)
 printf 'alpha\n<b>literal</b>\n' > "$sample/example.lines"
 build/plugins/inspectors/lines < "$sample/example.lines"
-./build/bloodfile "$sample"
+./build/portiko "$sample"
 ```
 
-Select `example.lines` and press **F11** if the inspector is closed. The preview should show a two-line heading count and the literal text `<b>literal</b>`. Switch to **Source** to compare. Toggle **Extensions → Line count inspector** to test the fallback. **Settings → Inspector** controls all text previews. Restart Bloodfile to discover changed manifests.
+Select `example.lines` and press **F11** if the inspector is closed. The preview should show a two-line heading count and the literal text `<b>literal</b>`. Switch to **Source** to compare. Toggle **Extensions → Line count inspector** to test the fallback. **Settings → Inspector** controls all text previews. Restart Portiko to discover changed manifests.
 
 ### Manifest and renderer contract
 

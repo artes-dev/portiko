@@ -10,7 +10,7 @@ static void expect(bool ok, const char *message) {
 static void edit(Window &window, std::function<void(QWidget *)> change, bool save = true) {
     QTimer::singleShot(0, [&] {
         auto dialog = QApplication::activeModalWidget();
-        expect(dialog && dialog->windowTitle() == "Bloodfile settings", "Settings did not open");
+        expect(dialog && dialog->windowTitle() == "Settings", "Settings did not open");
         change(dialog);
         auto buttons = dialog->findChild<QDialogButtonBox *>();
         buttons->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel)->click();
@@ -189,8 +189,9 @@ int main(int argc, char **argv) {
         qputenv(name, root.path().toUtf8());
     QApplication app(argc, argv);
     app.setApplicationName("Bloodfile");
+    app.setApplicationDisplayName("Portiko");
     app.setOrganizationName("Bloodfile");
-    app.setStyle(new BloodfileStyle);
+    app.setStyle(new PortikoStyle);
     app.setQuitOnLastWindowClosed(false);
     setApplicationTheme(false);
     QDir dir(root.filePath("files"));

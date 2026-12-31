@@ -1,10 +1,10 @@
-# Installing Bloodfile
+# Installing Portiko
 
 From a source checkout or an extracted release archive, run this as your regular user.
 
 ```sh
 ./install.sh
-~/.local/bin/bloodfile ~/Downloads
+~/.local/bin/portiko ~/Downloads
 ```
 
 If your system is missing packages, run `./install.sh --install-deps` instead. This asks Pacman (CachyOS or Arch), APT (Debian or Ubuntu) or DNF (Fedora) to install the required packages before continuing. Only that package manager step uses sudo. Use an up-to-date distribution with glibc and Qt 6.
@@ -24,9 +24,11 @@ A fresh installation includes a CPU version of **llama.cpp** and **MiniCPM5-2B Q
 
 Rerun the installer to upgrade. Without `--local-ai`, it preserves existing provider choices, including Offline and Cloud. To enable local inference later, open Settings, select **On-device GGUF**, click **Set up local AI** and save. You can also choose your own executable and compatible GGUF in that panel.
 
-If a download fails, Bloodfile remains installed. Retry from Settings or run `./install.sh --local-ai` again. For diagnostics, `~/.local/lib/bloodfile/setup-ai --paths` provisions the files and prints the two paths without changing settings. A pre-existing model with a different checksum is left alone. Move it aside or select it manually if it is your own model.
+If a download fails, Portiko remains installed. Retry from Settings or run `./install.sh --local-ai` again. For diagnostics, `~/.local/lib/bloodfile/setup-ai --paths` provisions the files and prints the two paths without changing settings. A pre-existing model with a different checksum is left alone. Move it aside or select it manually if it is your own model.
 
-The installer adds an application launcher and leaves the default folder handler in place. To opt in, save the output of `xdg-mime query default inode/directory`, run `xdg-mime default bloodfile.desktop inode/directory` and query it again. To revert, use your original desktop ID in the same command.
+The launcher appears as **Portiko**. Upgrading from Bloodfile keeps the `bloodfile` command as an alias, the `bloodfile.desktop` ID and the existing settings, model and plugin directories. No migration is required.
+
+The installer leaves the default folder handler in place. To opt in, save the output of `xdg-mime query default inode/directory`, run `xdg-mime default bloodfile.desktop inode/directory` and query it again. To revert, use your original desktop ID in the same command.
 
 ### Requirements and storage
 
@@ -49,8 +51,8 @@ Run `make bundle` on your target distro to build generic-CPU binaries in a clean
 
 ```sh
 make bundle
-(cd build && sha256sum -c bloodfile-*.tar.gz.sha256)
-bash tests/install.sh build/bloodfile-*.tar.gz
+(cd build && sha256sum -c portiko-*.tar.gz.sha256)
+bash tests/install.sh build/portiko-*.tar.gz
 ```
 
 The archive test uses a disposable home and blocks network downloads. Set `BLOODFILE_ARTIFACT_DIR` to include the full local AI setup in the test. For distro packaging, `make install PREFIX=/usr DESTDIR=/absolute/staging/path` stages application files without downloading AI resources or writing user preferences.

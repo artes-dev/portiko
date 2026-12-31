@@ -26,7 +26,7 @@ int bf_desktop(const char *folder) {
     void *handle = dlopen(file, RTLD_NOW | RTLD_GLOBAL);
     int (*run)(const char *) = handle ? dlsym(handle, "bf_run") : NULL;
     if (!run) {
-        fprintf(stderr, "Bloodfile: %s\n", dlerror());
+        fprintf(stderr, "Portiko: %s\n", dlerror());
         return 1;
     }
     return run(folder);

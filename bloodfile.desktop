@@ -1,8 +1,9 @@
 [Desktop Entry]
-Name=Bloodfile
+Name=Portiko
+GenericName=File Manager
 Comment=Explore files, inspect Git changes and plan batch edits
-Exec=bloodfile %f
-Icon=bloodfile
+Exec=portiko %f
+Icon=portiko
 Type=Application
 Terminal=false
 Categories=System;FileTools;FileManager;

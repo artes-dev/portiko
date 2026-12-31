@@ -18,7 +18,7 @@ void startSession(QString start) {
 }
 
 void updateAddress() {
-    setWindowTitle((prefs.value("fullTitle", false).toBool() ? path : labelOf(path)) + " — Bloodfile");
+    setWindowTitle((prefs.value("fullTitle", false).toBool() ? path : labelOf(path)) + " — Portiko");
     location->setText(path);
     address->setCurrentIndex(prefs.value("editablePath", false).toBool());
     crumbsForPath();
@@ -75,7 +75,7 @@ void settings(bool assistantPage = false) {
         return;
     }
     QDialog dlg(this);
-    dlg.setWindowTitle("Bloodfile settings");
+    dlg.setWindowTitle("Settings");
     dlg.resize(774, 544);
     auto outer = column(&dlg, 20);
     outer->setSpacing(16);

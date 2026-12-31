@@ -30,7 +30,7 @@ void say(QString text) {
     notice->setToolTip(text.toHtmlEscaped());
 }
 void problem(QString text) {
-    QMessageBox box(QMessageBox::Warning, "Bloodfile", "", QMessageBox::Ok, this);
+    QMessageBox box(QMessageBox::Warning, "Portiko", "", QMessageBox::Ok, this);
     box.setTextFormat(Qt::PlainText);
     box.setText(text.left(2000));
     box.exec();

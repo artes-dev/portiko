@@ -112,7 +112,7 @@ struct Files : QAbstractTableModel {
                 return QColor(accent);
             }
             if (c > 1 || e.name.startsWith('.'))
-                return QColor(lightTheme ? "#283447" : "#d6dbe3");
+                return QColor(lightTheme ? "#283447" : "#e5e6ec");
         }
         if (role == Qt::FontRole && c) {
             QFont f = QApplication::font();
