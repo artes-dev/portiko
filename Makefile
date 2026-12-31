@@ -1,6 +1,6 @@
 CXX ?= c++
 RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
-QT := Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent Qt6DBus
+QT := Qt6Widgets Qt6Svg Qt6Concurrent Qt6DBus
 CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++20 -fPIC -Wall -Wextra -fvisibility=hidden
 TARGET := build/bloodfile
@@ -57,8 +57,6 @@ packages:
 
 .PHONY: bundled
 bundled: $(MD) $(MD).json | build
-	install -Dm755 scripts/setup-ai build/setup-ai
-	install -Dm644 scripts/bootstrap.py build/bootstrap.py
 	install -Dm755 "plugins/Storage breakdown" "build/plugins/Storage breakdown"
 	install -Dm644 "plugins/Storage breakdown.json" "build/plugins/Storage breakdown.json"
 	install -m755 $(addprefix plugins/bundled/,$(TOOLS)) build/plugins/

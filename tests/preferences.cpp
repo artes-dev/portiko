@@ -30,61 +30,6 @@ static void loaded(Window &window) {
 #include "bundled_checks.hpp"
 #include "rename_checks.hpp"
 
-static void testAnswers(const QString &base) {
-    QSettings().clear();
-    QDir dir(base + "/Questions");
-    for (auto sub : {"Inter/static", "Empty", "Sample", "SAMPLE"})
-        expect(dir.mkpath(sub), "Cannot create question fixture");
-    for (auto name : {"Inter/a.ttf", "Inter/b.otf", "Inter/license.txt", "Inter/about.txt",
-                      "Inter/static/nested.ttf", "unrelated.pdf"})
-        expect(QFile(dir.filePath(name)).open(QFile::WriteOnly), "Cannot make a test file");
-    Window w(dir.path());
-    w.show();
-    loaded(w);
-    auto ask = [&](QString prompt) {
-        w.prompt->setFocus();
-        w.prompt->setText(prompt);
-        QTest::keyClick(w.prompt, Qt::Key_Return);
-        expect(QTest::qWaitFor([&] { return !w.thinking && w.answerBox->isVisible(); }, 5000),
-               "No inline reply");
-        expect(w.answerText->textFormat() == Qt::PlainText && !w.prompt->isReadOnly(), "Invalid reply UI");
-        return w.answerText->text();
-    };
-    const QString expected = "Inter contains 2 font files, 2 text files and a subfolder.";
-    w.selectNames({"unrelated.pdf"});
-    expect(ask("what is in the folder Inter?") == expected && w.selection() == QStringList{"unrelated.pdf"},
-           "Question ignored its target or changed the selection");
-    for (auto button : w.answerBox->findChildren<QPushButton *>())
-        if (button->accessibleName() == "Copy reply")
-            button->click();
-    expect(QApplication::clipboard()->text() == expected, "Reply was not copied");
-    QTest::keyClick(w.prompt, Qt::Key_Escape);
-    expect(!w.answerBox->isVisible(), "Escape did not dismiss reply");
-    w.selectNames({"Inter"});
-    expect(ask("What's in the selected folder?") == expected, "Wrong selection summary");
-    w.filter->setText("Empty");
-    expect(ask("What's inside inter?") == expected, "Quick filter changed folder scope");
-    w.filter->clear();
-    expect(ask("What's in sample?").contains("capitalization"), "Ambiguous target guessed");
-    expect(ask("What's in Sample?") == "Sample is empty.", "Exact case did not win");
-    expect(ask("What's in ../?").contains("couldn't find"), "Outside target accepted");
-    w.list->clearSelection();
-    expect(ask("find .jpg").contains("couldn't find"), "Empty search reply missing");
-    expect(ask("find .pdf").contains("one match") && w.selection() == QStringList{"unrelated.pdf"},
-           "Find reply lost the selection");
-    // Even a cloud profile without credentials can answer these questions entirely locally.
-    w.prefs.setValue("mode", 3);
-    expect(ask("How many files are in Inter?") == "Inter contains 4 files.", "Count requested a provider");
-    w.askFiles();
-    w.navigate(dir.filePath("Empty"));
-    loaded(w);
-    expect(QTest::qWaitFor([&] { return !w.thinking; }, 5000) && !w.answerBox->isVisible(),
-           "Reply leaked across folders");
-    expect(ask("What's here?") == "Empty is empty.", "Empty current folder not described");
-    w.close();
-    puts("Folder questions, selection, copy, local routing and stale replies passed");
-}
-
 static void testGrid(const QString &base) {
     QSettings().clear();
     QDir dir(base);
@@ -216,7 +161,7 @@ int main(int argc, char **argv) {
     w.show();
     loaded(w);
     expect(w.sorted.rowCount() == 3 && w.list->isColumnHidden(5), "Wrong default visibility");
-    expect(!w.preview && !w.manager, "Unused inspector or network client initialized at startup");
+    expect(!w.preview, "Unused inspector initialized at startup");
     {
         QAbstractItemModelTester tester(&w.sorted, QAbstractItemModelTester::FailureReportingMode::Fatal);
         expect(w.selectNames({"file10.md", "file2.md"}), "Cannot select files for filtering");
@@ -332,19 +277,6 @@ int main(int argc, char **argv) {
     w.addTab(dir.path());
     loaded(w);
     w.list->sortByColumn(5, Qt::DescendingOrder);
-    if (qEnvironmentVariableIsSet("BF_TEST_SETUP")) {
-        edit(w, [](QWidget *dlg) {
-            dlg->findChild<QComboBox *>("provider")->setCurrentIndex(1);
-            auto save = dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save);
-            dlg->findChild<QPushButton *>("provision")->click();
-            expect(!save->isEnabled(), "Setup must finish before saving");
-            expect(QTest::qWaitFor([&] { return save->isEnabled(); }, 60000), "Setup timed out");
-            expect(QFileInfo(dlg->findChild<QLineEdit *>("server")->text()).isExecutable() &&
-                       QFileInfo(dlg->findChild<QLineEdit *>("gguf")->text()).isFile(),
-                   "Setup failed");
-        });
-        expect(w.mode() == 1, "Managed model not saved");
-    }
     w.close();
     Window next({});
     expect(!next.preview->wordWrap->isChecked() &&
@@ -376,7 +308,6 @@ int main(int argc, char **argv) {
     testDesign(root.path());
     testExtensions(root.path());
     testBundled(root.path());
-    testAnswers(root.path());
     testGrid(root.path());
     testRename(root.path());
     testSidebar(root.path());

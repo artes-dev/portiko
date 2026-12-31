@@ -40,7 +40,6 @@ void updateHidden() {
     }
     const int scroll = active()->verticalScrollBar()->value();
     ++generation;
-    answerBox->hide();
     refilter(filter->text());
     active()->verticalScrollBar()->setValue(scroll);
     if (notice->text() == "No items here" || notice->text().isEmpty())
@@ -338,12 +337,6 @@ QProcess *job(QStringList args, QByteArray data, Reply success, std::function<vo
     auto p = new QProcess(this);
     p->setProgram(program.isEmpty() ? bin : program);
     p->setArguments(args);
-    // Normally removed when the main window takes ownership of the key.
-    if (qEnvironmentVariableIsSet("BLOODFILE_API_KEY")) {
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.remove("BLOODFILE_API_KEY");
-        p->setProcessEnvironment(env);
-    }
     auto finish = [=, this](bool ok) {
         if (p->property("done").toBool())
             return;
@@ -388,7 +381,6 @@ void cancel(QProcess *&p) {
 void load(bool keep = false, int scroll = 0) {
     ++generation;
     connecting = false;
-    answerBox->hide();
     reload.stop();
     cancel(scanner);
     cancel(gitStatus);
@@ -562,13 +554,11 @@ void closeEvent(QCloseEvent *event) override {
         other->cancel(other->pdfWorker);
         other->cancel(other->scanner);
         other->cancel(other->gitStatus);
-        other->stopLocal();
     }
     flushView();
     prefs.setValue("geometry", saveGeometry());
     cancel(pdfWorker);
     cancel(scanner);
     cancel(gitStatus);
-    stopLocal();
     event->accept();
 }

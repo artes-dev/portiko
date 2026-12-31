@@ -86,7 +86,7 @@ void openSplit(const QString &folder, Window *from) {
 void closeSplit(bool keepRight = false) {
     if (!other)
         return;
-    if (other->mutation || other->thinking || (keepRight && (mutation || thinking))) {
+    if (other->mutation || (keepRight && mutation)) {
         say("Wait for the current operation to finish");
         return;
     }
@@ -103,7 +103,6 @@ void closeSplit(bool keepRight = false) {
     closing->cancel(closing->pdfWorker);
     closing->cancel(closing->scanner);
     closing->cancel(closing->gitStatus);
-    closing->stopLocal();
     closing->hide();
     closing->deleteLater();
     if (keepRight) {

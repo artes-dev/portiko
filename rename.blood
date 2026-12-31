@@ -2,7 +2,7 @@ namespace bloodfile
 
 @derive(std.Json)
 priv struct Request {
-    intent: Intent
+    intent: EditOptions
     files: Vec<str>
 }
 
@@ -29,6 +29,7 @@ priv fn compare(a: Candidate, b: Candidate, order: str, reverse: bool) -> Orderi
         "created" => x.btime_sec.cmp(y.btime_sec).then(x.btime_nsec.cmp(y.btime_nsec))
         "modified" => x.mtime_sec.cmp(y.mtime_sec).then(x.mtime_nsec.cmp(y.mtime_nsec))
         "size" => x.size.cmp(y.size)
+        "name" => std.text.cmp(a.name, b.name)
         _ => .Equal
     }
     let tie = std.text.cmp(a.name, b.name)
@@ -38,7 +39,7 @@ priv fn compare(a: Candidate, b: Candidate, order: str, reverse: bool) -> Orderi
 priv fn preview(dir: std.os.DirFd, req: Request) -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
     let i = req.intent
     if !["number", "prefix", "suffix", "replace", "lowercase", "find"].to_vec().contains(i.action) {
-        return error("Try “number files by creation date”, “find .pdf”, “prefix 2026-” or “replace old with new”.")
+        return error("Unknown batch operation")
     }
     if !["created", "modified", "size", "name"].to_vec().contains(i.order) { return error("Unknown ordering") }
     if ["prefix", "suffix", "replace"].to_vec().contains(i.action) && i.text.is_empty() { return error("Missing text") }

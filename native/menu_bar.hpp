@@ -58,6 +58,9 @@ void populateMenuBar(QMenu &m, const QString &location) {
                     [this, names] { copyLocation(names); });
         m.addSeparator();
         m.addAction("Select all\tCtrl+A", this, [this] { active()->selectAll(); });
+        m.addAction("Batch rename…\tCtrl+Shift+R", this, [this] {
+             batchRename();
+         })->setEnabled(!readOnlyLocation() && search.isEmpty());
         if (!undo.isEmpty())
             m.addAction("Undo batch rename\tCtrl+Z", this, [this] { undoBatch(); });
     } else if (location == "view") {

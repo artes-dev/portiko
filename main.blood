@@ -14,7 +14,6 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
     let cmd = args.get_cloned(0) ?? ""
     if cmd == "--inventory" { return inventory()? }
     if cmd == "--duplicates" { return duplicates()? }
-    if cmd == "--answer" && args.len() >= 2 { return answer(args[1], (args.get_cloned(2) ?? "") == "h")? }
     if cmd == "--version" {
         std.sys.Stdio.write_out("Portiko 0.1.1\n")?
         return 0
@@ -26,22 +25,14 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
     if cmd == "--scan" && args.len() >= 2 {
         return scan(args[1], args.get_cloned(2) ?? "", args.get_cloned(3) ?? "")?
     }
-    if cmd == "--instructions" {
-        std.sys.Stdio.write_out(instructions)?
-        return 0
-    }
     if (cmd == "--git" || cmd == "--op") && args.len() == 2 {
         let body = std.sys.Stdio.read_all_bytes(16777216)?.to_str() ?? ""
         let a = std.json.decode<Action>(body) catch { std.json.Bad { .. } => { return error("Invalid request") } }
         if cmd == "--git" { return git(args[1], a)? }
         return operation(args[1], a)?
     }
-    if cmd == "--plan" || cmd == "--apply" || cmd == "--offline" {
+    if cmd == "--plan" || cmd == "--apply" {
         let body = std.sys.Stdio.read_all_bytes(67108864)?.to_str() ?? ""
-        if cmd == "--offline" {
-            std.sys.Stdio.write_out(std.json.encode(offline(body)))?
-            return 0
-        }
         return edits(cmd, args.get_cloned(1) ?? "", body)?
     }
     if cmd.starts_with("--") { return error("Unknown command or missing argument") }

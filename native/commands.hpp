@@ -19,10 +19,7 @@ void shortcuts() {
         filter->setFocus();
         filter->selectAll();
     });
-    bind("Ctrl+K", [this] {
-        prompt->setFocus();
-        prompt->selectAll();
-    });
+    bind("Ctrl+Shift+R", [this] { batchRename(); });
     bind("Ctrl+H", [this] { toggleHidden(); });
     bind("F5", [this] { load(true); });
     bind("Ctrl+R", [this] { load(true); });
@@ -46,8 +43,6 @@ void shortcuts() {
             address->setCurrentIndex(0);
         else if (location->hasFocus())
             location->setText(currentFolder());
-        else if (answerBox->isVisible())
-            answerBox->hide();
         else if (!filter->text().isEmpty())
             filter->clear();
         else if (connecting) {
@@ -98,7 +93,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         if (obj == crumbs && !path.isEmpty()) {
             crumbRefresh.start();
         }
-        if (obj == filter || obj == prompt)
+        if (obj == filter)
             positionKeycaps();
         if (obj == placeScroll->viewport())
             resizePlaces();
@@ -224,7 +219,7 @@ void keyboardHelp() {
             "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
             "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl++ / "
             "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
-            "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nF3   Toggle split view\nShift+F10   Context "
+            "  Hidden files\nCtrl+Shift+R   Batch rename\nCtrl+,   Settings\nF3   Toggle split view\nShift+F10   Context "
             "menu\nCtrl+Shift+P   "
             "Actions\nCtrl+Shift+E   Extensions\nCtrl+M   Menu bar\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
@@ -313,7 +308,9 @@ void renameSelected() {
     renameDelay.stop();
     auto view = active();
     const auto selected = view->selectionModel()->selectedRows();
-    if (selected.size() != 1 || !search.isEmpty()) {
+    if (selected.size() > 1)
+        return batchRename();
+    if (selected.isEmpty() || !search.isEmpty()) {
         say("Select one item in the current folder");
         return;
     }

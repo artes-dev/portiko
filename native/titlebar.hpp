@@ -1,20 +1,8 @@
-void updateProvider() {
-    engine->setText(modeLabel() + "  ");
-    const auto color = mode() == 0 ? muted : mode() == 3 ? blue : lightTheme ? "#138637" : "#69ee60";
-    providerDot->setStyleSheet(QString("background:%1;border-radius:4px;").arg(color));
-    providerDot->setToolTip(mode() == 0   ? "Offline commands"
-                            : mode() == 3 ? "Cloud provider"
-                                          : "Local provider");
-}
 void positionKeycaps() {
     clearFilter->setVisible(!filter->text().isEmpty());
     filterKey->setVisible(filter->text().isEmpty() && filter->width() > 148);
     filterKey->adjustSize();
     filterKey->move(filter->width() - filterKey->width() - 8, (filter->height() - filterKey->height()) / 2);
-    askKey->adjustSize();
-    auto x = prompt->fontMetrics().horizontalAdvance(prompt->placeholderText()) + 26;
-    askKey->setVisible(prompt->text().isEmpty() && prompt->width() > x + askKey->width() + 8);
-    askKey->move(x, (prompt->height() - askKey->height()) / 2);
 }
 void toggleMaximized() {
     auto host = window();

@@ -1,10 +1,7 @@
 #include <QtWidgets>
 #include <optional>
-#include <sys/prctl.h>
 #include <sys/xattr.h>
-#include <csignal>
 #include <QtConcurrent>
-#include <QtNetwork>
 #include <QSvgRenderer>
 #include <QtEndian>
 #include "style.hpp"
@@ -98,38 +95,31 @@ struct Window : QWidget {
     QString path, remote, search, branchName, undoFolder;
     bool connecting = false;
     QByteArray undo;
-    QLineEdit *location = new QLineEdit, *filter = new QLineEdit, *prompt = new QLineEdit;
+    QLineEdit *location = new QLineEdit, *filter = new QLineEdit;
     QStackedWidget *address = new QStackedWidget;
     QWidget *crumbs = new QWidget;
     QVector<QPushButton *> crumbButtons;
     QFrame *pane = new QFrame;
-    QFrame *answerBox = new QFrame;
-    QLabel *answerText = label("");
     QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = nullptr,
            *details = nullptr;
     DocumentView *preview = nullptr;
-    QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *engine, *peek, *send;
+    QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *peek;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
     QTimer reload, previewDelay, crumbRefresh;
     QTimer renameDelay;
     QPersistentModelIndex pressedName;
     bool nameWasSelected = false;
-    QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
-    std::optional<QNetworkAccessManager> manager;
-    int generation = 0, previewId = 0, requestGeneration = 0;
-    bool hidden = false, singleClick = false, mutation = false, thinking = false;
+    QProcess *scanner = nullptr, *gitStatus = nullptr;
+    int generation = 0, previewId = 0;
+    bool hidden = false, singleClick = false, mutation = false;
     QStringList selectedAfter;
-    QString key, serverSecret, envKey;
-    QTimer retire;
-    quint16 localPort = 0;
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
     QList<Extension> inspectors = Extension::inspectors(pluginPath, prefs);
     std::optional<QList<Extension>> actionCache;
     QMenuBar *menuBar = nullptr;
     PortikoWordmark *logo = new PortikoWordmark;
-    QLabel *sparkle = label("");
     QAction *filterIcon = nullptr, *clearFilter = nullptr;
     Window *owner, *other = nullptr;
     bool otherActive = false, showAllPlaces = false, compact = false;
@@ -138,8 +128,7 @@ struct Window : QWidget {
     QScrollArea *placeScroll = new QScrollArea;
     QWidget *identity = new QWidget, *windowButtons = new QWidget;
     QPushButton *maximize = nullptr, *newButton, *terminalButton, *upButton, *refreshButton;
-    QLabel *filterKey = keycap("Ctrl+F", filter), *askKey = keycap("Ctrl+K", prompt),
-           *providerDot = label("");
+    QLabel *filterKey = keycap("Ctrl+F", filter);
     SystemTheme *systemTheme = nullptr;
     bool appliedLight = lightTheme;
     Window(QString start, Window *host = nullptr) : QWidget(host), owner(host) {
@@ -155,18 +144,11 @@ struct Window : QWidget {
                 },
                 this);
         }
-        envKey = owner ? owner->envKey : qEnvironmentVariable("BLOODFILE_API_KEY");
-        if (owner)
-            key = owner->key;
-        else
+        // Never pass a legacy credential inherited from a previous installation to extensions.
+        if (!owner)
             qunsetenv("BLOODFILE_API_KEY");
         saveView.setSingleShot(true);
         connect(&saveView, &QTimer::timeout, this, &Window::flushView);
-        retire.setSingleShot(true);
-        connect(&retire, &QTimer::timeout, this, [this] {
-            if (!thinking)
-                stopLocal();
-        });
         setMinimumSize(owner ? 400 : 870, 540);
         if (!owner)
             resize(1280, 800);
@@ -398,57 +380,9 @@ struct Window : QWidget {
         split->setStretchFactor(1, 0);
         auto footerBar = new QWidget;
         footerBar->setObjectName("footer");
-        auto footer = column(footerBar);
-        footer->setContentsMargins(14, 11, 14, 6);
-        footer->setSpacing(8);
         layout->addWidget(footerBar);
-        footer->addWidget(answerBox);
-        answerBox->setObjectName("answer");
-        answerBox->hide();
-        auto response = row(answerBox);
-        response->setContentsMargins(14, 7, 8, 7);
-        answerText->setWordWrap(true);
-        answerText->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-        answerText->setAccessibleName("Assistant reply");
-        response->addWidget(answerText, 1);
-        auto copyAnswer = button("copy", "", "Copy reply", [this] {
-            QApplication::clipboard()->setText(answerText->text());
-            say("Reply copied");
-        });
-        auto dismiss = button("close", "", "Dismiss reply  Esc", [this] { answerBox->hide(); });
-        for (auto control : {copyAnswer, dismiss}) {
-            control->setFocusPolicy(Qt::TabFocus);
-            response->addWidget(control);
-        }
-        auto ask = new QFrame;
-        ask->setObjectName("ask");
-        ask->setFixedHeight(45);
-        footer->addWidget(ask);
-        auto line = row(ask);
-        line->setContentsMargins(11, 0, 5, 0);
-        sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
-        line->addWidget(sparkle);
-        prompt->setPlaceholderText("Ask about files or describe a batch edit…");
-        prompt->setMaxLength(2048);
-        prompt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        line->addWidget(prompt, 1);
-        prompt->installEventFilter(this);
-        line->addWidget(providerDot);
-        providerDot->setFixedSize(9, 9);
-        line->addWidget(engine =
-                            button("down", modeLabel(), "Assistant provider", [this] { settings(true); }));
-        engine->setLayoutDirection(Qt::RightToLeft);
-        updateProvider();
-        line->addSpacing(5);
-        line->addWidget(
-            send = button(
-                "arrow", "", "Ask or preview  Enter", [this] { askFiles(); }, "primary", primaryInk));
-        send->setFixedSize(46, 33);
-        footer->addWidget(divider());
-        auto statusBar = new QWidget;
-        statusBar->setObjectName("status");
-        auto status = row(statusBar, 4);
-        footer->addWidget(statusBar);
+        auto status = row(footerBar, 4);
+        status->setContentsMargins(14, 5, 14, 6);
         status->addWidget(info);
         info->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         info->setMinimumWidth(35);
@@ -467,13 +401,11 @@ struct Window : QWidget {
         terminalHint->setStyleSheet("padding:3px 1px; font-size:13px;");
         status->addWidget(terminalHint);
         connect(filter, &QLineEdit::textChanged, this, [this] { positionKeycaps(); });
-        connect(prompt, &QLineEdit::textChanged, this, [this] { positionKeycaps(); });
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
         connect(location, &QLineEdit::editingFinished, this, [this] {
             location->setText(currentFolder());
             address->setCurrentIndex(prefs.value("editablePath", false).toBool());
         });
-        connect(prompt, &QLineEdit::returnPressed, this, [this] { askFiles(); });
         connect(filter, &QLineEdit::textChanged, this, [this](QString v) {
             if (!search.isEmpty()) {
                 search.clear();
@@ -550,7 +482,7 @@ struct Window : QWidget {
             const auto symbol = button->property("bfSymbol").toString();
             if (!symbol.isEmpty()) {
                 auto color = button->property("bfAccent").toBool() ? accent : iconInk;
-                button->setIcon(icon(symbol, (button == send || button == newButton) ? primaryInk : color));
+                button->setIcon(icon(symbol, button == newButton ? primaryInk : color));
             }
         }
         for (int i = 0; i < tabs->count(); ++i)
@@ -558,9 +490,7 @@ struct Window : QWidget {
         filterIcon->setIcon(icon("search", muted));
         clearFilter->setIcon(icon("close", muted));
         logo->setTheme(light);
-        sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         newButton->findChild<QLabel *>("newChevron")->setPixmap(icon("down", primaryInk).pixmap(16, 16));
-        updateProvider();
         if (preview)
             preview->setTheme(light);
         const auto ids = list->selectionModel()->selectedRows();
@@ -577,7 +507,7 @@ struct Window : QWidget {
 #include "commands.hpp"
 #include "extension_actions.hpp"
 #include "menu_bar.hpp"
-#include "assistant.hpp"
+#include "batch_rename.hpp"
 #include "preferences.hpp"
 };
 extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder) {

@@ -34,13 +34,13 @@ done
 dest="$HOME/with spaces"
 mkdir -p "$dest/bin"
 echo "unrelated" > "$dest/bin/portiko"
-if ./install.sh --offline --prefix "$dest" >"$work/log" 2>&1; then exit 1; fi
+if ./install.sh --prefix "$dest" >"$work/log" 2>&1; then exit 1; fi
 grep -Fx "unrelated" "$dest/bin/portiko"
 rm "$dest/bin/portiko"
 icons="$dest/share/icons/hicolor"
 mkdir -p "$icons/scalable/apps"
 echo 'old logo' > "$icons/scalable/apps/bloodfile.svg"
-./install.sh --offline --prefix "$dest"
+./install.sh --prefix "$dest"
 cmp LICENSE "$dest/share/licenses/portiko/LICENSE"
 "$dest/bin/portiko" --version | grep '^Portiko '
 test "$dest/bin/portiko" -ef "$dest/bin/bloodfile"
@@ -83,19 +83,18 @@ SH
     grep -Fx 'dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0' "$HOME/refresh"
 )
 
-# A bad download must leave the installer retryable and settings untouched.
-mkdir -p "$work/bad" "$(dirname "$config")"
+# Preserve previous settings and unrelated files on upgrade.
+mkdir -p "$(dirname "$config")" "$prefix/lib/bloodfile"
+printf 'local script' > "$prefix/lib/bloodfile/bootstrap.py"
 printf '[General]\ntheme=light\n\n[Group]\ncustom=true\n' > "$config"
 cp "$config" "$work/original"
-for arch in x64 arm64; do
-    printf 'truncated' > "$work/bad/llama-b10723-bin-ubuntu-$arch.tar.gz"
-done
-if BLOODFILE_ARTIFACT_DIR="$work/bad" ./install.sh >"$work/log" 2>&1; then exit 1; fi
-grep -F 'SHA-256 mismatch' "$work/log"
+./install.sh
 cmp "$config" "$work/original"
-test -z "$(find "$XDG_DATA_HOME/bloodfile" -mindepth 1 -print -quit)"
+test ! -e "$XDG_DATA_HOME/bloodfile"
 "$prefix/bin/bloodfile" --version
-test -x "$prefix/lib/bloodfile/setup-ai"
+test ! -e "$prefix/lib/bloodfile/setup-ai"
+test ! -e "$dest/lib/bloodfile/bootstrap.py"
+grep -Fx 'local script' "$prefix/lib/bloodfile/bootstrap.py"
 test -x "$prefix/lib/bloodfile/plugins/inspectors/markdown"
 cmp "build/plugins/Storage breakdown.json" "$prefix/lib/bloodfile/plugins/Storage breakdown.json"
 test -f plugins/digest.py.json
@@ -106,32 +105,5 @@ for name in archive-inspector.py duplicate-finder git-companion.py image-tools.p
     cmp "build/plugins/$name.json" "$target.json"
 done
 
-printf '[General]\nmode=3\ncloudModel=user-custom\n' > "$config"
-cp "$config" "$work/previous"
-./install.sh
-cmp "$config" "$work/previous"
-
-# Optional full install with the genuine release artifacts seeded by the caller.
-if [[ -n "${BLOODFILE_ARTIFACT_DIR:-}" ]]; then
-    cp "$work/original" "$config"
-    ./install.sh
-    grep -qx 'mode=1' "$config"
-    grep -qx 'theme=light' "$config"
-    grep -qx 'custom=true' "$config"
-    "$prefix/lib/bloodfile/setup-ai" --paths > "$work/paths"
-    mapfile -t files < "$work/paths"
-    test "${#files[@]}" -eq 2
-    test -x "${files[0]}"
-    test -s "${files[1]}"
-    grep -Fx "server=\"${files[0]}\"" "$config"
-    grep -Fx "gguf=\"${files[1]}\"" "$config"
-    cp "$work/previous" "$config"
-    ./install.sh --local-ai
-    grep -qx 'mode=1' "$config"
-    grep -qx 'cloudModel=user-custom' "$config"
-    printf 'other user data' > "${files[1]}"
-    if ./install.sh --local-ai >"$work/log" 2>&1; then exit 1; fi
-    grep -Fx 'other user data' "${files[1]}"
-fi
 test ! -e "$HOME/unexpected"
-echo 'Bundle installation, retry and settings checks passed'
+echo 'Bundle installation, upgrade and settings checks passed'

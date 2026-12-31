@@ -75,7 +75,6 @@ static const QHash<QString, QString> strokes = {
     {"plugin", "M4 4h6a2.6 2.6 0 115 0h5v6a2.6 2.6 0 100 5v5h-6a2.6 2.6 0 10-5 0H4v-5a2.6 2.6 0 110-5z"},
     {"settings", "M4 6h3m4 0h9M4 12h9m4 0h3M4 18h3m4 0h9M11 6a2 2 0 11-4 0 2 2 0 014 0M17 12a2 2 0 11-4 0 "
                  "2 2 0 014 0M11 18a2 2 0 11-4 0 2 2 0 014 0"},
-    {"spark", "M10 3Q10 12 19 12Q10 12 10 21Q10 12 1 12Q10 12 10 3ZM19 2v6M16 5h6"},
     {"arrow", "M4 12h16m-6-6 6 6-6 6"},
     {"link", "M10 7l2-2a5 5 0 017 7l-2 2M14 17l-2 2a5 5 0 01-7-7l2-2M8 16l8-8"},
     {"eye", "M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 11-6 0 3 3 0 016 0"},
@@ -209,8 +208,7 @@ static QString styleSheet(bool light) {
         {"selectedInk", "#fcfaff", "#1c112c"},  {"alternate", "#15191e", "#f7f9fc"},
         {"header", "#191d22", "#f4f7fb"},       {"popup", "#202329", "#ffffff"},
         {"popupHover", "#3b3150", "#eee5fd"},   {"scroll", "#49515a", "#bdcbdc"},
-        {"scrollHover", "#66717b", "#8a9fb7"},  {"askBorder", "#b89adc", "#a484d9"},
-        {"askBg", "#1e2028", "#ffffff"},
+        {"scrollHover", "#66717b", "#8a9fb7"},
     };
     QString sheet = R"(
 * {font-family:"Inter","Noto Sans",sans-serif; font-size:14px; color:@ink@; outline:none; selection-background-color:@selection@; selection-color:@selectedInk@;}
@@ -219,7 +217,7 @@ QWidget#side, #side QLabel, #side QScrollArea, #side QScrollArea QWidget {backgr
 QWidget#side{border:none;}
 QWidget#top, QWidget#identity {background:@top@;border-bottom:1px solid @border@;}
 #identity QWidget {background:transparent;border:none;}
-#windowButtons, #footer #status, #ask #provider {background:transparent;}
+#windowButtons {background:transparent;}
 QPushButton#windowControl,QPushButton#windowClose {border-radius:0;padding:0;}
 QPushButton#windowClose:hover {background:#cf4049;}
 QFrame#divider {background:@border@;border:none;}
@@ -292,9 +290,6 @@ QScrollBar::handle {background:@scroll@;min-height:30px;min-width:30px;border-ra
 QScrollBar::handle:hover {background:@scrollHover@;}
 QScrollBar::add-line,QScrollBar::sub-line{height:0;width:0;}
 QScrollBar::add-page,QScrollBar::sub-page {background:none;}
-QFrame#ask {border:1px solid @askBorder@;background:@askBg@;border-radius:8px;}
-QFrame#answer {border-left:3px solid @primary@;background:@askBg@;border-radius:6px;}
-#ask QLineEdit {background:transparent;border:none;padding:5px;}
 QFrame#preview, #preview QWidget#inspectorBody, #preview QScrollArea, #preview #propertiesBox, #preview #tagBar {background:@surface@;}
 #preview QLabel {background:transparent;}
 #preview #paper, #preview #mediaControls, #preview #docView, #preview #docTools {background:transparent;}
