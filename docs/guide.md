@@ -93,7 +93,11 @@ portiko 'zip:/home/user/Downloads/example.zip/'
 
 Let KDE prompt for credentials. Portiko rejects passwords embedded in URLs. Bookmarks and restored tabs save the URL, so avoid putting tokens in it. Use **Ctrl+D** to pin the folder. **Esc** stops waiting for a connection and **F5** retries or refreshes it.
 
-KIO Fuse exposes a filesystem path to Portiko's file tools. Available operations depend on the server and the installed KIO worker. Git probing is skipped for KIO URLs. Virtual folders such as ZIP and TAR archives can use a read-only listing through `kioclient`. Open an item to enter a folder or launch its associated application.
+**Copy Location** copies the KIO URL. If you open a URL that points to a file through KIO Fuse, Portiko opens the parent folder and selects the file. Press **Enter** to open it.
+
+KIO Fuse exposes a filesystem path to Portiko's file tools and [extension actions](../EXTENSIONS.md#discovery-and-protocol-v1). Available operations depend on the server and the installed KIO worker. Portiko skips Git probing for KIO URLs.
+
+If the status bar says **KIO · Read-only browsing**, Portiko is listing items through `kioclient`. This is expected for virtual folders such as ZIP and TAR archives. You can enter folders and open files. If you expected to edit a network folder, check that [KIO Fuse and the protocol worker](../INSTALL.md#optional-desktop-services) are installed, then press **F5** to reconnect.
 
 ### Mount a drive
 

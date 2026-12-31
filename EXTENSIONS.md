@@ -190,6 +190,10 @@ Portiko scans the directory `plugins/` beside its actual executable first, then 
 | `choices` | Array of checked string IDs sent on the second call of a review action. |
 | `settings` | Optional JSON object configured for this action. Omitted when empty. Validate values and supply defaults for missing keys. |
 
+**Network folders.** When you open a [KIO URL](docs/guide.md#network-folders-and-kio) in the source build, an action receives the absolute path supplied by KIO Fuse in `directory`. The address bar still shows the URL. Resolve `selection` and `viewFiles` against the path from the current request. The mount can disappear or change between sessions, so avoid saving that path for later runs.
+
+Portiko disables action commands in `trash:/` and in read-only virtual listings served by `kioclient`. On a mounted share, handle permission errors and disconnections even when the command is available.
+
 **Configure** offers **Folder and selection**, **Require a selection** and **Folder only**. Requiring a selection disables **Run** when nothing is selected. All modes include the directory. A user-installed action can also take a JSON object such as `{"format":"short"}`. Read it with `request.get("settings", {})`. The host stores settings in plain text, so keep secrets out of this field.
 
 Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Portiko's batch review, collision checks and undo do not apply to extension writes.
