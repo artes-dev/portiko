@@ -68,7 +68,9 @@ priv fn duplicates() -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.
     defer dir.close_quiet()
     let focus = if req.selection.len() == 1 { req.selection[0].clone() } else { "" }
     let names = if req.selection.len() > 1 { req.selection.clone() } else { req.viewFiles.clone() }
-    names.sort()
+    // Keep simple original names ahead of copies such as "Report (copy).pdf"
+    // when creation timestamps tie or the filesystem does not provide them.
+    names.sort_by { a, b => a.len().cmp(b.len()).then(std.text.cmp(a, b)) }
     if !focus.is_empty() {
         names.insert(0, focus.clone()) catch { std.NotFound { .. } => { return error("Invalid selection") } }
     }
@@ -89,6 +91,12 @@ priv fn duplicates() -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.
         let count = counts.get_cloned(st.size) ?? 0
         counts.insert(st.size, count + 1)
         candidates.push(Candidate { name: name.clone(), st })
+    }
+    if focus.is_empty() {
+        candidates.sort_by { a, b =>
+            a.st.btime_sec.cmp(b.st.btime_sec).then(a.st.btime_nsec.cmp(b.st.btime_nsec))
+                .then(a.name.len().cmp(b.name.len())).then(std.text.cmp(a.name, b.name))
+        }
     }
     // Read only candidates of equal size. A single selected file restricts
     // the comparison to files of its size. Reuse a fixed streaming buffer.

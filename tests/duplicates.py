@@ -38,6 +38,12 @@ class DuplicateTest(unittest.TestCase):
         self.assertEqual(self.find(visible=["a", "unique", "same-size"]), {})
         self.assertTrue(all((self.root / name).is_file() for name in self.names))
 
+    def test_leave_original_unchecked(self):
+        for name in ("Report.pdf", "Report (copy).pdf"):
+            (self.root / name).write_bytes(b"document")
+        self.assertEqual(self.find(visible=["Report (copy).pdf", "Report.pdf"]),
+                         {"Report.pdf": False, "Report (copy).pdf": True})
+
     def test_aliases_and_invalid_paths(self):
         os.link(self.root / "a", self.root / "hard")
         (self.root / "link").symlink_to("a")

@@ -27,7 +27,7 @@ struct ExtensionManager : QDialog {
           selected(context.names.size()) {
         setWindowTitle("Extensions");
         setObjectName("extensionManager");
-        resize(838, 550);
+        resize(838, 578);
         auto outer = column(this, 20);
         outer->setSpacing(16);
         auto top = row();
@@ -178,6 +178,8 @@ struct ExtensionManager : QDialog {
         const QString input =
             e.input(prefs) == "folder"
                 ? "the current folder only"
+                : ctx.names.isEmpty() ? "the current folder"
+                : ctx.names.size() == 1 ? "the current folder and one selected item"
                 : QString("the current folder and %1 selected items").arg(ctx.names.size());
         const QString clip = cmd.result == "clipboard" ? " Its output will replace your clipboard." : "";
         QString permission = "This program can read and change files. It receives " + input;
