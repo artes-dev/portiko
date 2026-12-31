@@ -1,0 +1,37 @@
+namespace bloodfile
+
+priv extern service Linux {
+    fn desktop(folder: std.ffi.CStr) -> i32 = "bf_desktop"
+    fn rename(fd: i32, src: std.ffi.CStr, dst: std.ffi.CStr) -> i32 = "bf_rename"
+}
+
+priv fn error(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(message)
+    1
+}
+
+priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio } fails { std.sys.IoError } {
+    let cmd = args.get_cloned(0) ?? ""
+    if cmd == "--version" {
+        std.sys.Stdio.write_out("Bloodfile 0.1.0\n")?
+        return 0
+    }
+    if cmd == "--help" {
+        std.sys.Stdio.write_out("Usage: bloodfile [DIRECTORY]\n")?
+        return 0
+    }
+    if cmd == "--scan" && args.len() >= 2 {
+        return scan(args[1], args.get_cloned(2) ?? "", args.get_cloned(3) ?? "")?
+    }
+    if cmd.starts_with("--") { return error("Unknown command or missing argument") }
+    provide { std.mem.Arena } {
+        let path = std.ffi.CStr.from_str(cmd) catch { std.Malformed { .. } => { return error("Invalid directory") } }
+        Linux.desktop(path).to_u8()
+    }
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, std.os.Libc, Linux } {
+        dispatch(std.os.args())?
+    }
+}

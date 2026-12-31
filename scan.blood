@@ -1,0 +1,76 @@
+namespace bloodfile
+
+// statx relative to an open directory. Reuse a single NUL-terminated scratch
+// buffer, and avoid a network round trip to revalidate cached metadata.
+priv fn metadata(dir: std.os.DirFd, name: str, mut buf: std.bytes.Bytes) -> std.os.StatxBuf needs { std.os.Libc } {
+    buf.clear()
+    buf.push_str(name)
+    buf.push_byte(0)
+    let st = std.os.zero_statx()
+    dir.statx_in(buf, 0, name.len(), std.os.AT_SYMLINK_NOFOLLOW | std.os.AT_STATX_DONT_SYNC, 4095, mut st) catch {
+        std.os.Errno { .. } => { return std.os.zero_statx() }
+    }
+    st
+}
+
+priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    let hidden = flags.contains("h")
+    let recursive = flags.contains("r") && !query.is_empty()
+    let needle = std.text.ascii_lower_str(query)
+    let pending: Vec<str> = [""]
+    let scratch = std.bytes.Bytes.with_capacity(256)
+    let out = std.bytes.Bytes.with_capacity(131072)
+    let count: u64 = 0
+    let skipped: u64 = 0
+    while !pending.is_empty() {
+        let prefix = pending.pop() ?? ""
+        let path = std.path.join(root, prefix)
+        let dir = std.os.DirFd.open_dir(path) catch {
+            std.os.Errno { code } => {
+                if prefix.is_empty() { return error("Cannot open $root (errno $code)") }
+                skipped += 1
+                continue
+            }
+        }
+        defer dir.close_quiet()
+        let entries = dir.list_dir() catch {
+            std.os.Errno { code } => {
+                if prefix.is_empty() { return error("Cannot read $root (errno $code)") }
+                skipped += 1
+                continue
+            }
+        }
+        for e in entries {
+            if !hidden && e.name.starts_with(".") { continue }
+            let folder = e.kind == .Dir
+            if recursive && folder { pending.push(std.path.join(prefix, e.name)) }
+            if !needle.is_empty() && !std.text.ascii_lower_str(e.name).contains(needle) { continue }
+            let st = metadata(dir, e.name, mut scratch)
+            // Wire format: type, size, mtime, birth time, relative UTF-8 name + NUL.
+            let kind: u8 = if folder { 1 } else if e.kind == .Symlink { 2 } else if e.kind == .File { 0 } else { 3 }
+            out.push_byte(kind)
+            out.push_u64_le(st.size)
+            out.push_u64_le(if st.mtime_sec > 0 { st.mtime_sec.to_u64() } else { 0 })
+            out.push_u64_le(if st.btime_sec > 0 { st.btime_sec.to_u64() } else { 0 })
+            if !prefix.is_empty() {
+                out.push_str(prefix)
+                out.push_str("/")
+            }
+            out.push_str(e.name)
+            out.push_byte(0)
+            count += 1
+            if out.len() >= 120000 || count == 256 {
+                std.sys.Stdio.write_out(out.view_of())?
+                out.clear()
+            }
+            if recursive && count >= 50000 {
+                std.sys.Stdio.write_out(out.view_of())?
+                std.sys.Stdio.eprintln("Search limited to 50,000 hits")
+                return 0
+            }
+        }
+    }
+    std.sys.Stdio.write_out(out.view_of())?
+    if skipped > 0 { std.sys.Stdio.eprintln("Skipped $skipped inaccessible folders") }
+    0
+}
