@@ -171,10 +171,14 @@ class WorkerTest(unittest.TestCase):
         def scan(*args):
             out = sp.check_output([app, "--scan", self.path, *args], timeout=3)
             results = {}
-            while out:
-                kind, size, modified, birth = struct.unpack_from("<BQQQ", out)
-                name, out = out[25:].split(b"\0", 1)
-                results[name.decode()] = (kind, size)
+            pos = 0
+            while pos < len(out):
+                kind, size, modified, birth = struct.unpack_from("<BQQQ", out, pos)
+                end = out.index(b"\0", pos + 25)
+                name = out[pos + 25 : end].decode()
+                self.assertNotIn(name, results)
+                results[name] = (kind, size)
+                pos = end + 1
             return results
 
         self.assertEqual(
@@ -185,6 +189,17 @@ class WorkerTest(unittest.TestCase):
             },
         )
         self.assertIn(".hidden", scan("h"))
+        self.assertEqual(scan("r", "TARGET"), {"folder/target": (0, 0)})
+
+        # Exercise parallel metadata, including a partial final block and a symlink.
+        (self.path / "link").symlink_to("folder")
+        expected = scan("h")
+        for i in range(4251):
+            name = f"item-{i}"
+            expected[name] = (0, (self.path / name).write_bytes(str(i).encode()))
+        self.assertEqual(scan("h"), expected)
+        del expected[".hidden"]
+        self.assertEqual(scan(), expected)
         self.assertEqual(scan("r", "TARGET"), {"folder/target": (0, 0)})
 
     def test_git(self):
