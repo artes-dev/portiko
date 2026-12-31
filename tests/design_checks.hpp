@@ -99,7 +99,10 @@ static void testDesign(const QString &base) {
         w.selectNames({"report.pdf"});
         auto rendered = [&](int page) {
             expect(QTest::qWaitFor(
-                       [&] { return w.pageIndex == page && w.paper->isVisible() && !w.pdfWorker; }, 7000),
+                       [&] {
+                           return !w.previewDelay.isActive() && w.pageIndex == page &&
+                                  w.paper->isVisible() && !w.pdfWorker;
+                       }, 7000),
                    "PDF page failed to render");
             auto &img = w.paper->image;
             return img.pixelColor(img.width() / 2, img.height() / 2);
@@ -108,6 +111,9 @@ static void testDesign(const QString &base) {
                "Wrong PDF cover");
         w.nextPage->click();
         expect(rendered(2) == QColor(Qt::blue) && !w.nextPage->isEnabled(), "PDF did not advance");
+        w.load(true);
+        loaded(w);
+        expect(rendered(2) == QColor(Qt::blue), "Folder refresh reset the selected PDF page");
         w.previousPage->click();
         expect(rendered(1) == QColor(Qt::red), "Previous PDF page failed");
         w.nextPage->click();

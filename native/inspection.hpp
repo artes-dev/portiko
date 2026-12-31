@@ -281,6 +281,8 @@ void inspect() {
     cancel(pdfWorker);
     if (!preview)
         return;
+    const QString previousFile = inspectedFile;
+    const int previousPageIndex = pageIndex;
     preview->clear();
     pageControls->hide();
     pageTotal = pageIndex = 0;
@@ -328,12 +330,14 @@ void inspect() {
     if (e.kind != 0)
         return;
     if (e.ext() == "pdf") {
+        // A directory refresh can restart the preview while a page is rendering.
+        pageIndex = inspectedFile == previousFile ? qMax(1, previousPageIndex) : 1;
         details->setText("Reading PDF…");
         pdfJob("pdfinfo", {inspectedFile}, [this](QByteArray output) {
             static const QRegularExpression pages(R"((?m)^Pages:\s+(\d+))");
             pageTotal = pages.match(QString::fromUtf8(output)).captured(1).toInt();
             if (pageTotal > 0)
-                renderPage(1);
+                renderPage(qMin(pageIndex, pageTotal));
             else
                 details->setText("Could not read the page count.");
         });
