@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Archive Inspector",
+  "commands": [
+    {
+      "id": "inspect",
+      "label": "Inspect archive…",
+      "icon": "archive",
+      "menus": ["context", "actions", "tools"],
+      "when": "file",
+      "extensions": ["zip", "cbz", "jar", "apk", "tar", "tgz", "gz", "tbz", "tbz2", "bz2", "txz", "xz", "tzst", "zst"],
+      "result": "choices",
+      "next": "extract"
+    }
+  ]
+}
