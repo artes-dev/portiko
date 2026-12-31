@@ -2,21 +2,29 @@
 
 ## Linux packages
 
-Download one file for your **x86-64** desktop and `SHA256SUMS` from the [Portiko 0.1.0 release](https://github.com/artes-dev/portiko/releases/tag/0.1.0). Use a fresh download directory. Run `sha256sum -c --ignore-missing SHA256SUMS` there and check that the file you chose reports `OK`. The packages are unsigned. The checksum checks download integrity.
+Run `uname -m` to check your architecture. Choose **x86-64** for `x86_64` or **ARM64** for `aarch64`. Download one package and `SHA256SUMS` from the [Portiko 0.1.1 release](https://github.com/artes-dev/portiko/releases/tag/0.1.1). Use a fresh download directory. Run `sha256sum -c --ignore-missing SHA256SUMS` there and check that the file you chose reports `OK`. The packages are unsigned. The checksum checks download integrity.
+
+### x86-64
 
 | Distribution | Run in the download directory |
 | --- | --- |
-| CachyOS and Arch Linux | `sudo pacman -U ./portiko-0.1.0-1-x86_64.pkg.tar.zst` |
-| Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives | `sudo apt install ./portiko_0.1.0-1_amd64.deb` |
-| Fedora | `sudo dnf install ./portiko-0.1.0-1.fedora.x86_64.rpm` |
-| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./portiko-0.1.0-1.suse.x86_64.rpm` |
-| Enterprise Linux 10, including Rocky Linux 10 | `sudo dnf install ./portiko-0.1.0-1.el10.x86_64.rpm` |
+| CachyOS and Arch Linux | `sudo pacman -U ./portiko-0.1.1-1-x86_64.pkg.tar.zst` |
+| Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives | `sudo apt install ./portiko_0.1.1-1_amd64.deb` |
+| Fedora | `sudo dnf install ./portiko-0.1.1-1.fedora.x86_64.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./portiko-0.1.1-1.suse.x86_64.rpm` |
+| Enterprise Linux 10, including Rocky Linux 10 | `sudo dnf install ./portiko-0.1.1-1.el10.x86_64.rpm` |
+
+### ARM64
+
+On Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives, run `sudo apt install ./portiko_0.1.1-1_arm64.deb`. On other ARM64 Linux desktops, try the [AppImage](#appimage).
+
+### Launch or remove a native package
 
 Launch **Portiko** from the application menu or run `/usr/bin/portiko "$HOME"`. To remove it, uninstall `portiko` with the same package manager. Settings and models stay in your home directory. A previous user install in `~/.local` can take precedence over the system launcher. Check `command -v portiko` if an older version still opens.
 
 ### AppImage
 
-For other x86-64 Linux desktops with glibc 2.36 or newer, try the AppImage. Run `chmod +x portiko-0.1.0-x86_64.AppImage` once, then `./portiko-0.1.0-x86_64.AppImage`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
+On x86-64 or ARM64 Linux desktops with glibc 2.36 or newer, run `chmod +x "portiko-0.1.1-$(uname -m).AppImage"` once, then `"./portiko-0.1.1-$(uname -m).AppImage"`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
 
 The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries, OpenMP, OpenSSL and external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
 
@@ -24,12 +32,12 @@ The native packages and AppImage include the offline assistant and extensions. T
 
 ## Quick start
 
-Choose a release archive that matches your Linux architecture and system libraries, or build from a source checkout. If you downloaded the archive and its matching `.sha256` file, verify the checksum before extracting. For example, on x86-64 with version 0.1.0, run these commands in the download directory.
+The per-user archive is available for x86-64. Download the archive and its matching `.sha256` file, then verify the checksum and extract it in the download directory. For a source build on either architecture, skip this step.
 
 ```sh
-sha256sum -c portiko-0.1.0-linux-x86_64.tar.gz.sha256 &&
-  tar -xzf portiko-0.1.0-linux-x86_64.tar.gz &&
-  cd portiko-0.1.0-linux-x86_64
+sha256sum -c portiko-0.1.1-linux-x86_64.tar.gz.sha256 &&
+  tar -xzf portiko-0.1.1-linux-x86_64.tar.gz &&
+  cd portiko-0.1.1-linux-x86_64
 ```
 
 From the checkout or extracted folder, run the installer as your regular user. To skip the 1.6 GB local AI download, use `./install.sh --offline`.
