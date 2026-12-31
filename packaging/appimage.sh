@@ -22,16 +22,16 @@ cp AppDir/portiko.desktop AppDir/usr/share/applications/bloodfile.desktop
 desktop-file-validate AppDir/portiko.desktop
 printf '[Paths]\nPrefix=qt\nLibraries=lib\nPlugins=plugins\n' >"$app/qt.conf"
 
-# Keep platform graphics drivers, libc, OpenSSL and the font stack on the host.
-for file in "$sys"/libQt6{Widgets,Core,DBus,Gui,OpenGL,Svg,Network,Concurrent,XcbQpa,WaylandClient,WaylandEglClientHwIntegration,WlShellIntegration}.so.6 \
-    "$sys"/libicu{uc,i18n,data}.so.72 "$sys"/lib{b2.so.1,double-conversion.so.3,md4c.so.0,pcre2-16.so.0,jpeg.so.62,proxy.so.1} \
+# Keep platform graphics drivers, libc and the font stack on the host.
+for file in "$sys"/libQt6{Widgets,Core,DBus,Gui,OpenGL,Svg,Concurrent,XcbQpa,WaylandClient,WaylandEglClientHwIntegration,WlShellIntegration}.so.6 \
+    "$sys"/libicu{uc,i18n,data}.so.72 "$sys"/lib{b2.so.1,double-conversion.so.3,md4c.so.0,pcre2-16.so.0,jpeg.so.62} \
     "$sys"/libxcb-*.so.* "$sys"/libxkbcommon{,-x11}.so.0; do
     # The xcb glob includes versioned symlink targets as well as the SONAME.
     [[ $file != *.so.*.* ]] || continue
     cp -L "$file" "$qt/lib/"
     echo "$file" >>files
 done
-for file in "$sys"/qt6/plugins/{iconengines,imageformats,platforminputcontexts,tls,wayland-*-client,wayland-shell-integration,xcbglintegrations}/*.so \
+for file in "$sys"/qt6/plugins/{iconengines,imageformats,platforminputcontexts,wayland-*-client,wayland-shell-integration,xcbglintegrations}/*.so \
     "$sys"/qt6/plugins/platforms/libq{offscreen,xcb,wayland-egl,wayland-generic}.so; do
     plugin="$qt/plugins/${file#*/qt6/plugins/}"
     install -Dm755 "$file" "$plugin"
