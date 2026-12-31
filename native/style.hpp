@@ -35,6 +35,8 @@ struct BloodfileStyle : QProxyStyle {
     }
     int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
                   QStyleHintReturn *data) const override {
+        if (hint == SH_Menu_Scrollable)
+            return 1;
         if (hint == SH_DialogButtonBox_ButtonsHaveIcons)
             return 0;
         return QProxyStyle::styleHint(hint, option, widget, data);
@@ -115,6 +117,14 @@ static QIcon icon(QString name, QString color = iconInk) {
     return result;
 }
 
+struct PreferenceChoice : QComboBox {
+    void paintEvent(QPaintEvent *event) override {
+        QComboBox::paintEvent(event);
+        QPainter p(this);
+        icon("down", muted).paint(&p, width() - 25, (height() - 16) / 2, 16, 16);
+    }
+};
+
 // One set of layout rules for both palettes. Use named roles independent of
 // their hex values because equal dark colors can differ on white surfaces.
 static QString styleSheet(bool light) {
@@ -153,6 +163,7 @@ QLabel#brand {color:@title@;font-size:18px;font-weight:700;letter-spacing:-.6px;
 QLineEdit,QPlainTextEdit,QTextEdit,QComboBox,QSpinBox {background:@field@;border:1px solid @fieldBorder@;border-radius:7px;padding:7px;}
 QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus {border-color:@focus@;}
 QComboBox::drop-down {width:24px;}
+QComboBox::drop-down {border:none;background:transparent;width:26px;}
 QComboBox QAbstractItemView {border:1px solid @fieldBorder@;background:@popup@;selection-background-color:@selection@;selection-color:@selectedInk@;}
 QSpinBox QLineEdit {border:none;background:transparent;padding:0;}
 QPushButton,QToolButton {background:transparent; border:none; border-radius:6px;padding:6px;color:@button@;}

@@ -315,5 +315,11 @@ void menu(QPoint point, bool generalActions = false) {
     }
     m.addSeparator();
     m.addAction("Properties\tAlt+Enter", this, [this, names] { properties(names); });
+    if (auto screen = QGuiApplication::screenAt(point)) {
+        const auto bounds = screen->availableGeometry().adjusted(4, 4, -4, -4);
+        const auto size = m.sizeHint().boundedTo(bounds.size());
+        point.setX(qBound(bounds.left(), point.x(), bounds.right() + 1 - size.width()));
+        point.setY(qBound(bounds.top(), point.y(), bounds.bottom() + 1 - size.height()));
+    }
     m.exec(point);
 }

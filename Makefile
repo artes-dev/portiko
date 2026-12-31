@@ -17,8 +17,9 @@ $(TARGET): $(wildcard *.blood) native/linux.c | build
 $(VIEW): $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp -o $@ $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
 
-check: all build/test-inspector
+check: all build/test-inspector build/test-preferences
 	QT_QPA_PLATFORM=offscreen build/test-inspector
+	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences
 	blood check
 	blood lint
 	blood test
@@ -49,3 +50,6 @@ $(MD).json: plugins/markdown/markdown.json
 
 build/test-inspector: tests/inspector.cpp native/inspector.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
+
+build/test-preferences: tests/preferences.cpp $(wildcard native/*.hpp native/*.cpp) | build
+	$(CXX) $(CXXFLAGS) -O0 $< -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)

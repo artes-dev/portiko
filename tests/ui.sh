@@ -25,7 +25,7 @@ if [[ "${BF_TEST_TLS:-}" = 1 ]]; then
 elif [[ -n "${BF_TEST_MODEL:-}" ]]; then
     printf '[General]\nmode=1\nserver=%s\ngguf=%s\n' "$BF_TEST_SERVER" "$BF_TEST_MODEL" > "$work/config/Bloodfile/Bloodfile.conf"
 fi
-xvfb-run -a -s '-screen 0 1320x890x24 -dpi 96' bash -euo pipefail <<'CHECK'
+xvfb-run -a -s '-screen 0 1280x1024x24 -dpi 96' bash -euo pipefail <<'CHECK'
 work="$TMP_FIXTURE"
 build/bloodfile "$work/sample" >build/ui-test.log 2>&1 &
 pid=$!

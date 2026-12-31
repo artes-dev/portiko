@@ -41,11 +41,13 @@ static QVBoxLayout *column(QWidget *w, int m = 0) {
     return v;
 }
 static QPushButton *button(QString symbol, QString text, QString hint, Fn f, QString id = "",
-                           QString color = "#b1bfd2") {
+                           QString color = iconInk) {
     auto b = new QPushButton;
     b->setObjectName(id);
     b->setFocusPolicy(Qt::NoFocus);
     if (!symbol.isEmpty()) {
+        b->setProperty("bfSymbol", symbol);
+        b->setProperty("bfAccent", color == accent);
         b->setIcon(icon(symbol, color));
         b->setIconSize({18, 18});
     }
@@ -92,13 +94,15 @@ struct Window : QWidget {
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
     QNetworkAccessManager network;
     int generation = 0, previewId = 0;
-    bool hidden = false, mutation = false, thinking = false;
+    bool hidden = false, singleClick = false, mutation = false, thinking = false;
     QStringList selectedAfter;
     QString key, serverSecret, envKey;
     QTimer retire;
     quint16 localPort = 0;
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
+    QLabel *logo = label(""), *sparkle = label("");
+    QAction *filterIcon = nullptr;
     Window(QString start) {
         envKey = qEnvironmentVariable("BLOODFILE_API_KEY");
         qunsetenv("BLOODFILE_API_KEY");
@@ -113,7 +117,6 @@ struct Window : QWidget {
         setWindowIcon(icon("logo"));
         if (prefs.contains("geometry"))
             restoreGeometry(prefs.value("geometry").toByteArray());
-        hidden = prefs.value("hidden", false).toBool();
         auto root = row(this);
         root->setSpacing(0);
         auto side = new QWidget;
@@ -122,7 +125,6 @@ struct Window : QWidget {
         root->addWidget(side);
         auto nav = column(side, 13);
         auto brand = row(nullptr, 8);
-        auto logo = label("");
         logo->setPixmap(icon("logo").pixmap(30, 30));
         brand->addWidget(logo);
         brand->addSpacing(3);
@@ -140,8 +142,8 @@ struct Window : QWidget {
         nav->addWidget(scroll, 1);
         nav->addWidget(
             button("plugin", "Extensions", "Run or manage plugins", [this] { plugins(); }, "sideBtn"));
-        nav->addWidget(
-            button("settings", "Settings", "Assistant and appearance", [this] { settings(); }, "sideBtn"));
+        nav->addWidget(button(
+            "settings", "Settings", "Configure Bloodfile  Ctrl+,", [this] { settings(); }, "sideBtn"));
         auto main = new QWidget;
         root->addWidget(main, 1);
         auto layout = column(main);
@@ -161,11 +163,10 @@ struct Window : QWidget {
         strip->addWidget(button("terminal", "", "Terminal here  F4", [this] { terminal(); }));
         strip->addWidget(hiddenBtn = button("eye", "", "Hidden files  Ctrl+H", [this] { toggleHidden(); }));
         hiddenBtn->setCheckable(true);
-        hiddenBtn->setChecked(hidden);
         strip->addWidget(peek = button("panel", "", "Inspector  F11", [this] { togglePane(); }));
         peek->setCheckable(true);
         strip->addWidget(button("more", "", "Actions and shortcuts  Ctrl+Shift+P",
-                                [this] { menu(mapToGlobal(QPoint(width() - 210, 49))); }));
+                                [this] { menu(mapToGlobal(QPoint(width() - 210, 49)), true); }));
         auto tools = row(nullptr, 18);
         tools->setSpacing(3);
         layout->addSpacing(14);
@@ -180,7 +181,6 @@ struct Window : QWidget {
         address->setFixedHeight(39);
         address->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         crumbs->setObjectName("crumbs");
-        crumbs->setStyleSheet("#crumbs{background:#191f29;border:1px solid #293240;border-radius:7px;}");
         crumbs->installEventFilter(this);
         row(crumbs, 6)->setSpacing(0);
         tools->addWidget(address, 1);
@@ -192,7 +192,7 @@ struct Window : QWidget {
         filter->setMaximumWidth(238);
         filter->setPlaceholderText("Filter     Ctrl+F");
         filter->setClearButtonEnabled(true);
-        filter->addAction(icon("search", muted), QLineEdit::LeadingPosition);
+        filterIcon = filter->addAction(icon("search", muted), QLineEdit::LeadingPosition);
         filter->setToolTip("Filter this view · Enter searches subfolders · Esc clears");
         tools->addWidget(filter);
         auto header = row(nullptr, 22);
@@ -222,7 +222,6 @@ struct Window : QWidget {
         grid->setModel(&sorted);
         grid->setSelectionModel(list->selectionModel());
         list->verticalHeader()->hide();
-        list->verticalHeader()->setDefaultSectionSize(prefs.value("dense", false).toBool() ? 29 : 38);
         list->setShowGrid(false);
         list->setWordWrap(false);
         list->setIconSize({21, 21});
@@ -235,13 +234,15 @@ struct Window : QWidget {
         h->resizeSection(3, 107);
         h->resizeSection(4, 184);
         list->setSortingEnabled(true);
-        list->sortByColumn(0, Qt::AscendingOrder);
+        h->resizeSection(5, 184);
+        connect(h, &QHeaderView::sortIndicatorChanged, this, [this](int col, Qt::SortOrder order) {
+            prefs.setValue("sortColumn", col);
+            prefs.setValue("descending", order == Qt::DescendingOrder);
+        });
         grid->setViewMode(QListView::IconMode);
         grid->setResizeMode(QListView::Adjust);
         grid->setMovement(QListView::Static);
         grid->setUniformItemSizes(true);
-        grid->setGridSize({128, 101});
-        grid->setIconSize({48, 48});
         grid->setWordWrap(false);
         for (auto *v : {(QAbstractItemView *)list, (QAbstractItemView *)grid}) {
             v->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -255,9 +256,23 @@ struct Window : QWidget {
             v->setDefaultDropAction(Qt::CopyAction);
             v->viewport()->setAcceptDrops(true);
             v->viewport()->installEventFilter(this);
-            connect(v, &QWidget::customContextMenuRequested, this,
-                    [=, this](QPoint pt) { menu(v->viewport()->mapToGlobal(pt)); });
-            connect(v, &QAbstractItemView::doubleClicked, this, [this](auto idx) { open(idx); });
+            connect(v, &QWidget::customContextMenuRequested, this, [this, v](QPoint pt) {
+                const auto idx = v->indexAt(pt);
+                if (!idx.isValid())
+                    v->clearSelection();
+                else if (!v->selectionModel()->isSelected(idx))
+                    v->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect |
+                                                                  QItemSelectionModel::Rows);
+                menu(v->viewport()->mapToGlobal(pt));
+            });
+            connect(v, &QAbstractItemView::doubleClicked, this, [this](auto idx) {
+                if (!singleClick)
+                    open(idx);
+            });
+            connect(v, &QAbstractItemView::clicked, this, [this](auto idx) {
+                if (singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
+                    open(idx);
+            });
             v->installEventFilter(this);
         }
         split->addWidget(pane);
@@ -277,10 +292,9 @@ struct Window : QWidget {
         inspector->addWidget(details);
         inspector->addSpacing(10);
         inspector->addWidget(preview, 1);
+        preview->setTheme(lightTheme);
         split->setSizes({810, 290});
         split->setChildrenCollapsible(false);
-        pane->setVisible(prefs.value("pane", false).toBool());
-        peek->setChecked(!pane->isHidden());
         auto footer = column(nullptr);
         footer->setContentsMargins(18, 10, 18, 10);
         layout->addLayout(footer);
@@ -289,15 +303,15 @@ struct Window : QWidget {
         ask->setFixedHeight(49);
         footer->addWidget(ask);
         auto line = row(ask, 9);
-        auto sparkle = label("");
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         line->addWidget(sparkle);
         prompt->setPlaceholderText("Ask about files or describe a batch edit…    Ctrl+K");
         prompt->setMaxLength(2048);
         line->addWidget(prompt, 1);
-        line->addWidget(engine = button("down", modeLabel(), "Assistant provider", [this] { settings(); }));
+        line->addWidget(engine =
+                            button("down", modeLabel(), "Assistant provider", [this] { settings(true); }));
         line->addWidget(
-            send = button("arrow", "", "Preview  Enter", [this] { askFiles(); }, "primary", "#0e3434"));
+            send = button("arrow", "", "Preview  Enter", [this] { askFiles(); }, "primary", primaryInk));
         auto status = row(nullptr, 3);
         footer->addSpacing(3);
         footer->addLayout(status);
@@ -305,7 +319,10 @@ struct Window : QWidget {
         status->addStretch();
         status->addWidget(notice);
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
-        connect(location, &QLineEdit::editingFinished, this, [this] { address->setCurrentIndex(0); });
+        connect(location, &QLineEdit::editingFinished, this, [this] {
+            location->setText(path);
+            address->setCurrentIndex(prefs.value("editablePath", false).toBool());
+        });
         connect(prompt, &QLineEdit::returnPressed, this, [this] { askFiles(); });
         connect(filter, &QLineEdit::textChanged, this, [this](QString v) {
             if (!search.isEmpty()) {
@@ -347,13 +364,46 @@ struct Window : QWidget {
             previewDelay.start();
         });
         shortcuts();
-        view(prefs.value("grid", false).toBool());
+        connect(new QShortcut(QKeySequence("Ctrl+,"), this), &QShortcut::activated, this,
+                [this] { settings(); });
+        connect(new QShortcut(QKeySequence("Shift+F10"), this), &QShortcut::activated, this, [this] {
+            auto v = active();
+            auto idx = v->currentIndex();
+            auto pt = idx.isValid() ? v->visualRect(idx).center() : v->viewport()->rect().center();
+            menu(v->viewport()->mapToGlobal(pt));
+        });
+        applyPreferences();
         sidebar();
-        addTab(start);
+        startSession(start);
+    }
+    void applyTheme(bool light) {
+        if (light == lightTheme)
+            return;
+        setApplicationTheme(light);
+        // Existing raster icons and rich text are independent of the Qt palette.
+        for (auto button : findChildren<QPushButton *>()) {
+            const auto symbol = button->property("bfSymbol").toString();
+            if (!symbol.isEmpty()) {
+                auto color = button->property("bfAccent").toBool() ? accent : iconInk;
+                button->setIcon(icon(symbol, button == send ? primaryInk : color));
+            }
+        }
+        for (int i = 0; i < tabs->count(); ++i)
+            tabs->setTabIcon(i, icon("folder", accent));
+        filterIcon->setIcon(icon("search", muted));
+        setWindowIcon(icon("logo"));
+        logo->setPixmap(icon("logo").pixmap(30, 30));
+        sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
+        preview->setTheme(light);
+        const auto ids = list->selectionModel()->selectedRows();
+        if (!pane->isHidden() && ids.size() == 1 && pic->pixmap().size() == QSize(68, 68))
+            pic->setPixmap(files.rows.at(sorted.mapToSource(ids.first()).row()).symbol().pixmap(68, 68));
+        active()->viewport()->update();
     }
 #include "browser.hpp"
 #include "commands.hpp"
 #include "assistant.hpp"
+#include "preferences.hpp"
 };
 extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder) {
     int argc = 1;
@@ -363,19 +413,9 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     app.setApplicationName("Bloodfile");
     app.setOrganizationName("Bloodfile");
     app.setDesktopFileName("bloodfile");
-    app.setStyle("Fusion");
-    QPalette p;
-    p.setColor(QPalette::Window, QColor("#12161e"));
-    p.setColor(QPalette::Base, QColor("#141a23"));
-    p.setColor(QPalette::Text, Qt::white);
-    p.setColor(QPalette::WindowText, Qt::white);
-    p.setColor(QPalette::ButtonText, Qt::white);
-    p.setColor(QPalette::Button, QColor("#242b38"));
-    p.setColor(QPalette::Highlight, QColor("#24524e"));
-    p.setColor(QPalette::PlaceholderText, QColor("#8594aa"));
-    app.setPalette(p);
-    app.setStyleSheet(css);
-    Window window(*folder ? QFileInfo(QString::fromUtf8(folder)).absoluteFilePath() : home());
+    app.setStyle(new BloodfileStyle);
+    setApplicationTheme(QSettings().value("theme").toString() == "light");
+    Window window(*folder ? QFileInfo(QString::fromUtf8(folder)).absoluteFilePath() : QString());
     window.show();
     return app.exec();
 }

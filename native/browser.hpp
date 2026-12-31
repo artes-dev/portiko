@@ -62,10 +62,12 @@ void clearLayout(QLayout *h) {
 QStringList pinned() {
     return prefs.value("pinned").toStringList();
 }
-void favorite() {
+void favorite(QString folder = {}) {
+    if (folder.isEmpty())
+        folder = path;
     auto a = pinned();
-    if (!a.removeAll(path))
-        a << path;
+    if (!a.removeAll(folder))
+        a << folder;
     prefs.setValue("pinned", a);
     sidebar();
     highlight();
@@ -180,7 +182,7 @@ void addTab(QString p) {
     pages.append(t);
     int idx = tabs->addTab(icon("folder", accent), labelOf(p));
     tabs->setCurrentIndex(idx);
-    auto x = button("close", "", "Close tab", [this] {});
+    auto x = button("close", "", "Close tab", {});
     x->setFixedSize(23, 23);
     x->setIconSize({13, 13});
     connect(x, &QPushButton::clicked, this, [this, x] {
@@ -236,9 +238,7 @@ void activate() {
     tabs->setTabToolTip(tabs->currentIndex(), path.toHtmlEscaped());
     back->setEnabled(t.pos > 0);
     forward->setEnabled(t.pos + 1 < t.history.size());
-    setWindowTitle(labelOf(path) + " — Bloodfile");
-    address->setCurrentIndex(0);
-    crumbsForPath();
+    updateAddress();
     highlight();
     search.clear();
     filter->clear();
@@ -260,7 +260,7 @@ void selectNames(const QStringList &names, bool reveal = false) {
     for (int i = 0; i < sorted.rowCount(); ++i) {
         auto idx = sorted.index(i, 0);
         if (keys.contains(idx.data().toString()))
-            matches.select(idx, idx.siblingAtColumn(4));
+            matches.select(idx, idx.siblingAtColumn(sorted.columnCount() - 1));
     }
     list->selectionModel()->select(matches, QItemSelectionModel::ClearAndSelect);
     if (reveal && !matches.empty())
@@ -349,14 +349,16 @@ void load(bool keep = false, int scroll = 0) {
         {"--scan", path, flags, search}, {},
         [=, this](QByteArray data) {
             scanner = nullptr;
-            auto names = selectedAfter.isEmpty() ? selection() : selectedAfter;
+            const bool reveal = !selectedAfter.isEmpty();
+            auto names = reveal ? selectedAfter : selection();
             selectedAfter.clear();
             bool restoring = !names.isEmpty();
             files.replace(unpack(data));
             counts();
             if (restoring)
-                selectNames(names);
-            active()->verticalScrollBar()->setValue(scroll);
+                selectNames(names, reveal);
+            if (!reveal)
+                active()->verticalScrollBar()->setValue(scroll);
             previewDelay.start();
             if (notice->text() == "Reading…")
                 say(files.rows.isEmpty() ? "No items here"
@@ -391,7 +393,7 @@ void refreshGit() {
             branchName = obj["branch"].toString();
             files.git(obj["changes"].toObject());
             bool on = !branchName.isEmpty() && search.isEmpty();
-            list->setColumnHidden(1, !on);
+            list->setColumnHidden(1, !on || !prefs.value("gitColumn", true).toBool());
             branch->setVisible(on);
             branch->setToolTip(obj["summary"].toString().toHtmlEscaped());
             branch->setText("  " +
@@ -437,6 +439,10 @@ void inspect() {
                      "\n\nModified    " + date(e.modified) + "\nCreated     " + date(e.created));
     if (e.kind != 0)
         return;
+    const bool textPreview = prefs.value("textPreview", true).toBool();
+    const quint64 imageLimit = prefs.value("imageLimit", 32).toUInt() * 1024ULL * 1024;
+    if (!textPreview && !imageLimit)
+        return;
     QString program;
     for (const auto &extension : inspectors) {
         if (extension.extensions.contains(e.ext()) && prefs.value(extension.setting, true).toBool()) {
@@ -464,31 +470,48 @@ void inspect() {
             preview->present(text, program, e.size > quint64(limit));
         }
     });
-    worker->setFuture(QtConcurrent::run([full, e, limit]() -> QPair<QImage, QString> {
-        if (e.size < 32000000 &&
-            QStringList{"jpg", "jpeg", "png", "bmp", "gif", "webp"}.contains(e.ext())) {
-            QImageReader r(full);
-            r.setAutoTransform(true);
-            auto size = r.size();
-            if (size.isValid()) {
-                r.setScaledSize(size.scaled(650, 460, Qt::KeepAspectRatio));
-                return {r.read(), {}};
+    worker->setFuture(
+        QtConcurrent::run([full, e, limit, textPreview, imageLimit]() -> QPair<QImage, QString> {
+            if (e.size < imageLimit &&
+                QStringList{"jpg", "jpeg", "png", "bmp", "gif", "webp"}.contains(e.ext())) {
+                QImageReader r(full);
+                r.setAutoTransform(true);
+                auto size = r.size();
+                if (size.isValid()) {
+                    r.setScaledSize(size.scaled(650, 460, Qt::KeepAspectRatio));
+                    return {r.read(), {}};
+                }
             }
-        }
-        QFile f(full);
-        if (!f.open(QIODevice::ReadOnly))
-            return {};
-        auto d = f.read(limit);
-        if (d.contains('\0'))
-            return {};
-        return {{}, QString::fromUtf8(d)};
-    }));
+            if (!textPreview)
+                return {};
+            QFile f(full);
+            if (!f.open(QIODevice::ReadOnly))
+                return {};
+            auto d = f.read(limit);
+            if (d.contains('\0'))
+                return {};
+            return {{}, QString::fromUtf8(d)};
+        }));
 }
 void closeEvent(QCloseEvent *event) override {
     if (mutation) {
         say("Wait for the file operation to finish");
         event->ignore();
         return;
+    }
+    if (pages.size() > 1 && prefs.value("confirmClose", false).toBool() &&
+        QMessageBox::question(this, "Close window", QString("Close all %1 tabs?").arg(pages.size()),
+                              QMessageBox::Yes | QMessageBox::Cancel,
+                              QMessageBox::Cancel) != QMessageBox::Yes) {
+        event->ignore();
+        return;
+    }
+    if (prefs.value("startup").toString() == "restore") {
+        QStringList folders;
+        for (const auto &page : pages)
+            folders << page.history[page.pos].path;
+        prefs.setValue("session/folders", folders);
+        prefs.setValue("session/active", tabs->currentIndex());
     }
     prefs.setValue("geometry", saveGeometry());
     cancel(scanner);

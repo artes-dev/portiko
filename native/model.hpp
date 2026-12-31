@@ -26,34 +26,38 @@ struct Entry {
         if (kind == 2)
             return icon("link", accent);
         auto e = ext();
-        static const QHash<QString, QPair<QString, QString>> types = [] {
-            QHash<QString, QPair<QString, QString>> t;
-            auto add = [&](QString exts, QString key, QString color) {
+        struct Glyph {
+            QString iconName, dark, light;
+        };
+        static const QHash<QString, Glyph> types = [] {
+            QHash<QString, Glyph> t;
+            auto add = [&](QString exts, QString key, QString dark, QString light) {
                 for (const auto &e : exts.split(' '))
-                    t.insert(e, {key, color});
+                    t.insert(e, {key, dark, light});
             };
-            add("jpg jpeg png webp svg ico bmp gif avif heic tif", "image", "#d9a0ff");
-            add("mp4 mov mkv avi webm", "video", "#eb9ac3");
-            add("wav mp3 flac opus ogg", "music", "#96c3ff");
-            add("zip 7z xz tar gz bz2 rar zst", "box", "#efba72");
+            add("jpg jpeg png webp svg ico bmp gif avif heic tif", "image", "#d9a0ff", "#8652b6");
+            add("mp4 mov mkv avi webm", "video", "#eb9ac3", "#b1467c");
+            add("wav mp3 flac opus ogg", "music", "#96c3ff", "#2867a9");
+            add("zip 7z xz tar gz bz2 rar zst", "box", "#efba72", "#a95b12");
             add("py js c h cpp ts rs go sh html css json cc kt java rb toml yaml yml xml md hpp", "code",
-                "#6ad2c3");
-            add("blood", "code", "#ff878f");
-            add("pdf", "file", "#fa967e");
+                "#6ad2c3", "#067569");
+            add("blood", "code", "#ff878f", "#c03c55");
+            add("pdf", "file", "#fa967e", "#c65432");
             return t;
         }();
         auto it = types.constFind(e);
-        return it == types.end() ? icon("file") : icon(it->first, it->second);
+        return it == types.end() ? icon("file") : icon(it->iconName, lightTheme ? it->light : it->dark);
     }
 };
 struct Files : QAbstractTableModel {
     QVector<Entry> rows;
     QJsonObject changes;
     QString base;
+    bool tooltips = true;
     int rowCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : rows.size(); }
-    int columnCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : 5; }
+    int columnCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : 6; }
     QVariant headerData(int i, Qt::Orientation o, int role) const override {
-        static const QStringList headers{"Name", "Git", "Type", "Size", "Modified"};
+        static const QStringList headers{"Name", "Git", "Type", "Size", "Modified", "Created"};
         if (o == Qt::Horizontal && role == Qt::DisplayRole)
             return headers.value(i);
         if (role == Qt::TextAlignmentRole)
@@ -76,12 +80,14 @@ struct Files : QAbstractTableModel {
             case 3:
                 return e.kind == 1 ? QString("—") : bytes(e.size);
             case 4:
-                return e.modified
-                           ? QDateTime::fromSecsSinceEpoch(e.modified).toString("MMM d, yyyy   HH:mm")
-                           : QString("—");
+            case 5: {
+                const auto timestamp = c == 4 ? e.modified : e.created;
+                return timestamp ? QDateTime::fromSecsSinceEpoch(timestamp).toString("MMM d, yyyy   HH:mm")
+                                 : QString("—");
+            }
             }
         }
-        if (role == Qt::ToolTipRole)
+        if (role == Qt::ToolTipRole && tooltips)
             return e.name.toHtmlEscaped();
         if (role == Qt::DecorationRole && !c)
             return e.symbol();
@@ -90,10 +96,14 @@ struct Files : QAbstractTableModel {
         if (role == Qt::ForegroundRole) {
             if (c == 1) {
                 auto t = changes.value(e.name).toString();
-                return QColor(t == "M" ? "#f4be78" : t == "D" ? "#f28394" : accent);
+                if (t == "M")
+                    return QColor(lightTheme ? "#93490b" : "#f4be78");
+                if (t == "D")
+                    return QColor(lightTheme ? "#b42f48" : "#f28394");
+                return QColor(accent);
             }
             if (c > 1 || e.name.startsWith('.'))
-                return QColor("#9cabbe");
+                return QColor(lightTheme ? "#52667e" : "#9cabbe");
         }
         if (role == Qt::FontRole && c) {
             QFont f = QApplication::font();
@@ -131,18 +141,30 @@ struct Files : QAbstractTableModel {
 
 struct Filter : QSortFilterProxyModel {
     Files &files;
+    bool foldersFirst = true, hiddenLast = false, natural = false;
+    QCollator collator;
     Filter(Files &f) : files(f) {
+        // The C locale has no numeric collation, even on ICU-enabled Qt.
+        if (collator.locale().language() == QLocale::C)
+            collator.setLocale(QLocale::English);
+        collator.setNumericMode(true);
+        collator.setCaseSensitivity(Qt::CaseInsensitive);
         setSourceModel(&files);
         setFilterCaseSensitivity(Qt::CaseInsensitive);
         setSortCaseSensitivity(Qt::CaseInsensitive);
     }
     bool lessThan(const QModelIndex &a, const QModelIndex &b) const override {
         const auto &x = files.rows[a.row()], &y = files.rows[b.row()];
-        if ((x.kind == 1) != (y.kind == 1))
+        if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
+            return y.name.startsWith('.') == (sortOrder() == Qt::AscendingOrder);
+        if (foldersFirst && (x.kind == 1) != (y.kind == 1))
             return (x.kind == 1) == (sortOrder() == Qt::AscendingOrder);
         switch (a.column()) {
         case 1:
-            return files.changes.value(x.name).toString() < files.changes.value(y.name).toString();
+            if (auto order =
+                    files.changes.value(x.name).toString().compare(files.changes.value(y.name).toString()))
+                return order < 0;
+            break;
         case 2:
             if (x.type() != y.type())
                 return x.type() < y.type();
@@ -155,7 +177,13 @@ struct Filter : QSortFilterProxyModel {
             if (x.modified != y.modified)
                 return x.modified < y.modified;
             break;
+        case 5:
+            if (x.created != y.created)
+                return x.created < y.created;
+            break;
         }
+        if (natural)
+            return collator.compare(x.name, y.name) < 0;
         return x.name.compare(y.name, Qt::CaseInsensitive) < 0;
     }
 };

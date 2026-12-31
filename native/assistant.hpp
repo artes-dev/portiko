@@ -19,18 +19,9 @@ void stopLocal() {
     local->deleteLater();
     local = nullptr;
 }
-void settings() {
-    if (thinking) {
-        say("Wait for the current request to finish");
-        return;
-    }
-    QDialog dlg(this);
-    dlg.setWindowTitle("Bloodfile settings");
-    dlg.resize(590, 410);
-    auto v = column(&dlg, 22);
-    v->setSpacing(12);
-    v->addWidget(label("File assistant", "title"));
-    auto provider = new QComboBox;
+std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogButtonBox *buttons) {
+    auto provider = new PreferenceChoice;
+    provider->setObjectName("provider");
     provider->addItems({"Offline commands", "On-device GGUF  ·  llama.cpp",
                         "Local OpenAI-compatible server", "Cloud  ·  bring your own key"});
     provider->setCurrentIndex(mode());
@@ -48,6 +39,7 @@ void settings() {
         auto r = row();
         mv->addLayout(r);
         auto e = new QLineEdit(prefs.value(setting, fallback).toString());
+        e->setObjectName(setting);
         r->addWidget(e);
         r->addWidget(button("folder", "", "Browse", [&, e] {
             auto file = QFileDialog::getOpenFileName(&dlg, "Select file", e->text());
@@ -59,6 +51,77 @@ void settings() {
     auto server =
         field("llama-server executable", "server", QStandardPaths::findExecutable("llama-server"));
     auto modelFile = field("Model file (.gguf)", "gguf", "");
+    auto provision = new QPushButton("Set up local AI   ·   1.56 GB");
+    provision->setObjectName("provision");
+    provision->setAutoDefault(false);
+    mv->addSpacing(5);
+    mv->addWidget(provision);
+    auto status =
+        label("Downloads verified llama.cpp and MiniCPM5 2B files from GitHub and Hugging Face.", "small");
+    status->setWordWrap(true);
+    mv->addWidget(status);
+    mv->addStretch();
+    auto installer = new QProcess(&dlg);
+    // The helper can have a downloader in flight. Cancel both when leaving this dialog.
+    installer->setChildProcessModifier([] { ::setpgid(0, 0); });
+    auto stop = [installer] {
+        if (installer->state() == QProcess::Starting)
+            installer->waitForStarted(1000);
+        if (auto pid = installer->processId(); pid > 0)
+            ::kill(-pid, SIGTERM);
+    };
+    connect(&dlg, &QDialog::rejected, installer, [=, &dlg] {
+        installer->disconnect(&dlg);
+        stop();
+    });
+    auto finished = [=](bool ok) {
+        const auto paths =
+            QString::fromUtf8(installer->readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+        if (ok && paths.size() == 2) {
+            server->setText(paths[0]);
+            modelFile->setText(paths[1]);
+            status->setText("Ready. Save to use the on-device model.");
+        } else {
+            const auto reason = installer->property("diagnostic").toString();
+            status->setText(reason.isEmpty()
+                                ? "Setup interrupted. Check your connection and disk space, then retry."
+                                : reason.left(220));
+            status->setToolTip(reason.toHtmlEscaped());
+        }
+        buttons->button(QDialogButtonBox::Save)->setEnabled(true);
+        provider->setEnabled(true);
+        provision->setText("Set up local AI   ·   1.56 GB");
+    };
+    connect(installer, &QProcess::finished, &dlg, [=](int code, QProcess::ExitStatus exit) {
+        finished(exit == QProcess::NormalExit && code == 0);
+    });
+    connect(installer, &QProcess::errorOccurred, &dlg, [=](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart)
+            finished(false);
+    });
+    connect(installer, &QProcess::readyReadStandardError, &dlg, [=] {
+        auto progress = QString::fromUtf8(installer->readAllStandardError())
+                            .trimmed()
+                            .section('\r', -1)
+                            .section('\n', -1);
+        if (progress.startsWith("Bloodfile setup failed.") || progress == "Setup cancelled.")
+            installer->setProperty("diagnostic", progress);
+        if (!progress.isEmpty())
+            status->setText(status->fontMetrics().elidedText(progress, Qt::ElideMiddle, 460));
+    });
+    connect(provision, &QPushButton::clicked, &dlg, [=] {
+        if (installer->state() != QProcess::NotRunning) {
+            stop();
+            return;
+        }
+        provider->setEnabled(false);
+        buttons->button(QDialogButtonBox::Save)->setEnabled(false);
+        provision->setText("Cancel setup");
+        installer->setProperty("diagnostic", {});
+        status->setToolTip({});
+        status->setText("Checking local files…");
+        installer->start(QCoreApplication::applicationDirPath() + "/setup-ai", {"--paths"});
+    });
     auto apis = new QWidget;
     auto av = column(apis);
     stack->addWidget(apis);
@@ -75,7 +138,7 @@ void settings() {
     auto privacy = label("", "small");
     privacy->setWordWrap(true);
     v->addWidget(privacy);
-    auto change = [&](int n) {
+    auto change = [=, this](int n) {
         stack->setCurrentIndex(qMin(n, 2));
         secret->setVisible(n == 3);
         secret->clear();
@@ -98,41 +161,40 @@ void settings() {
     connect(url, &QLineEdit::textEdited, secret, &QLineEdit::clear);
     connect(provider, &QComboBox::currentIndexChanged, &dlg, change);
     change(mode());
-    auto dense = new QCheckBox("Compact rows");
-    dense->setChecked(prefs.value("dense", false).toBool());
-    v->addWidget(dense);
-    auto b = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    v->addWidget(b);
-    connect(b, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    connect(b, &QDialogButtonBox::accepted, &dlg, [&] {
+    const auto initialServer = server->text(), initialModel = modelFile->text();
+    return [=, this] {
         int n = provider->currentIndex();
         bool cloud = n == 3;
+        bool pathsChanged = server->text() != initialServer || modelFile->text() != initialModel;
+        bool changed = n != mode() || (n == 1 && pathsChanged) ||
+                       (n >= 2 && (url->isModified() || model->isModified() || secret->text() != key));
+        if (!changed)
+            return true;
         if (n == 1 &&
-            (!QFileInfo(server->text()).isAbsolute() || !QFileInfo(server->text()).isExecutable() ||
-             !QFileInfo(modelFile->text()).isFile())) {
-            problem("Choose llama-server and a GGUF file.");
-            return;
+            (!QFileInfo(server->text()).isAbsolute() || !QFileInfo(server->text()).isFile() ||
+             !QFileInfo(server->text()).isExecutable() || !QFileInfo(modelFile->text()).isFile())) {
+            problem("Choose llama-server and a GGUF file, or use Set up local AI.");
+            return false;
         }
         if (n >= 2 && (!validEndpoint(QUrl(url->text()), cloud) || model->text().trimmed().isEmpty())) {
             problem("Enter a model and a valid endpoint. Local servers must use loopback. Cloud requires "
                     "HTTPS.");
-            return;
+            return false;
         }
-        prefs.setValue("server", server->text());
-        prefs.setValue("gguf", modelFile->text());
+        if (n == 1) {
+            prefs.setValue("server", server->text());
+            prefs.setValue("gguf", modelFile->text());
+        }
         if (n >= 2) {
             prefs.setValue(cloud ? "cloudUrl" : "localUrl", url->text());
             prefs.setValue(cloud ? "cloudModel" : "localModel", model->text());
         }
         key = secret->text();
         prefs.setValue("mode", n);
-        prefs.setValue("dense", dense->isChecked());
-        list->verticalHeader()->setDefaultSectionSize(dense->isChecked() ? 29 : 38);
         stopLocal();
         engine->setText("  " + modeLabel());
-        dlg.accept();
-    });
-    dlg.exec();
+        return true;
+    };
 }
 bool validEndpoint(QUrl u, bool cloud) {
     if (!u.isValid() || u.host().isEmpty() || !u.userInfo().isEmpty() || u.hasQuery() || u.hasFragment())
@@ -398,7 +460,6 @@ void confirm(QByteArray plan, QString folder, QString scope, bool reverse) {
     v->addLayout(line);
     line->addWidget(label("Existing names will never be overwritten.", "small"));
     line->addStretch();
-    dlg.setStyleSheet("QDialog{border:1px solid #405169;}");
     auto cancel = button("", "Cancel", "Cancel", [&] { dlg.reject(); }, "outline");
     line->addWidget(cancel);
     cancel->setDefault(true);
