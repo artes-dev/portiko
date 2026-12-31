@@ -24,23 +24,20 @@ check: all build/test-inspector
 	blood test
 	cd plugins/markdown && blood check && blood lint && blood test
 	python3 tests/integration.py
+	python3 tests/context.py
 	bash tests/ui.sh
 
 install: all
-	install -Dm755 $(TARGET) "$(DESTDIR)$(PREFIX)/lib/bloodfile/bloodfile"
-	install -Dm755 $(VIEW) "$(DESTDIR)$(PREFIX)/lib/bloodfile/libbloodfile-qt.so"
-	install -Dm755 "plugins/Storage breakdown" "$(DESTDIR)$(PREFIX)/lib/bloodfile/plugins/Storage breakdown"
-	install -Dm755 $(MD) "$(DESTDIR)$(PREFIX)/lib/bloodfile/plugins/inspectors/markdown"
-	install -Dm644 $(MD).json "$(DESTDIR)$(PREFIX)/lib/bloodfile/plugins/inspectors/markdown.json"
-	install -d "$(DESTDIR)$(PREFIX)/bin"
-	ln -sfn ../lib/bloodfile/bloodfile "$(DESTDIR)$(PREFIX)/bin/bloodfile"
-	install -Dm644 bloodfile.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/bloodfile.svg"
-	sed 's|^Exec=.*|Exec=$(if $(word 2,$(PREFIX)),"$(PREFIX)/bin/bloodfile",$(PREFIX)/bin/bloodfile) %f|' bloodfile.desktop > build/bloodfile.desktop
-	install -Dm644 build/bloodfile.desktop "$(DESTDIR)$(PREFIX)/share/applications/bloodfile.desktop"
-.PHONY: all check install
+	DESTDIR="$(DESTDIR)" bash scripts/install-files.sh "$(PREFIX)"
+
+bundle:
+	bash scripts/package.sh
+.PHONY: all check install bundle
 
 .PHONY: bundled
 bundled: $(MD) $(MD).json | build
+	install -Dm755 scripts/setup-ai build/setup-ai
+	install -Dm644 scripts/bootstrap.py build/bootstrap.py
 	install -Dm755 "plugins/Storage breakdown" "build/plugins/Storage breakdown"
 
 $(MD): $(wildcard plugins/markdown/*.blood) plugins/markdown/package.lock
