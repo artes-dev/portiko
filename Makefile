@@ -24,7 +24,8 @@ build/brand.cpp: native/brand.qrc $(wildcard assets/portiko/*.svg) | build
 $(VIEW): $(wildcard native/*.hpp native/*.cpp) build/brand.cpp | build
 	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
 
-check: all build/test-inspector build/test-preferences build/test-extension-manifest
+check: all build/test-inspector build/test-preferences build/test-extension-manifest build/test-trash
+	build/test-trash
 	build/test-extension-manifest
 	QT_QPA_PLATFORM=offscreen build/test-inspector
 	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences
@@ -62,6 +63,9 @@ build/test-inspector: tests/inspector.cpp native/inspector.hpp native/extensions
 
 build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
+
+build/test-trash: tests/trash.cpp native/trash_store.hpp | build
+	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Core)
 
 build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -O0 $< build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)
