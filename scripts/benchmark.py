@@ -74,7 +74,9 @@ def sample(title, folder, target=None):
 
 
 for count in map(int, sys.argv[1:] or [100, 10000]):
-    with tempfile.TemporaryDirectory(prefix="bf-bench-") as d:
+    with tempfile.TemporaryDirectory(
+        prefix="bf-bench-", dir=os.getenv("BF_BENCH_DIR")
+    ) as d:
         folder = Path(d)
         for idx in range(count):
             (folder / f"readme-{idx:05d}.txt").touch()

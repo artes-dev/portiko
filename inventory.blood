@@ -1,6 +1,6 @@
 namespace bloodfile
 
-// A standalone extension built as a second executable. No Qt ABI dependency.
+// The bundled extension calls this headless entry point over the plugin protocol.
 @derive(std.Json)
 priv struct Invocation {
     version: u64
@@ -88,10 +88,10 @@ priv fn summarize(req: Invocation) -> u8 needs { std.sys.Stdio, std.os.Libc } fa
 }
 
 priv fn inventory() -> u8 needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
-        let body = std.sys.Stdio.read_all_bytes(16777216)?
-        let req = std.json.decode_bytes<Invocation>(body.view_of()) catch { std.json.Bad { .. } => { return error("Invalid request") } }
-        if req.version != 1 { return error("Unsupported protocol") }
-        summarize(req)?
+    let body = std.sys.Stdio.read_all_bytes(16777216)?
+    let req = std.json.decode_bytes<Invocation>(body.view_of()) catch { std.json.Bad { .. } => { return error("Invalid request") } }
+    if req.version != 1 { return error("Unsupported protocol") }
+    summarize(req)?
 }
 
 test "binary units" {

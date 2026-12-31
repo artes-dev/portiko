@@ -64,6 +64,14 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue((self.path / "link").is_symlink())
         self.assertTrue((self.path / "dir").is_dir())
 
+    def test_ranked_find(self):
+        (self.path / "a").write_text("small")
+        (self.path / "b").write_text("much larger")
+        (self.path / "dir").mkdir()
+        req = json.loads(self.execute("offline", "show my 1 largest files"))
+        found = self.plan(["a", "b", "dir"], intent=req)
+        self.assertEqual([f["before"] for f in found], ["b"])
+
     def test_races(self):
         for name in ("a", "b"):
             (self.path / name).write_text("keep")
@@ -127,14 +135,10 @@ class WorkerTest(unittest.TestCase):
 
         self.assertEqual(
             scan(),
-            (
-                {"café\nname": (0, 4), "folder": (1, 4096)}
-                if (self.path / "folder").stat().st_size == 4096
-                else {
-                    "café\nname": (0, 4),
-                    "folder": (1, (self.path / "folder").stat().st_size),
-                }
-            ),
+            {
+                "café\nname": (0, 4),
+                "folder": (1, (self.path / "folder").stat().st_size),
+            },
         )
         self.assertIn(".hidden", scan("h"))
         self.assertEqual(scan("r", "TARGET"), {"folder/target": (0, 0)})

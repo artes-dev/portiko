@@ -11,6 +11,7 @@ priv struct Intent {
     extension: str = ""
     text: str = ""
     replacement: str = ""
+    limit: u64 = 0
 }
 
 priv const instructions: str = """
@@ -20,7 +21,9 @@ order (created, modified, name, size), descending (boolean), contains (literal s
 extension (literal without a dot), text (prefix, suffix or old text), replacement (new text).
 Use empty strings for missing filters and text. Default order name, descending false.
 For integer suffixes or sequential numbering use number, with text empty. Creation date means created, oldest first unless requested otherwise. Use find to list, select or show files. No code. Anything else is unsupported.
+For find only, set limit to the requested result count (zero means all). Use order size descending true for largest, modified descending true for most recent.
 Examples:
+show my 5 largest files -> {"action":"find","order":"size","descending":true,"limit":5,"contains":"","extension":"","text":"","replacement":""}
 show PDFs -> {"action":"find","order":"name","descending":false,"contains":"","extension":"pdf","text":"","replacement":""}
 add the prefix project- to text files -> {"action":"prefix","order":"name","descending":false,"contains":"","extension":"txt","text":"project-","replacement":""}
 add -done before the extension -> {"action":"suffix","order":"name","descending":false,"contains":"","extension":"","text":"-done","replacement":""}
@@ -35,12 +38,19 @@ priv fn offline(prompt: str) -> Intent {
     let replacement = ""
     let ext = ""
     let part = ""
+    let limit: u64 = 0
     let order = if p.contains("creat") || p.contains("birth") { "created" }
-        else if p.contains("modif") { "modified" }
-        else if p.contains("size") { "size" }
+        else if p.contains("modif") || p.contains("recent") || p.contains("newest") || p.contains("oldest") { "modified" }
+        else if p.contains("size") || p.contains("largest") || p.contains("smallest") { "size" }
         else { "name" }
     if p.starts_with("find ") || p.starts_with("show ") || p.starts_with("select ") {
         action = "find"
+        if order != "name" {
+            for w in p.split(" ") {
+                let value = std.num.parse_u64(w) ?? 0
+                if value > 0 { limit = value }
+            }
+        }
     } else if p.contains("number") || p.contains("integer suffix") || p.contains("sequential") {
         action = "number"
     } else if p.contains("lowercase") {
@@ -62,14 +72,14 @@ priv fn offline(prompt: str) -> Intent {
         }
         if let_at(p, "containing ") > 0 {
             part = p[let_at(p, "containing ")..].clone()
-        } else if action == "find" && ext.is_empty() {
+        } else if action == "find" && ext.is_empty() && order == "name" {
             let start = (p.find(" ") ?? 0) + 1
             let term = p[start..].trim()
             if term != "files" && term != "all files" { part = term.clone() }
         }
     }
-    Intent { action, order, text, replacement, extension: ext, contains: part,
-        descending: p.contains("newest") || p.contains("descending") || p.contains("largest") }
+    Intent { action, order, text, replacement, limit, extension: ext, contains: part,
+        descending: p.contains("newest") || p.contains("recent") || p.contains("descending") || p.contains("largest") }
 }
 
 priv fn let_at(s: str, word: str) -> u64 {
@@ -120,4 +130,9 @@ test "literal filters" {
 test "reject unsafe targets" {
     assert !leaf("..") && !leaf("a/b") && !leaf("") && !leaf("a\0b")
     assert leaf("a.txt")
+}
+
+test "ranked find" {
+    let i = offline("show my 3 largest files")
+    assert i.order == "size" && i.descending && i.limit == 3 && i.contains.is_empty()
 }
