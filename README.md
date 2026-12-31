@@ -32,6 +32,8 @@ The installer preserves the existing folder association. To opt in, first record
 | Alt+Left / Right / Up / Home | Go back, forward, to parent or home |
 | Ctrl+T / W / Tab | Open, close or cycle tabs |
 | Ctrl+1 / Ctrl+2 | Details or grid |
+| Ctrl++ / Ctrl+- / Ctrl+wheel | Enlarge or shrink grid thumbnails |
+| Ctrl+0 | Reset the grid to 96 px |
 | Ctrl+D / Ctrl+H | Pin this path or show hidden files |
 | Space or F11 | Inspect metadata, text or a supported image |
 | Ctrl+Shift+N / F2 / Delete | Create a folder, rename one item or send selected items to Trash |
@@ -44,6 +46,12 @@ The installer preserves the existing folder association. To opt in, first record
 | Ctrl+, | Settings |
 | Shift+F10 | Context menu for the selection |
 | Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
+
+### Grid thumbnails
+
+Press **Ctrl+2** to see image previews. Use **−** and **+** above the grid or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Bloodfile remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
+
+Visible images load in the background at their original aspect ratio. The grid uses a 48 MiB memory cache and writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
 ### Settings and context menus
 

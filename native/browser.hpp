@@ -6,6 +6,8 @@ QAbstractItemView *active() {
 void view(bool icons) {
     views->setCurrentIndex(icons);
     gridBtn->setChecked(icons);
+    zoomBar->setVisible(icons);
+    wheelDelta = 0;
     listBtn->setChecked(!icons);
     prefs.setValue("grid", icons);
     active()->setFocus();

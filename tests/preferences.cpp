@@ -22,6 +22,103 @@ static void loaded(Window &window) {
     expect(QTest::qWaitFor([&] { return !window.scanner && !window.gitStatus; }, 5000), "Scan timed out");
 }
 
+static void testGrid(const QString &base) {
+    QSettings().clear();
+    QDir dir(base);
+    expect(dir.mkpath("album") && dir.mkpath("other"), "Cannot create albums");
+    auto photo = [&](QString path, QSize size, QColor color) {
+        QImage image(size, QImage::Format_RGB32);
+        image.fill(color);
+        expect(image.save(dir.filePath(path)), "Cannot save image");
+    };
+    photo("album/001.PNG", {640, 320}, Qt::red);
+    photo("album/002.png", {320, 640}, Qt::green);
+    photo("other/001.PNG", {450, 450}, Qt::blue);
+    QFile broken(dir.filePath("album/003.png"));
+    expect(broken.open(QFile::WriteOnly), "Cannot create broken image");
+    broken.write("invalid");
+    broken.close();
+    auto original = QFile::encodeName(dir.filePath("album/001.PNG"));
+    for (int i = 100; i < 600; ++i) {
+        const auto file = dir.filePath(QString("album/%1.png").arg(i));
+        expect(::link(original.constData(), QFile::encodeName(file).constData()) == 0,
+               "Cannot create album entry");
+    }
+    Window w(dir.filePath("album"));
+    w.show();
+    loaded(w);
+    auto thumbs = w.thumbnails;
+    expect(!w.zoomBar->isVisible() && !thumbs->running && thumbs->cache.isEmpty(),
+           "Details triggered image decodes");
+    w.view(true);
+    auto preview = [&](int row) -> QImage {
+        auto source = w.sorted.mapToSource(w.sorted.index(row, 0));
+        auto item = thumbs->cache.object(source.row());
+        return item ? item->image : QImage{};
+    };
+    auto ready = [&](int row) {
+        expect(QTest::qWaitFor(
+                   [&] {
+                       return !preview(row).isNull() && thumbs->running == 0 && thumbs->requested.isEmpty();
+                   },
+                   5000),
+               "Visible image not loaded");
+    };
+    ready(0);
+    expect(thumbs->cache.size() < 100 && w.zoomBar->isVisible(), "Grid decoded offscreen items");
+    expect(preview(0).width() == 2 * preview(0).height() && preview(1).height() == 2 * preview(1).width(),
+           "Thumbnail aspect ratio changed");
+    expect(thumbs->cache.contains(w.sorted.mapToSource(w.sorted.index(2, 0)).row()) && preview(2).isNull(),
+           "Broken image did not fall back to an icon");
+    auto rect = w.grid->visualRect(w.sorted.index(0, 0));
+    auto rendered = w.grid->viewport()->grab(rect).toImage();
+    expect(rendered.pixelColor(rendered.rect().center()) == QColor(Qt::red), "Grid did not paint image");
+    QTest::mouseClick(w.grid->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
+    w.zoomIn->click();
+    expect(w.grid->iconSize().width() == 128 && w.selection() == QStringList{"001.PNG"},
+           "Zoom button lost selection");
+    QTest::keyClick(w.grid, Qt::Key_Plus, Qt::ControlModifier);
+    expect(w.grid->iconSize().width() == 160, "Zoom shortcut failed");
+    QTest::keyClick(w.grid, Qt::Key_0, Qt::ControlModifier);
+    expect(w.grid->iconSize().width() == defaultGridSize, "Reset failed");
+    auto viewport = w.grid->viewport();
+    QWheelEvent wheel({10, 10}, viewport->mapToGlobal(QPoint(10, 10)), {}, {0, 120}, Qt::NoButton,
+                      Qt::ControlModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(viewport, &wheel);
+    expect(w.grid->iconSize().width() == 128, "Ctrl+wheel failed");
+    QTimer::singleShot(0, [&] {
+        auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        expect(menu, "Grid size menu missing");
+        for (auto action : menu->actions())
+            if (action->text() == "256 px")
+                action->trigger();
+        menu->close();
+    });
+    w.zoomLabel->click();
+    expect(w.grid->iconSize().width() == 256 && !w.zoomIn->isEnabled(), "Size menu failed");
+    expect(QTest::qWaitFor([&] { return preview(0).width() >= 256; }, 3000),
+           "Thumbnail stayed low resolution");
+    w.grid->scrollToBottom();
+    ready(w.sorted.rowCount() - 1);
+    edit(w, [](QWidget *dlg) { dlg->findChild<QCheckBox *>("gridThumbnails")->click(); });
+    expect(!thumbs->enabled && thumbs->cache.isEmpty(), "Thumbnail toggle did not clear previews");
+    edit(w, [](QWidget *dlg) { dlg->findChild<QCheckBox *>("gridThumbnails")->click(); });
+    w.grid->scrollToTop();
+    w.grid->viewport()->repaint();
+    expect(thumbs->running > 0 && thumbs->running <= 2, "Unexpected number of concurrent decoders");
+    w.navigate(dir.filePath("other"));
+    loaded(w);
+    ready(0);
+    expect(preview(0).pixelColor(0, 0) == QColor(Qt::blue) && thumbs->cache.size() == 1,
+           "Stale thumbnail crossed folders");
+    w.close();
+    Window again(dir.filePath("other"));
+    expect(again.grid->iconSize().width() == 256 && again.active() == again.grid,
+           "Grid size or view was not saved");
+    again.close();
+    puts("Grid rendering, zoom, lazy loading, fallback and invalidation passed");
+}
+
 int main(int argc, char **argv) {
     // The window launches itself with worker flags. Delegate those to the real Blood executable.
     if (argc > 1) {
@@ -149,5 +246,6 @@ int main(int argc, char **argv) {
     expect(!lightTheme && custom.path == dir.path() && !custom.prefs.contains("session/folders"),
            "Custom startup or forgetting session failed");
     custom.close();
+    testGrid(root.path());
     puts("Preferences, preview retention, context menus, single click and tab restoration passed");
 }

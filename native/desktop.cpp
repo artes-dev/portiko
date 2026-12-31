@@ -7,6 +7,7 @@
 #include <QtEndian>
 #include "style.hpp"
 #include "model.hpp"
+#include "thumbnails.hpp"
 #include "inspector.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
@@ -74,6 +75,10 @@ struct Window : QWidget {
     Filter sorted{files};
     QTableView *list = new QTableView;
     QListView *grid = new QListView;
+    GridThumbnails *thumbnails = new GridThumbnails(grid, sorted);
+    QWidget *zoomBar = new QWidget;
+    QPushButton *zoomIn, *zoomOut, *zoomLabel;
+    int wheelDelta = 0;
     QStackedWidget *views = new QStackedWidget;
     QTabBar *tabs = new QTabBar;
     QVector<Tab> pages;
@@ -206,6 +211,7 @@ struct Window : QWidget {
         header->addWidget(branch = button("git", "", "Git", [this] { gitMenu(); }, "branch", accent));
         branch->hide();
         header->addStretch();
+        header->addWidget(zoomBar);
         header->addWidget(listBtn = button("list", "", "Details  Ctrl+1", [this] { view(false); }));
         header->addWidget(gridBtn = button("grid", "", "Grid  Ctrl+2", [this] { view(true); }));
         gridBtn->setCheckable(true);
@@ -244,6 +250,7 @@ struct Window : QWidget {
         grid->setMovement(QListView::Static);
         grid->setUniformItemSizes(true);
         grid->setWordWrap(false);
+        setupGrid();
         for (auto *v : {(QAbstractItemView *)list, (QAbstractItemView *)grid}) {
             v->setSelectionMode(QAbstractItemView::ExtendedSelection);
             v->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -400,6 +407,7 @@ struct Window : QWidget {
             pic->setPixmap(files.rows.at(sorted.mapToSource(ids.first()).row()).symbol().pixmap(68, 68));
         active()->viewport()->update();
     }
+#include "grid.hpp"
 #include "browser.hpp"
 #include "commands.hpp"
 #include "assistant.hpp"

@@ -63,6 +63,18 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
+    if (obj == grid->viewport() && ev->type() == QEvent::Wheel) {
+        auto wheel = static_cast<QWheelEvent *>(ev);
+        if (wheel->modifiers() & Qt::ControlModifier) {
+            wheelDelta += wheel->angleDelta().y();
+            if (int steps = wheelDelta / 120) {
+                zoomGrid(steps);
+                wheelDelta %= 120;
+            }
+            return true;
+        }
+        wheelDelta = 0;
+    }
     if ((obj == list->viewport() || obj == grid->viewport()) && ev->type() == QEvent::MouseButtonDblClick &&
         prefs.value("doubleClickUp", true).toBool()) {
         auto click = static_cast<QMouseEvent *>(ev);
@@ -104,6 +116,20 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
     if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid))
         return false;
     auto k = static_cast<QKeyEvent *>(ev);
+    if (obj == grid && (k->modifiers() & Qt::ControlModifier)) {
+        switch (k->key()) {
+        case Qt::Key_Plus:
+        case Qt::Key_Equal:
+            zoomGrid(1);
+            return true;
+        case Qt::Key_Minus:
+            zoomGrid(-1);
+            return true;
+        case Qt::Key_0:
+            setGridSize(defaultGridSize);
+            return true;
+        }
+    }
     if (k->key() == Qt::Key_C && k->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
         copyLocation(selection());
         return true;
@@ -147,7 +173,8 @@ void keyboardHelp() {
     display("Shortcuts",
             "Ctrl+L   Edit path\nCtrl+T / W   New / close tab\nCtrl+Tab   Switch tab\nCtrl+D   Pin "
             "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
-            "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl+H "
+            "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl++ / "
+            "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
             "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nShift+F10   Context menu\nCtrl+Shift+P   "
             "Actions\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "

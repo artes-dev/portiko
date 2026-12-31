@@ -53,6 +53,7 @@ static const QHash<QString, QString> strokes = {
     {"download", "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"},
     {"terminal", "M4 6l6 6-6 6m9 0h7"},
     {"plus", "M5 12h14M12 5v14"},
+    {"minus", "M5 12h14"},
     {"close", "M6 6l12 12M6 18L18 6"},
     {"drive", "M3 13l3-9h12l3 9v7H3zM3 13h18M16 16.5h1"},
     {"cloud", "M7 19a5 5 0 01-1-10 6 6 0 0112 1 4.5 4.5 0 010 9Z"},
@@ -171,6 +172,8 @@ QPushButton:hover,QToolButton:hover,QPushButton:pressed,QToolButton:pressed {bac
 QPushButton:disabled,QToolButton:disabled,QLabel:disabled,QComboBox:disabled,QLineEdit:disabled,QSpinBox:disabled,QCheckBox:disabled {color:@disabled@;}
 QPushButton:checked,QToolButton:checked {color:@active@;background:@activeBg@;}
 QToolButton::menu-indicator {image:none;}
+QWidget#zoomBar {background:@field@;border:1px solid @fieldBorder@;border-radius:7px;}
+QPushButton#gridSize {font-size:12px;font-weight:600;}
 QPushButton#sideBtn {text-align:left;padding:7px 9px;}
 #side QPushButton#sideBtn:hover {background:@hover@;}
 #side QPushButton#sideBtn:checked {color:@active@;background:@activeBg@;}

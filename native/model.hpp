@@ -2,6 +2,11 @@
 static QString bytes(qint64 n) {
     return QLocale().formattedDataSize(n, n > 1023 ? 1 : 0, QLocale::DataSizeIecFormat);
 }
+static const QSet<QString> &imageFormats() {
+    static const auto formats = QSet<QString>{"jpg",  "jpeg", "png",  "webp", "gif",  "bmp", "ico",
+                                              "avif", "heic", "heif", "tif",  "tiff", "jxl", "svg"};
+    return formats;
+}
 struct Entry {
     QString name;
     quint64 size, modified, created;
@@ -35,7 +40,8 @@ struct Entry {
                 for (const auto &e : exts.split(' '))
                     t.insert(e, {key, dark, light});
             };
-            add("jpg jpeg png webp svg ico bmp gif avif heic tif", "image", "#d9a0ff", "#8652b6");
+            for (const auto &ext : imageFormats())
+                t.insert(ext, {"image", "#d9a0ff", "#8652b6"});
             add("mp4 mov mkv avi webm", "video", "#eb9ac3", "#b1467c");
             add("wav mp3 flac opus ogg", "music", "#96c3ff", "#2867a9");
             add("zip 7z xz tar gz bz2 rar zst", "box", "#efba72", "#a95b12");

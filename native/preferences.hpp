@@ -29,9 +29,8 @@ void applyPreferences(bool refreshPreview = false) {
     singleClick = prefs.value("singleClick", false).toBool();
     files.tooltips = prefs.value("tooltips", true).toBool();
     list->verticalHeader()->setDefaultSectionSize(prefs.value("dense", false).toBool() ? 29 : 38);
-    const auto size = qBound(32, prefs.value("iconSize", 48).toInt(), 128);
-    grid->setIconSize({size, size});
-    grid->setGridSize({size + 80, size + 53});
+    configureGridSize(prefs.value("iconSize", defaultGridSize).toInt());
+    thumbnails->setEnabled(prefs.value("gridThumbnails", true).toBool());
     const bool foldersFirst = prefs.value("foldersFirst", true).toBool();
     const bool hiddenLast = prefs.value("hiddenLast", false).toBool();
     const bool natural = prefs.value("natural", false).toBool();
@@ -152,9 +151,14 @@ void settings(bool assistantPage = false) {
     group("WORKSPACE");
     choice("theme", "Color theme", {"Dark", "Light"}, {"dark", "light"});
     choice("grid", "File view", {"Details", "Grid"}, {false, true});
-    choice("iconSize", "Grid icon size",
-           {"Small   ·   32 px", "Medium   ·   48 px", "Large   ·   72 px", "Extra large   ·   96 px"},
-           {32, 48, 72, 96}, 1);
+    QStringList sizes;
+    QVariantList pixels;
+    for (int size : gridSizes) {
+        sizes << QString::number(size) + " px";
+        pixels << size;
+    }
+    choice("iconSize", "Grid thumbnail size", sizes, pixels, gridSizes.indexOf(defaultGridSize));
+    v->addWidget(check("gridThumbnails", "Show image thumbnails in Grid", true));
     v->addWidget(check("dense", "Use compact rows in Details"));
     v->addWidget(check("tooltips", "Show filenames in tooltips", true));
     group("LOCATION");
