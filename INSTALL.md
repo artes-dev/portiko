@@ -48,15 +48,15 @@ On Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives, run `sudo 
 
 ### Launch or remove a native package
 
-Launch **Portiko** from the application menu or run `/usr/bin/portiko "$HOME"`. To remove it, uninstall `portiko` with the same package manager. Settings and models stay in your home directory. A previous user install in `~/.local` can take precedence over the system launcher. Check `command -v portiko` if an older version still opens.
+Launch **Portiko** from the application menu or run `/usr/bin/portiko "$HOME"`. To remove it, uninstall `portiko` with the same package manager. Settings stay in your home directory. A previous user install in `~/.local` can take precedence over the system launcher. Check `command -v portiko` if an older version still opens.
 
 ### AppImage
 
 On x86-64 or ARM64 Linux desktops with glibc 2.36 or newer, run `chmod +x "portiko-0.1.1-$(uname -m).AppImage"` once, then `"./portiko-0.1.1-$(uname -m).AppImage"`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
 
-The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries, OpenMP, OpenSSL and external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
+The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries and the external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
 
-The native packages and AppImage include the offline assistant and extensions. They do not download a model or change your default file manager. To install the optional CPU runtime and model for your user account, press **Ctrl+,**, choose **File Assistant → On-device GGUF → Set up local AI** and save.
+Native packages and the AppImage include the bundled extensions and preserve your default file manager.
 
 ## Quick start
 
@@ -68,7 +68,7 @@ sha256sum -c portiko-0.1.1-linux-x86_64.tar.gz.sha256 &&
   cd portiko-0.1.1-linux-x86_64
 ```
 
-From the checkout or extracted folder, run the installer as your regular user. To skip the 1.6 GB local AI download, use `./install.sh --offline`.
+Run the installer as your regular user. For the published 0.1.1 archive, use `./install.sh --offline` to avoid the legacy runtime download. The current source installer no longer needs that flag.
 
 ```sh
 ./install.sh
@@ -79,22 +79,14 @@ If your system is missing packages, run `./install.sh --install-deps` instead. T
 
 PDF inspection uses `pdfinfo` and `pdftoppm`. The `--install-deps` option installs Poppler (`poppler` on Arch and CachyOS, `poppler-utils` on Debian, Ubuntu and Fedora). Other file types remain available without these tools.
 
-On a fresh install, `./install.sh` downloads a CPU version of **llama.cpp** and **MiniCPM5-2B Q4_K_M** by default. No GPU, API key, preinstalled model or background service is required. The server starts on loopback when a request first needs the model. [Common folder questions](docs/guide.md#ask-about-files) work without starting it. Press **Ctrl+K** and try “number files by creation date”. Review the proposed names before applying changes.
-
 ## Installation options
 
 | Option | Effect |
 | --- | --- |
-| `--offline` | Skip AI downloads. A fresh install uses built-in offline commands. A source build may still download the compiler and locked Markdown packages. Use a release archive with installed OS dependencies for a network-free install. |
-| `--local-ai` | Explicitly provision and select the managed local assistant, replacing any previous provider selection and GGUF paths. |
-| `--prefix /absolute/path` | Choose the application location. The default is `~/.local`. User settings and model storage still follow XDG paths. |
+| `--prefix /absolute/path` | Choose the application location. The default is `~/.local`. Settings still follow XDG paths. |
 | `--install-deps` | Ask the system package manager to install dependencies. |
 
-Rerun the installer to upgrade. Without `--local-ai`, it preserves existing provider choices, including Offline and Cloud. To enable local inference later, open Settings, select **On-device GGUF**, click **Set up local AI** and save. You can also choose your own executable and compatible GGUF in that panel.
-
-If a download fails, Portiko remains installed. Retry from Settings or run `./install.sh --local-ai` again. For diagnostics, `~/.local/lib/bloodfile/setup-ai --paths` provisions the files and prints the two paths without changing settings. A pre-existing model with a different checksum is left alone. Move it aside or select it manually if it is your own model.
-
-The launcher appears as **Portiko**. Upgrading from Bloodfile keeps the `bloodfile` command as an alias, the `bloodfile.desktop` ID and the existing settings, model and plugin directories. No migration is required.
+Rerun the installer to upgrade. Portiko keeps your settings, extensions, the `bloodfile` command alias and the `bloodfile.desktop` launcher ID. The per-user installer retires unmodified setup helpers. Older downloads under `$XDG_DATA_HOME/bloodfile` (normally `~/.local/share/bloodfile`) are unused and left intact. Review those files separately if you want to reclaim disk space.
 
 ## Make Portiko the default file manager
 
@@ -109,9 +101,9 @@ To switch back, use the desktop ID you saved in place of `bloodfile.desktop`. Fo
 
 ## Requirements and storage
 
-A release archive runs on a matching Linux architecture with compatible glibc, libstdc++, OpenMP and Qt 6 libraries (Widgets, Network, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, curl, CA certificates, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
+A release archive runs on a matching Linux architecture with compatible glibc, libstdc++ and Qt 6 libraries (Widgets, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs curl, CA certificates, GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
 
-The installer includes Image Tools, Duplicate Finder, Git Companion and Archive Inspector. Image Tools and its tests use Pillow 9.1+ with WebP support. The `--install-deps` option includes `python-pillow` on Arch and CachyOS, `python3-pil` on Debian and Ubuntu, or `python3-pillow` on Fedora. If Pillow is missing the installer warns you and leaves the other features available. All four tools work with `--offline`.
+The installer includes Image Tools, Duplicate Finder, Git Companion and Archive Inspector. Image Tools and its tests use Pillow 9.1+ with WebP support. The `--install-deps` option includes `python-pillow` on Arch and CachyOS, `python3-pil` on Debian and Ubuntu, or `python3-pillow` on Fedora. If Pillow is missing the installer warns you and leaves the other features available.
 
 Install Ark for archive actions and a terminal emulator for the terminal shortcut. These desktop integrations are optional.
 
@@ -123,12 +115,11 @@ For the [network and drive features](docs/guide.md#network-folders-and-kio) in t
 
 | Default path | Contents |
 | --- | --- |
-| `~/.local/lib/bloodfile/` | Application, desktop library, helper and bundled extensions |
+| `~/.local/lib/bloodfile/` | Application, desktop library and bundled extensions |
 | `~/.config/Bloodfile/Bloodfile.conf` | Settings under `XDG_CONFIG_HOME` |
-| `~/.local/share/bloodfile/` | Versioned llama.cpp runtime and `models/MiniCPM5-2B-Q4_K_M.gguf` under `XDG_DATA_HOME` |
 | `~/.cache/bloodfile/` | Private build compiler under `XDG_CACHE_HOME`, when needed |
 
-The source installer supports x86-64 and AArch64 toolchains and AI downloads. The SHA-256 digests and filenames are pinned in `scripts/bootstrap.py` (or `build/bootstrap.py` in a release). Downloads come from [llama.cpp b10723](https://github.com/ggml-org/llama.cpp/releases/tag/b10723), [OpenBMB MiniCPM5-2B GGUF](https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/tree/8ad02b786ab81e33d465e1c80562640c55ab2877) and [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). To supply these files locally, set `BLOODFILE_ARTIFACT_DIR` to an absolute directory containing the original files under their release filenames. The same checksums apply. Missing artifacts are downloaded when needed.
+For source builds on x86-64 or AArch64, `scripts/bootstrap.py` verifies the [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) archive against the pinned SHA-256 digest. To provide the archive locally, point `BLOODFILE_ARTIFACT_DIR` at an absolute directory containing the original release filename.
 
 ## Building a release
 
@@ -157,4 +148,4 @@ make bundle
 bash tests/install.sh build/portiko-*.tar.gz
 ```
 
-The archive test uses a disposable home and blocks network downloads. Set `BLOODFILE_ARTIFACT_DIR` to include the full local AI setup in the test. For distro packaging, `make install PREFIX=/usr DESTDIR=/absolute/staging/path` stages application files without downloading AI resources or writing user preferences.
+The archive test uses a disposable home and blocks network downloads. For distro packaging, `make install PREFIX=/usr DESTDIR=/absolute/staging/path` stages application files without writing user preferences.
