@@ -1,6 +1,6 @@
 # Writing Portiko extensions
 
-Portiko supports two executable interfaces. Pick the one that matches when your code should run.
+Portiko supports two executable interfaces. Pick the one that matches when your code should run. Links to source files in this guide refer to the [Portiko repository](https://github.com/artes-dev/portiko). The release archive includes the runnable checksum example.
 
 | Interface | Trigger | Input on stdin | Output on stdout |
 | --- | --- | --- | --- |

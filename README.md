@@ -10,7 +10,14 @@
 
 Portiko runs on Wayland and X11 with Qt 6. You can try it alongside your current file manager. The installer leaves your default folder handler unchanged.
 
-Run the installer as your regular user from an extracted Linux release or a source checkout. A fresh install downloads **about 1.6 GB** for local AI. To skip that download, use `./install.sh --offline` for the first command.
+If you have a [release archive](INSTALL.md#quick-start), extract it and open a terminal in that folder. To install from source, get the code with Git.
+
+```sh
+git clone https://github.com/artes-dev/portiko.git
+cd portiko
+```
+
+From either folder, run the installer as your regular user. A fresh install downloads **about 1.6 GB** for local AI. To skip that download, use `./install.sh --offline` in place of `./install.sh`.
 
 ```sh
 ./install.sh
@@ -96,4 +103,4 @@ make check
 
 See the [test guide](docs/guide.md#verification) for desktop test dependencies and optional model checks. When changing behavior, include a test that demonstrates the change.
 
-For a bug report, include your Portiko version (`portiko --version`), distribution, desktop, session type (Wayland or X11) and steps to reproduce the issue. Please remove private paths and filenames from screenshots.
+When [reporting a bug](https://github.com/artes-dev/portiko/issues), include your Portiko version (`portiko --version`), distribution, desktop, session type (Wayland or X11) and steps to reproduce the issue. Please remove private paths and filenames from screenshots.
