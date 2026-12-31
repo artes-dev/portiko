@@ -4,7 +4,7 @@ Portiko supports two executable interfaces. Pick the one that matches when your 
 
 | Interface | Trigger | Input on stdin | Output on stdout |
 | --- | --- | --- | --- |
-| Menu action | The user chooses an action in **Extensions** and confirms | One versioned JSON document | Plain text for a copyable results window |
+| Menu action | The user chooses a command from a menu or **Extensions** and confirms | One versioned JSON document | Plain text or a declared native result |
 | Inspector renderer | A user selects a matching file while previews are enabled | UTF-8 document text | An HTML fragment for the inspector |
 
 Both interfaces launch a process directly with no arguments and close stdin after writing the input. Read until EOF. Use any language that supports standard streams. A script needs a working shebang. Keep logs out of stdout.
@@ -13,9 +13,96 @@ Both interfaces launch a process directly with no arguments and close stdin afte
 
 ## Manage local extensions
 
-Open **Extensions** in Portiko or press **Ctrl+Shift+E**. **Add extension** accepts a Linux executable, a script starting with `#!`, or an inspector's JSON manifest. Portiko creates a private executable copy without changing the source. Include any required interpreter or runtime in your installation instructions. Only the program is copied, so install dependencies separately.
+Open **Extensions** in Portiko or press **Ctrl+Shift+E**. **Add extension** accepts a Linux executable, a script starting with `#!`, or a JSON manifest for action commands or an inspector. Portiko creates a private executable copy without changing the source. Include any required interpreter or runtime in your installation instructions. Only the program is copied, so install dependencies separately.
 
 Select an entry to see its source, copy its installed path, toggle **Enabled** or open **Configure**. Settings persist per extension. Use **Defaults** followed by **Save** to restore the original configuration. **Remove** moves a user program to the Trash and clears its configuration after confirmation. To upgrade a local extension, remove the old copy and install the updated program. Bundled extensions can be disabled and configured.
+
+## Native menu commands
+
+An action can add several commands to Portiko's own Qt menus. Each has a label, icon, placement, selection rule and result type. Portiko builds menus from metadata and the active pane's loaded file list. The program starts only after the user invokes a command and confirms its path.
+
+### Try a command
+
+In **Extensions → Add extension**, choose [digest.py.json](plugins/digest.py.json) alongside [digest.py](plugins/digest.py). Select one or more regular files and right-click. **Calculate SHA-256…** also appears in the title-bar **…** menu and **Tools**. Press **Ctrl+M** to toggle the optional menu bar. Selecting a folder hides this command.
+
+For your own extension, put these two files in the same directory and install `names.py.json`. The program name is always the manifest filename minus its final `.json`. A manifest cannot specify a different executable, shell command or arguments. Select two Markdown files to try **Copy filenames** from Edit and **Count Markdown files** from Tools.
+
+`names.py.json`
+
+```json
+{
+  "version": 1,
+  "name": "Selection tools",
+  "commands": [
+    {
+      "id": "copy",
+      "label": "Copy filenames",
+      "icon": "copy",
+      "menus": ["context", "edit", "actions"],
+      "when": "selection",
+      "result": "clipboard"
+    },
+    {
+      "id": "count",
+      "label": "Count Markdown files",
+      "icon": "file",
+      "menus": ["context", "tools"],
+      "when": "files",
+      "extensions": ["md", "markdown"],
+      "result": "status"
+    }
+  ]
+}
+```
+
+`names.py`
+
+```python
+#!/usr/bin/env python3
+import json
+import sys
+from pathlib import Path
+
+req = json.load(sys.stdin)
+if req.get("version") != 1:
+    sys.exit("Unsupported protocol")
+names = req["selection"]
+if req["command"] == "copy":
+    sys.stdout.write("\n".join(Path(name).name for name in names))
+elif req["command"] == "count":
+    print(f"Markdown files selected — {len(names)}")
+else:
+    sys.exit("Unknown command")
+```
+
+### Command fields
+
+| Field | Contract |
+| --- | --- |
+| `id` | Required, unique within the extension. Start with an ASCII letter, then use letters, digits, hyphens or underscores. Maximum 64 characters. Portiko sends this exact value as `command` on stdin. |
+| `label` | Required menu caption of up to 80 characters. Use plain text without tabs, control characters or shortcut hints. Ampersands are displayed literally. |
+| `menus` | Required, nonempty array. Use `context` for right-click, `actions` for **…** and **Ctrl+Shift+P**, `new` for the **New** button and **Create new** submenus, or `file`, `edit`, `view`, `go`, `tools` for the corresponding menu-bar entries. |
+| `icon` | Optional Portiko symbol name using the same syntax as an ID. Examples include `file`, `folder`, `copy`, `image`, `code`, `git`, `drive`, `terminal` and `archive`. Unknown names use the puzzle icon. See [the symbol catalog](native/style.hpp). |
+| `when` | Optional. `always` is the default. Use `background` for an empty selection, `selection` for any nonempty selection, `file` or `folder` for exactly one, and `files` or `folders` for one or more of that kind. Links count only for general selections. |
+| `extensions` | Optional array of lowercase suffixes without dots. Every selected item must be a regular file with one of these suffixes. Omit for folder and background commands. |
+| `result` | Optional. Use one of the output modes below. |
+
+A version-1 action manifest can declare 1–24 commands and must fit in 8 KiB. The top-level `extensions` field is reserved for inspector manifests. **Configure** can hide menu commands while keeping the action available in the manager. **Folder only** blocks commands that need a selection. **Require a selection** blocks background commands.
+
+### Native results
+
+| Result | What to write to stdout on successful exit |
+| --- | --- |
+| `text` | UTF-8 plain text for the copyable results window. This is the default. |
+| `status` | A short plain-text message for the status area. |
+| `clipboard` | Exact UTF-8 clipboard content, including any trailing newline. Empty output preserves the clipboard. |
+| `select` | A JSON array of relative filenames, e.g. `["one.txt","docs/two.md"]`. All names must be present in the current view. Empty or unmatched lists preserve the selection. Portiko discards results if the listing or selection changed during execution. |
+| `refresh` | Output is ignored. Portiko reloads the original pane if the listing is still current. |
+
+The [Storage breakdown manifest](plugins/Storage%20breakdown.json) and [Blood worker](inventory.blood) demonstrate both `text` and `select`. The worker can select the largest file without parsing a directory listing in the UI. Portiko validates results in the originating pane and never interprets stdout as shell commands or Qt markup.
+
+The manager stores an installed action manifest with its preferences. To update a manifest, remove and reinstall the extension. Bundled actions ship their manifest next to the program. Manually copied executables and programs installed without a manifest retain their original request format. Under **Configure**, they can opt into the right-click, Actions and Tools menus.
+
 
 ## Menu actions
 
@@ -65,13 +152,14 @@ Portiko scans the directory `plugins/` beside its actual executable first, then 
 | `version` | Integer protocol version. Reject unsupported versions and ignore unknown fields. |
 | `directory` | Absolute path of the active folder. Use this as the base for file operations. The process working directory is unspecified. |
 | `selection` | Array of relative names. Recursive search can supply nested paths. An empty array denotes an empty selection or **Folder only** mode. Each extension defines its own empty-selection behavior. |
+| `command` | Selected command ID for actions installed with a command manifest. Omitted for plain executable actions. |
 | `settings` | Optional JSON object configured for this action. Omitted when empty. Validate values and supply defaults for missing keys. |
 
 **Configure** offers **Folder and selection**, **Require a selection** and **Folder only**. Requiring a selection disables **Run** when nothing is selected. All modes include the directory. A user-installed action can also take a JSON object such as `{"format":"short"}`. Read it with `request.get("settings", {})`. The host stores settings in plain text, so keep secrets out of this field.
 
 Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Confirming the extension allows it to run. Portiko's batch review, collision checks and undo do not apply to extension writes.
 
-Exit zero to display UTF-8 plain text. Empty output displays “No output”. A short stderr message on success appears in the status area. On failure, exit nonzero and describe the problem on stderr. Keep stdout within **4 MiB** and finish within the configured time limit of **1–30 seconds** (default 30). Exceeding these limits can terminate the process. There is no streaming results UI.
+With the default text result, exit zero to display UTF-8 plain text. Empty output displays “No output”. A short stderr message on success appears in the status area. On failure, exit nonzero and describe the problem on stderr. Keep stdout within **4 MiB** and finish within the configured time limit of **1–30 seconds** (default 30). Exceeding these limits can terminate the process. There is no streaming results UI.
 
 For a file-reading example see [digest.py](plugins/digest.py), which requires Python 3.11 or newer. The bundled [Storage breakdown](plugins/Storage%20breakdown) calls the [Blood inventory worker](inventory.blood) with the same JSON protocol.
 

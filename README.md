@@ -42,6 +42,7 @@ The installer preserves the existing folder association. To opt in, first record
 | Ctrl+C / X / V | Copy, cut, paste local files. Dropping file URLs copies them. |
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+Shift+E | Manage extensions or run an action |
+| Ctrl+M | Show or hide the menu bar |
 | Ctrl+K | Ask about the current selection or visible files |
 | Ctrl+Z | Review undo of the last batch rename while the file view has focus |
 | F3 | Toggle split view |
@@ -135,11 +136,13 @@ The branch badge shows the current branch and the count of changed entries at th
 
 Click **Extensions** in the sidebar, use the right-click menu or press **Ctrl+Shift+E**. Search by name, type, origin or file suffix. Select an extension to view its installed path, enable or disable it, and change its configuration. In split view, actions use the active pane.
 
-- **Add extension** copies a local action program or installs an inspector from its JSON manifest. Only install code you trust. Extensions run with your account permissions.
+- **Add extension** accepts a local program or an action or inspector JSON manifest. Choose the JSON file to install its menu commands. Only install code you trust. Extensions run with your account permissions.
 - **Configure** changes which file types an inspector handles, or which selection an action receives and how long it can run. **Defaults** resets the draft. **Save** applies it.
 - **Remove** moves a user extension to the Trash and clears its settings. Bundled extensions stay installed and can be disabled.
 
-See [EXTENSIONS.md](EXTENSIONS.md) for runnable examples, protocol details and packaging.
+Commands can appear alongside built-in items in the right-click menu, **New**, the **…** Actions menu and the optional menu bar. Press **Ctrl+M** or choose **… → Show menu bar**. Portiko remembers this setting. Select the extension in **Extensions → Configure** to control its menu visibility. Existing single-program actions can opt in here too.
+
+See [EXTENSIONS.md](EXTENSIONS.md#native-menu-commands) for runnable examples, protocol details and packaging.
 
 #### Markdown inspector
 
@@ -151,7 +154,9 @@ The inspector reads up to 128 KiB for these documents and indicates truncation. 
 
 #### Menu actions
 
-Choose **Add extension** and select a script such as `plugins/digest.py` (Python 3.11+). Select the action and click **Run**. The bundled **Storage breakdown** reports size by extension for the selection or visible non-hidden direct files when nothing is selected.
+Right-click a file or folder and choose **Storage breakdown…**. For one folder the report covers its direct, non-hidden files. For a selection of files it groups them by type. Right-click empty space and choose **Select largest file** to highlight the largest non-hidden regular file in the current directory. The same commands are available from **Tools**.
+
+To try a custom command, choose **Add extension** and select `plugins/digest.py.json` with `digest.py` next to it (Python 3.11+). **Calculate SHA-256…** appears when only regular files are selected. The manager also offers a command picker and **Run**.
 
 Each menu action receives one UTF-8 JSON document on stdin. The selection contains relative names, including nested names in a recursive search.
 
@@ -159,7 +164,7 @@ Each menu action receives one UTF-8 JSON document on stdin. The selection contai
 {"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
 ```
 
-Return text on stdout, or exit nonzero with a diagnostic on stderr. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
+By default, return plain text on stdout or exit nonzero with a diagnostic on stderr. A manifest can also route output to the selection, clipboard, status area or a folder refresh. Each run requires confirmation. The default action timeout is 30 seconds. Use the supplied directory instead of assuming a working directory.
 
 ## Implementation
 
