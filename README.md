@@ -1,0 +1,111 @@
+# Bloodfile
+
+Bloodfile is a keyboard-oriented file explorer for Linux. Open a folder, see the active Git branch, inspect a file with Space, or use Ctrl+K to describe a selection or a batch rename. The application runs on Qt 6 under Wayland or X11.
+
+## Build and launch
+
+The build uses Blood 0.0.28, Clang 16 or newer, GNU Make, pkg-config, a C++20 compiler and Qt 6 development files for Widgets, Network, Concurrent and SVG. Install the Wayland platform plugin on Wayland. Git, GNU coreutils and GIO provide repository operations, transfers and desktop Trash. A working terminal emulator enables F4. The GGUF and API providers are optional.
+
+```sh
+make -j2
+./build/bloodfile .
+make install
+bloodfile ~/Downloads
+```
+
+The default install prefix is `~/.local`. The executable, desktop library and bundled plugin stay together in `lib/bloodfile`. The installer adds a symlink in `bin`, a desktop entry and a scalable icon. Set `PREFIX=/usr DESTDIR=/path/to/staging` for distro packaging. Rebuild against the target distro's Qt and glibc. For older CPUs use `BLOOD_CPU=generic make` in a clean checkout.
+
+The installer preserves the existing folder association. To opt in, first record the current handler with `xdg-mime query default inode/directory`. Run `xdg-mime default bloodfile.desktop inode/directory` to switch and repeat the query to verify. To return to Dolphin run `xdg-mime default org.kde.dolphin.desktop inode/directory`. KDE's D-Bus FileManager1 service and application-specific “show in folder” commands are separate from this association.
+
+## Everyday use
+
+| Key | Action |
+| --- | --- |
+| Ctrl+L | Edit the path, including relative paths and ~/ |
+| Ctrl+F | Filter loaded names. Press Enter to search below this directory. Esc exits search. |
+| Alt+Left / Right / Up / Home | Go back, forward, to parent or home |
+| Ctrl+T / W / Tab | Open, close or cycle tabs |
+| Ctrl+1 / Ctrl+2 | Details or grid |
+| Ctrl+D / Ctrl+H | Pin this path or show hidden files |
+| Space or F11 | Inspect metadata, text or a supported image |
+| Ctrl+Shift+N / F2 / Delete | Create a folder, rename one item or send selected items to Trash |
+| Ctrl+C / X / V | Copy, cut, paste local files. Dropping file URLs copies them. |
+| Ctrl+Shift+G | Git menu for the working tree |
+| Ctrl+K | Ask about the current selection or visible files |
+| Ctrl+Z | Review undo of the last batch rename while the file view has focus |
+| F4 / F5 | Terminal here or reload |
+| Ctrl+Shift+P | Actions and shortcut reference |
+
+The drives list uses Linux mount information. Mounted rclone, NFS, SSHFS and CIFS folders appear alongside local devices. Use filesystem paths for remote folders. KIO-only URLs, mounting unmounted devices and remote trash browsing are outside this version. A failed Trash request never falls back to permanent deletion.
+
+### Ask about files
+
+Select files to restrict the operation, or clear the selection to include the entire filtered view. Exit recursive search before asking. Try these requests.
+
+- “Rename the files in this folder to include an integer suffix numbering them by creation date”
+- “Show my 5 largest files”
+- “Find .pdf”
+- “Replace draft with final”
+- “Prefix release-”
+
+Numbering starts at 1 and inserts an underscore and integer before the last extension. Linux birth timestamps include nanoseconds. Equal timestamps sort by name. If the filesystem omits birth times, ask for modification order instead. Only regular files are eligible for batch edits.
+
+Read the before/after table before confirming. A small model can misunderstand the request. Only structured operations pass into the Blood planner. It checks names, detects destination conflicts, records file identity and revalidates it before applying. Each rename uses Linux `RENAME_NOREPLACE`. A midway failure triggers best-effort rollback. Other processes can still race file operations. Batch edits and transfers are not crash-atomic. One level of rename undo is held in the current window until the next batch or exit.
+
+### Providers and privacy
+
+Choose the provider in Settings or at the right of the prompt.
+
+| Provider | Requirements and data flow |
+| --- | --- |
+| Offline | A built-in parser handles the example phrases. No network or weights. |
+| On-device GGUF | Choose an installed llama-server executable and a compatible instruction model. Bloodfile starts a CPU process on loopback with a random key on first use. It retires the process after five idle minutes. |
+| Local API | Use a loopback OpenAI-compatible chat completions URL and model ID, for example a running Ollama server. A local proxy may have its own forwarding policy. |
+| Cloud | Supply the HTTPS chat completions URL, a compatible model ID supporting JSON mode and a key in Settings or BLOODFILE_API_KEY. A prompt confirmation shows the endpoint host. The key is session-only. BLOODFILE_CA_FILE optionally supplies a trusted absolute PEM bundle for private HTTPS deployments. |
+
+The inference request contains the typed text, protocol instructions, model identifier and generation parameters. It excludes automatic directory listings, paths and file contents. Anything pasted into the prompt is part of the request. Model output is treated as data. Opening a file, terminal or plugin is a separate user action.
+
+### Git
+
+The branch badge shows the current branch and the count of changed entries at this level. The Git column marks untracked files with ??, modifications with M, staged-only changes with a leading + and nested changes with ••. Open the badge to inspect the log, working diff or staged diff, stage or unstage selected paths, or switch local branches in a clean worktree. Staging a directory includes its children. Diff output is capped at 16 MiB. The app uses the local Git client and repository settings. Use trusted checkouts.
+
+### Extensions
+
+Choose Extensions → Open extensions folder. Place an executable there, such as the included `plugins/digest.py` (Python 3.11+). Reopen the menu to discover it. The bundled **Storage breakdown** reports size by extension for the selection or visible non-hidden direct files when nothing is selected.
+
+Each extension receives one UTF-8 JSON document on stdin. The selection contains relative names, including nested names in a recursive search.
+
+```json
+{"version":1,"directory":"/tmp/example","selection":["a.txt","b.txt"]}
+```
+
+Return text on stdout, or exit nonzero with a diagnostic on stderr. A confirmation precedes execution. These are trusted processes with the user's permissions. The UI stops long-running plugins after 30 seconds. Use the supplied directory instead of assuming a working directory.
+
+## Implementation
+
+The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, offline intent parser, validation, batch planning, rollback and inventory. The native Qt 6 view is C++ and handles painting, interaction, desktop integration, network transport and model lifecycle. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
+
+Directory workers use a directory descriptor, statx and a reused buffer. The binary stream allows a partial first view while scanning continues. File data is rendered through a shared model, with icons and date strings generated on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
+
+## Verification
+
+`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. GIO's trash test needs a checkout on a filesystem with Trash support.
+
+```sh
+BF_TEST_MODEL=/path/to/model.gguf BF_TEST_SERVER=/path/to/llama-server bash tests/ui.sh
+BF_TEST_TLS=1 bash tests/ui.sh
+BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000
+```
+
+The TLS test uses a temporary HTTPS endpoint, a dummy credential and OpenSSL. The benchmark additionally needs Dolphin, dbus-run-session, Python Xlib and Pillow. It launches fresh processes in alternating order after one warmup per application and size. For each process it polls the rendered final count label every 2 ms on an isolated 96 DPI X display. Inspect the two reference screenshots under `build/` when changing fonts or desktop versions. The status-label coordinates are specific to the test layouts.
+
+### Local benchmark
+
+CachyOS on x86-64, Qt 6.12.1, Dolphin 26.12.0, Btrfs, warm cache, seven launches per application per size. Bloodfile used its default details view and Dolphin used its default icon view. Fixtures contained empty text files.
+
+| Files | Bloodfile median | Dolphin median |
+| ---: | ---: | ---: |
+| 100 | 76.0 ms | 206.2 ms |
+| 10,000 | 88.8 ms | 253.2 ms |
+
+These measurements cover launch through display of the final file count. They do not measure cold disks, in-process navigation, remote mounts, thumbnail completion or file transfer throughput.
