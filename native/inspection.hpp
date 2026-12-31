@@ -15,6 +15,7 @@ void showInspector(bool visible) {
         setupInspector();
     pane->setVisible(visible);
     peek->setChecked(visible);
+    adaptPlaces();
 }
 void setupInspector() {
     pic = label("");
@@ -93,7 +94,7 @@ void setupInspector() {
             open(index);
     }));
     actions->addSpacing(7);
-    actions->addWidget(button("copy", "Copy path", "Copy full path", [this] {
+    actions->addWidget(button("copy", "Copy Path", "Copy full path", [this] {
         if (inspectedIndex().isValid()) {
             QApplication::clipboard()->setText(publicLocation(inspectedFile));
             say("Path copied");
@@ -135,6 +136,7 @@ void setupInspector() {
             }
         },
         "where");
+    where->setStyleSheet("QPushButton {text-align: left; padding-left: 0; color: palette(link);}");
     field("Location", where);
     box->addLayout(fields);
     box->addWidget(divider());

@@ -27,6 +27,7 @@ void stopLocal() {
 std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogButtonBox *buttons) {
     auto provider = new QComboBox;
     provider->setObjectName("provider");
+    provider->setAccessibleName("Assistant Provider");
     provider->addItems({"Offline commands", "On-device GGUF  ·  llama.cpp",
                         "Local OpenAI-compatible server", "Cloud  ·  bring your own key"});
     provider->setCurrentIndex(mode());
@@ -45,6 +46,7 @@ std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogBut
         mv->addLayout(r);
         auto e = new QLineEdit(prefs.value(setting, fallback).toString());
         e->setObjectName(setting);
+        e->setAccessibleName(name);
         r->addWidget(e);
         r->addWidget(button("folder", "", "Browse", [&, e] {
             auto file = QFileDialog::getOpenFileName(&dlg, "Select file", e->text());
@@ -134,6 +136,9 @@ std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogBut
     auto model = new QLineEdit;
     auto secret = new QLineEdit;
     secret->setEchoMode(QLineEdit::Password);
+    url->setAccessibleName("Server URL");
+    model->setAccessibleName("Model ID");
+    secret->setAccessibleName("API Key");
     secret->setPlaceholderText("Session only or BLOODFILE_API_KEY");
     av->addWidget(label("Chat completions URL", "small"));
     av->addWidget(url);

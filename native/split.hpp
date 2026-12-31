@@ -22,17 +22,21 @@ void compactHeader() {
     const int available = surface->width();
     const int unit = qMax(32, back->sizeHint().width() + 4);
     const bool narrow = available < 21 * unit;
+    // Leave room for names even when a previously wide inspector is open.
+    pane->setMaximumWidth(qMax(pane->minimumWidth(), available - 14 * fontMetrics().height()));
     upButton->setVisible(available >= 14 * unit);
     refreshButton->setVisible(available >= 23 * unit);
     hiddenBtn->setVisible(available >= 26 * unit);
     pin->setVisible(!narrow);
     peek->setVisible(available >= 16 * unit);
-    splitButton->setVisible(available >= 17 * unit);
+    splitButton->setVisible(available >= 17 * unit || owner);
     gridBtn->setVisible(available >= 15 * unit);
     listBtn->setVisible(available >= 15 * unit);
     filter->setMaximumWidth(narrow ? 128 : 185);
     zoomLabel->setVisible(!narrow);
     terminalButton->setVisible(!narrow);
+    send->setText(available < 15 * unit ? "" : "Send");
+    send->setFlat(available < 15 * unit);
     newButton->setToolButtonStyle(narrow ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
     if (compact != narrow) {
         compact = narrow;
@@ -41,11 +45,29 @@ void compactHeader() {
     }
 }
 
+// Tiling the window must not overwrite the user's persistent sidebar choice.
+// An explicit request to show Places still wins while the window is narrow.
+bool revealPlaces = false;
+void adaptPlaces() {
+    if (owner)
+        return;
+    const int unit = qMax(16, fontMetrics().height());
+    int required = other ? 44 : pane->isHidden() ? 21 : 32;
+    const bool narrow = width() < side->width() + required * unit;
+    if (!narrow)
+        revealPlaces = false;
+    side->setVisible(prefs.value("sidebar/visible", true).toBool() && (!narrow || revealPlaces));
+}
+void resizeEvent(QResizeEvent *event) override {
+    QWidget::resizeEvent(event);
+    adaptPlaces();
+}
 void togglePlaces() {
     auto host = owner ? owner : this;
     const bool show = host->side->isHidden();
-    host->side->setVisible(show);
+    host->revealPlaces = show;
     host->prefs.setValue("sidebar/visible", show);
+    host->adaptPlaces();
 }
 void toggleSplit() {
     auto host = owner ? owner : this;
@@ -79,7 +101,6 @@ void openSplit(const QString &folder, Window *from) {
         return;
     }
     flushView();
-    const int width = side->isHidden() ? 0 : side->width();
     showInspector(false);
     inspect();
     splitButton->setChecked(true);
@@ -88,9 +109,12 @@ void openSplit(const QString &folder, Window *from) {
     other->appMenu->setVisible(!prefs.value("menuBar", false).toBool());
     panels->addWidget(other);
     panels->setStretchFactor(2, 1);
+    adaptPlaces();
+    const int width = side->isHidden() ? 0 : side->width();
     const int available = panels->width() - width;
     panels->setSizes({width, available / 2, available / 2});
     other->show();
+    other->compactHeader();
     other->active()->setFocus();
     focusPane(true);
 }

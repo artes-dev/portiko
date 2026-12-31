@@ -55,7 +55,7 @@ void setupGrid() {
                             button("down", "", "Thumbnail size and previews", [this] { gridSizeMenu(); }));
     controls->addWidget(zoomIn = button("plus", "", "Larger thumbnails  Ctrl++", [this] { zoomGrid(1); }));
     zoomLabel->setLayoutDirection(Qt::RightToLeft);
-    zoomLabel->setFixedWidth(86);
+    zoomLabel->setMinimumWidth(zoomLabel->fontMetrics().horizontalAdvance("256 px") + 38);
     zoomLabel->setObjectName("gridSize");
     zoomBar->setObjectName("zoomBar");
 }

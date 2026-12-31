@@ -173,7 +173,7 @@ void fillViewMenu(QMenu &menu) {
     check("Details\tCtrl+1", active() == list, [this] { view(false); });
     check("Grid\tCtrl+2", active() == grid, [this] { view(true); });
     menu.addSeparator();
-    check("Show hidden files\tCtrl+H", hidden, [this] { toggleHidden(); });
+    check("Show Hidden Files\tCtrl+H", hidden, [this] { toggleHidden(); });
     check("Places\tF9", !(owner ? owner : this)->side->isHidden(), [this] { togglePlaces(); });
     check("Split View\tF3", owner || other, [this] { toggleSplit(); });
     check("Inspector\tF11", !pane->isHidden(), [this] { togglePane(); });
@@ -229,25 +229,25 @@ void fileContext(QMenu &m, const QStringList &names) {
                 problem("Cannot open file.");
         });
         if (folder) {
-            m.addAction("Open in new tab", this, [this, first] { addTab(first); });
-            m.addAction("Open in new window", this,
+            m.addAction("Open in New Tab", this, [this, first] { addTab(first); });
+            m.addAction("Open in New Window", this,
                         [this, first] { launch(bin, {publicLocation(first)}, home()); });
-            m.addAction(icon("terminal"), "Open terminal here", this, [this, first] { terminal(first); });
+            m.addAction(icon("terminal"), "Open Terminal Here", this, [this, first] { terminal(first); });
             m.addAction(icon("pin"),
-                        pinned().contains(publicLocation(first)) ? "Unpin folder" : "Pin to sidebar", this,
+                        pinned().contains(publicLocation(first)) ? "Unpin folder" : "Pin to Places", this,
                         [this, first] { favorite(first); });
         } else {
-            m.addAction("Open with…", this, [this, first] { openWith(first); });
-            m.addAction(icon("panel"), pane->isHidden() ? "Show inspector\tSpace" : "Hide inspector\tSpace",
+            m.addAction("Open With…", this, [this, first] { openWith(first); });
+            m.addAction(icon("panel"), pane->isHidden() ? "Show Inspector\tSpace" : "Hide Inspector\tSpace",
                         this, [this] { togglePane(); });
         }
         if (!direct)
-            m.addAction("Open containing folder", this, [this, first] {
+            m.addAction("Open Containing Folder", this, [this, first] {
                 navigate(QFileInfo(first).absolutePath());
                 selectedAfter = {QFileInfo(first).fileName()};
             });
         if (entry.kind == 2)
-            m.addAction("Show link target", this, [this, first] {
+            m.addAction("Show Link Target", this, [this, first] {
                 const auto target = QFileInfo(first).symLinkTarget();
                 if (target.isEmpty() || !QFileInfo::exists(target)) {
                     problem("The link target is unavailable.");
@@ -259,11 +259,11 @@ void fileContext(QMenu &m, const QStringList &names) {
             });
     }
     m.addSeparator();
-    m.addAction("Cut\tCtrl+X", this, [this] { copy(true); });
-    m.addAction("Copy\tCtrl+C", this, [this] { copy(false); });
+    m.addAction(QIcon::fromTheme("edit-cut"), "Cut\tCtrl+X", this, [this] { copy(true); });
+    m.addAction(icon("copy"), "Copy\tCtrl+C", this, [this] { copy(false); });
     if (folder)
         pasteAction(m, first, "Paste into folder");
-    m.addAction(icon("link"), "Copy location\tCtrl+Shift+C", this, [this, names] { copyLocation(names); });
+    m.addAction(icon("link"), "Copy Location\tCtrl+Shift+C", this, [this, names] { copyLocation(names); });
     auto transfer = m.addMenu("Copy or move");
     for (bool move : {false, true}) {
         transfer->addAction(move ? "Move to…" : "Copy to…", this, [this, move, paths] {
@@ -274,19 +274,19 @@ void fileContext(QMenu &m, const QStringList &names) {
     }
     if (one && direct) {
         transfer->addAction("Duplicate…", this, [this] { create("duplicate"); });
-        transfer->addAction("Create symbolic link…", this, [this] { create("symlink"); });
+        transfer->addAction("Create Symbolic Link…", this, [this] { create("symlink"); });
     }
     if (direct) {
         if (one)
             m.addAction("Rename\tF2", this, [this] { renameSelected(); });
         else
-            m.addAction("Batch rename…", this, [this] {
+            m.addAction("Batch Rename…", this, [this] {
                 if (prompt->text().isEmpty())
                     prompt->setText("Number files by creation date");
                 prompt->setFocus();
                 prompt->selectAll();
             });
-        m.addAction(icon("trash"), "Move to Trash\tDel", this, [this] { trash(); });
+        m.addAction(QIcon::fromTheme("edit-delete", icon("trash")), "Move to Trash\tDel", this, [this] { trash(); });
         archiveActions(
             m, paths,
             one && !folder &&
@@ -307,9 +307,9 @@ void menu(QPoint point) {
     if (readOnlyLocation()) {
         if (names.size() == 1)
             m.addAction("Open", this, [this] { open(active()->currentIndex()); });
-        m.addAction(icon("link"), "Copy location", this, [this, names] { copyLocation(names); });
+        m.addAction(icon("link"), "Copy Location", this, [this, names] { copyLocation(names); });
         m.addAction(icon("refresh"), "Refresh", this, [this] { load(true); });
-        m.addAction(icon("pin"), pinned().contains(currentFolder()) ? "Unpin" : "Pin to sidebar", this,
+        m.addAction(icon("pin"), pinned().contains(currentFolder()) ? "Unpin" : "Pin to Places", this,
                     [this] { favorite(); });
         m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
         fillViewMenu(*m.addMenu("View"));
@@ -320,19 +320,19 @@ void menu(QPoint point) {
     if (!background)
         fileContext(m, names);
     if (background) {
-        fillNewMenu(*m.addMenu(icon("plus"), "Create new"), ctx);
+        fillNewMenu(*m.addMenu(icon("plus"), "Create New"), ctx);
         pasteAction(m, path, "Paste\tCtrl+V");
         if (background)
-            m.addAction(icon("link"), "Copy location\tCtrl+Shift+C", this, [this] { copyLocation({}); });
-        m.addAction(icon("terminal"), "Open terminal here\tF4", this, [this] { terminal(); });
+            m.addAction(icon("link"), "Copy Location\tCtrl+Shift+C", this, [this] { copyLocation({}); });
+        m.addAction(icon("terminal"), "Open Terminal Here\tF4", this, [this] { terminal(); });
         m.addAction(icon("pin"),
-                    pinned().contains(currentFolder()) ? "Unpin this folder\tCtrl+D"
-                                                       : "Pin this folder\tCtrl+D",
+                    pinned().contains(currentFolder()) ? "Unpin This Folder\tCtrl+D"
+                                                       : "Pin This Folder\tCtrl+D",
                     this, [this] { favorite(); });
         m.addSeparator();
         fillViewMenu(*m.addMenu(icon("list"), "View"));
-        fillSortMenu(*m.addMenu("Sort by"));
-        m.addAction("Select all\tCtrl+A", this, [this] { active()->selectAll(); });
+        fillSortMenu(*m.addMenu("Sort By"));
+        m.addAction("Select All\tCtrl+A", this, [this] { active()->selectAll(); });
         m.addAction(icon("refresh"), "Refresh\tF5", this, [this] { load(true); });
     }
     addExtensionActions(m, "context", ctx);
@@ -346,7 +346,7 @@ void menu(QPoint point) {
         m.addAction("Undo batch rename\tCtrl+Z", this, [this] { undoBatch(); });
     m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
     if (background) {
-        m.addAction("Keyboard shortcuts", this, [this] { keyboardHelp(); });
+        m.addAction("Keyboard Shortcuts", this, [this] { keyboardHelp(); });
     }
     m.addSeparator();
     m.addAction("Properties\tAlt+Enter", this, [this, names] { properties(names); });

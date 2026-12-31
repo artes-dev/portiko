@@ -32,7 +32,7 @@ struct SystemTheme : QObject {
     // Without the Plasma platform plugin Qt may still use its built-in
     // palette. Pick up exported KDE roles in that case as well.
     QPalette palette() const {
-        QPalette p = customPalette ? desktopPalette : qApp->palette();
+        QPalette p = qApp->palette();
         if (kdeFile.isEmpty() || !QFileInfo::exists(kdeFile))
             return p;
         QSettings kde(kdeFile, QSettings::IniFormat);

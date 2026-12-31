@@ -89,6 +89,12 @@ void updateProvider() {
 
 void changeEvent(QEvent *event) override {
     QWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange && navigation->parentWidget()) {
+        updateRowHeight();
+        adaptPlaces();
+        resizePlaces();
+        configureGridSize(grid->iconSize().width());
+    }
     if (systemTheme && event->type() == QEvent::PaletteChange && qApp->palette() != appliedPalette)
         systemTheme->debounce.start();
 }
@@ -113,6 +119,8 @@ void applyTheme() {
         if (!symbol.isEmpty())
             b->setIcon(icon(symbol, b->property("bfAccent").toBool() ? accent : iconInk));
     }
+    zoomOut->setIcon(QIcon::fromTheme("zoom-out", icon("minus")));
+    zoomIn->setIcon(QIcon::fromTheme("zoom-in", icon("plus")));
     filterIcon->setIcon(icon("search"));
     clearFilter->setIcon(icon("close"));
     prompt->actions().first()->setIcon(icon("spark", accent));

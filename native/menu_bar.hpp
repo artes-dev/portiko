@@ -8,7 +8,8 @@ void showActions() {
     appMenu->menu()->exec(navigation->mapToGlobal(QPoint(0, navigation->height())));
 }
 void populateMainMenu(QMenu &menu) {
-    menu.addAction(icon("plus"), "New Tab\tCtrl+T", this, [this] { addTab(currentFolder()); });
+    menu.addAction(QIcon::fromTheme("tab-new", icon("plus")), "New Tab\tCtrl+T", this,
+                   [this] { addTab(currentFolder()); });
     menu.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
     menu.addSeparator();
     for (auto id : {"file", "edit", "view", "go", "tools"}) {
@@ -71,10 +72,21 @@ void populateMenuBar(QMenu &m, const QString &location) {
         create->setEnabled(!readOnlyLocation());
         fillNewMenu(*create, ctx);
         m.addSeparator();
+        m.addAction(icon("pin"),
+                    pinned().contains(currentFolder()) ? "Unpin This Folder\tCtrl+D"
+                                                       : "Pin This Folder\tCtrl+D",
+                    this, [this] { favorite(); });
         m.addAction("Properties\tAlt+Enter", this, [this, names] { properties(names); });
         m.addAction("Close Tab\tCtrl+W", this, [this] { closeTab(tabs->currentIndex()); });
     } else if (location == "edit") {
-        m.addAction("Cut\tCtrl+X", this, [this] { copy(true); })->setEnabled(!readOnlyLocation() && !names.isEmpty());
+        auto selection = m.addMenu("Selection");
+        selection->setEnabled(!names.isEmpty() && !readOnlyLocation());
+        if (selection->isEnabled())
+            fileContext(*selection, names);
+        m.addSeparator();
+        m.addAction(QIcon::fromTheme("edit-cut"), "Cut\tCtrl+X", this, [this] {
+             copy(true);
+         })->setEnabled(!readOnlyLocation() && !names.isEmpty());
         m.addAction(icon("copy"), "Copy\tCtrl+C", this, [this] {
              copy(false);
          })->setEnabled(!names.isEmpty());
@@ -83,8 +95,9 @@ void populateMenuBar(QMenu &m, const QString &location) {
                     [this, names] { copyLocation(names); });
         m.addSeparator();
         m.addAction("Select All\tCtrl+A", this, [this] { active()->selectAll(); });
-        if (!undo.isEmpty())
-            m.addAction("Undo Batch Rename\tCtrl+Z", this, [this] { undoBatch(); });
+        m.addAction(QIcon::fromTheme("edit-undo"), "Undo Batch Rename\tCtrl+Z", this, [this] {
+             undoBatch();
+         })->setEnabled(!undo.isEmpty());
     } else if (location == "view") {
         fillViewMenu(m);
         fillSortMenu(*m.addMenu("Sort By"));
@@ -103,9 +116,11 @@ void populateMenuBar(QMenu &m, const QString &location) {
         m.addAction("Edit Location\tCtrl+L", this, [this] { editPath(); });
     } else if (location == "tools") {
         m.addAction(icon("terminal"), "Open Terminal Here\tF4", this, [this] { terminal(); });
-        if (!branchName.isEmpty() && search.isEmpty())
-            fillGitMenu(*m.addMenu(icon("git"), "Git"));
-        m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
+        auto git = m.addMenu(icon("git"), "Git");
+        git->setEnabled(!branchName.isEmpty() && search.isEmpty());
+        if (git->isEnabled())
+            fillGitMenu(*git);
+        m.addAction(icon("plugin"), "Extensions…\tCtrl+Shift+E", this, [this] { plugins(); });
         m.addAction(icon("spark"), "Ask Portiko\tCtrl+K", this, [this] { prompt->setFocus(); });
     } else if (location == "settings") {
         menuBarToggle(m);
@@ -116,6 +131,7 @@ void populateMenuBar(QMenu &m, const QString &location) {
     addExtensionActions(m, location, ctx);
     if (location == "file" && m.parent() == (owner ? owner : this)->menuBar) {
         m.addSeparator();
-        m.addAction(QIcon::fromTheme("application-exit"), "&Quit\tCtrl+Q", this, [this] { window()->close(); });
+        m.addAction(QIcon::fromTheme("application-exit"), "&Quit\tCtrl+Q", this,
+                    [this] { window()->close(); });
     }
 }

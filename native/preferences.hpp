@@ -44,14 +44,18 @@ void updateAddress() {
     crumbsForPath();
 }
 
+void updateRowHeight() {
+    list->verticalHeader()->setMinimumSectionSize(1);
+    list->verticalHeader()->setDefaultSectionSize(qMax(22, fontMetrics().height()) +
+                                                  (prefs.value("dense", false).toBool() ? 3 : 8));
+}
+
 void applyPreferences(bool refreshPreview = false) {
     if (!owner)
         applyTheme();
     singleClick = prefs.value("singleClick", false).toBool();
     files.tooltips = prefs.value("tooltips", true).toBool();
-    list->verticalHeader()->setMinimumSectionSize(1);
-    list->verticalHeader()->setDefaultSectionSize(qMax(22, fontMetrics().height()) +
-                                                  (prefs.value("dense", false).toBool() ? 3 : 8));
+    updateRowHeight();
     configureGridSize(prefs.value("iconSize", defaultGridSize).toInt());
     thumbnails->setEnabled(prefs.value("gridThumbnails", true).toBool());
     const bool foldersFirst = prefs.value("foldersFirst", true).toBool();
@@ -98,7 +102,8 @@ void settings(bool assistantPage = false) {
     }
     QDialog dlg(this);
     dlg.setWindowTitle("Configure Portiko");
-    dlg.resize(774, 544);
+    const int unit = qMax(18, dlg.fontMetrics().height());
+    dlg.resize(QSize(43 * unit, 30 * unit).boundedTo(screen()->availableGeometry().size() * 0.9));
     auto outer = column(&dlg, 12);
     outer->setSpacing(16);
     auto body = row();
@@ -107,8 +112,7 @@ void settings(bool assistantPage = false) {
     auto nav = new QListWidget;
     nav->setObjectName("settingsNav");
     nav->setAccessibleName("Settings Categories");
-    nav->setMinimumWidth(fontMetrics().horizontalAdvance("Files and Sorting") + 52);
-    nav->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Expanding);
+    nav->setIconSize({22, 22});
     body->addWidget(nav);
     auto sections = new QStackedWidget;
     body->addWidget(sections, 1);
@@ -120,13 +124,14 @@ void settings(bool assistantPage = false) {
 
     QList<Fn> writes;
     QVBoxLayout *v = nullptr;
-    auto page = [&](QString name) {
+    auto page = [&](QString name, QString symbol) {
         if (v)
             v->addStretch();
         auto section = new QWidget;
-        const QStringList icons = {"image", "list", "folder", "settings", "panel", "spark"};
-        auto item = new QListWidgetItem(icon(icons.at(nav->count())), name, nav);
-        item->setSizeHint({nav->minimumWidth() - 6, qMax(32, nav->fontMetrics().height() + 12)});
+        auto item = new QListWidgetItem(icon(symbol), name, nav);
+        const int width = nav->fontMetrics().horizontalAdvance(name) + nav->iconSize().width() + 30;
+        nav->setFixedWidth(qMax(nav->minimumWidth(), width));
+        item->setSizeHint({width - 6, qMax(34, nav->fontMetrics().height() + 12)});
         auto scroll = new QScrollArea;
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setWidgetResizable(true);
@@ -186,7 +191,7 @@ void settings(bool assistantPage = false) {
         return edit;
     };
 
-    page("Appearance");
+    page("Appearance", "image");
     group("Workspace");
     choice("theme", "Color theme", {"Graphite Dark", "Porcelain Light", "Follow system (KDE)"},
            {"dark", "light", "system"}, 2);
@@ -205,7 +210,7 @@ void settings(bool assistantPage = false) {
     v->addWidget(check("editablePath", "Always show an editable address bar"));
     v->addWidget(check("fullTitle", "Show the full path in the window title"));
 
-    page("Files and Sorting");
+    page("Files and Sorting", "list");
     group("Sort Order");
     choice("sortColumn", "Sort by", {"Name", "Git status", "Type", "Size", "Modified", "Created"},
            {0, 1, 2, 3, 4, 5});
@@ -225,7 +230,7 @@ void settings(bool assistantPage = false) {
     columns->addWidget(check("createdColumn", "Created"), 1, 1);
 
     const auto startupPage = nav->count();
-    page("Startup and Tabs");
+    page("Startup and Tabs", "folder");
     group("When No Folder Is Specified");
     auto startup = choice("startup", "Open", {"Home folder", "Custom folder", "Restore previous tabs"},
                           {"home", "custom", "restore"});
@@ -241,12 +246,12 @@ void settings(bool assistantPage = false) {
                           "small");
     remember->setWordWrap(true);
     v->addWidget(remember);
-    group("TABS");
+    group("Tabs");
     v->addWidget(check("confirmClose", "Ask before closing a window with multiple tabs"));
 
     const auto behaviorPage = nav->count();
-    page("Behavior");
-    group("NAVIGATION");
+    page("Behavior", "settings");
+    group("Navigation");
     choice("singleClick", "Open items", {"Double-click", "Single-click icon or row"}, {false, true});
     v->addWidget(check("doubleClickUp", "Double-click empty space to go up one folder", true));
     group("Ask Before");
@@ -256,7 +261,7 @@ void settings(bool assistantPage = false) {
     group("Terminal (F4)");
     auto terminalPath = picker("terminal", "Auto-detect terminal", false);
 
-    page("Inspector");
+    page("Inspector", "panel");
     group("Previews");
     v->addWidget(check("pane", "Show the inspector panel"));
     v->addWidget(check("textPreview", "Preview text and run enabled document renderers", true));
@@ -268,7 +273,7 @@ void settings(bool assistantPage = false) {
     hint->setWordWrap(true);
     v->addWidget(hint);
 
-    page("File Assistant");
+    page("File Assistant", "spark");
     nav->setCurrentRow(assistantPage ? nav->count() - 1 : 0);
     const auto saveAssistant = assistantSettings(dlg, v, buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, [&] {

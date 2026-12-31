@@ -318,9 +318,9 @@ int main(int argc, char **argv) {
         QContextMenuEvent event(QContextMenuEvent::Mouse, pt, w.list->viewport()->mapToGlobal(pt));
         QApplication::sendEvent(w.list->viewport(), &event);
     };
-    menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Batch rename");
-    menuAt(w.list->visualRect(w.sorted.index(0, 0)).center(), 1, "Open in new tab");
-    menuAt(QPoint(5, 240), 0, "Create new");
+    menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Batch Rename");
+    menuAt(w.list->visualRect(w.sorted.index(0, 0)).center(), 1, "Open in New Tab");
+    menuAt(QPoint(5, 240), 0, "Create New");
     // Click the icon. The filename itself is the inline rename target.
     auto cell = w.list->visualRect(w.sorted.index(0, 0));
     auto folder = QPoint(cell.left() + 21, cell.center().y());

@@ -164,10 +164,12 @@ struct Window : QWidget {
     SystemTheme *systemTheme = nullptr;
     Window(QString start, Window *host = nullptr) : QWidget(host), owner(host) {
         if (!owner) {
-            systemTheme = new SystemTheme([this] {
-                if (prefs.value("theme", "system").toString() == "system")
-                    applyTheme();
-            }, this);
+            systemTheme = new SystemTheme(
+                [this] {
+                    if (prefs.value("theme", "system").toString() == "system")
+                        applyTheme();
+                },
+                this);
         }
         envKey = owner ? owner->envKey : qEnvironmentVariable("BLOODFILE_API_KEY");
         if (owner)
@@ -197,7 +199,6 @@ struct Window : QWidget {
         if (owner)
             side->hide();
         else {
-            side->setVisible(prefs.value("sidebar/visible", true).toBool());
             lockSidebar(prefs.value("sidebar/locked", true).toBool());
             panels->setSizes({prefs.value("sidebar/width", 198).toInt(), width() - 198});
             connect(panels, &QSplitter::splitterMoved, this, [this](int, int index) {
@@ -354,9 +355,8 @@ struct Window : QWidget {
         prompt->setMaxLength(2048);
         prompt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         line->addWidget(prompt, 1);
-        line->addWidget(engine = button("settings", modeLabel(), "Configure File Assistant", [this] {
-            settings(true);
-        }));
+        line->addWidget(engine = button("settings", modeLabel(), "Configure File Assistant",
+                                        [this] { settings(true); }));
         engine->setFlat(true);
         updateProvider();
         line->addWidget(send = button("arrow", "Send", "Ask or Preview (Enter)", [this] { askFiles(); }));
@@ -369,6 +369,7 @@ struct Window : QWidget {
         info->setMinimumWidth(35);
         status->addWidget(branch = button("git", "", "Git", [this] { gitMenu(); }, "branch", accent));
         branch->setMinimumWidth(55);
+        branch->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         branch->hide();
         notice->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         notice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -378,9 +379,8 @@ struct Window : QWidget {
         terminalButton->setIconSize({16, 16});
         terminalButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         status->addWidget(terminalButton);
-        connect(filter, &QLineEdit::textChanged, this, [this](const QString &text) {
-            clearFilter->setVisible(!text.isEmpty());
-        });
+        connect(filter, &QLineEdit::textChanged, this,
+                [this](const QString &text) { clearFilter->setVisible(!text.isEmpty()); });
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
         connect(location, &QLineEdit::editingFinished, this, [this] {
             location->setText(currentFolder());
@@ -429,9 +429,6 @@ struct Window : QWidget {
         surface->installEventFilter(this);
         shortcuts();
         if (!owner) {
-            connect(new QShortcut(QKeySequence("F3"), this), &QShortcut::activated, this, &Window::toggleSplit);
-            connect(new QShortcut(QKeySequence("F9"), this), &QShortcut::activated, this, &Window::togglePlaces);
-            connect(new QShortcut(QKeySequence::Quit, this), &QShortcut::activated, this, &Window::close);
             connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now) {
                 if (!other || !now)
                     return;
