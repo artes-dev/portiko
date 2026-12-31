@@ -112,6 +112,8 @@ work=$(mktemp -d)
 trap 'rm -r -- "$work"' EXIT
 [[ $("$image" --appimage-extract-and-run --version) == "Portiko $version" ]]
 (cd "$work" && "$image" --appimage-extract >/dev/null)
+test ! -e "$work/squashfs-root/usr/lib/bloodfile/qt/lib/libQt6Network.so.6"
+test ! -e "$work/squashfs-root/usr/lib/bloodfile/setup-ai"
 cmp LICENSE "$work/squashfs-root/usr/share/licenses/portiko/LICENSE"
 for binary in "$image" "$work/squashfs-root/usr/lib/bloodfile/"{bloodfile,libbloodfile-qt.so,plugins/inspectors/markdown}; do
     LC_ALL=C readelf -h "$binary" | grep -F "Machine:" | grep -F "$machine"

@@ -7,6 +7,7 @@ deps=false
 while (($#)); do
     case "$1" in
         --prefix) prefix=${2:?--prefix requires an absolute directory}; shift ;;
+        --offline) : ;; # Compatibility with older release instructions.
         --install-deps) deps=true ;;
         -h|--help)
             cat <<'HELP'

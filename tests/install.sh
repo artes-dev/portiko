@@ -86,9 +86,14 @@ SH
 # Preserve previous settings and unrelated files on upgrade.
 mkdir -p "$(dirname "$config")" "$prefix/lib/bloodfile"
 printf 'local script' > "$prefix/lib/bloodfile/bootstrap.py"
+cat > "$prefix/lib/bloodfile/setup-ai" <<'SH'
+#!/usr/bin/env bash
+set -eu
+exec python3 "$(dirname "$0")/bootstrap.py" "$@"
+SH
 printf '[General]\ntheme=light\n\n[Group]\ncustom=true\n' > "$config"
 cp "$config" "$work/original"
-./install.sh
+./install.sh --offline
 cmp "$config" "$work/original"
 test ! -e "$XDG_DATA_HOME/bloodfile"
 "$prefix/bin/bloodfile" --version
