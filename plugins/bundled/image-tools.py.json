@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Image Tools",
+  "description": "Resize, convert, compress or remove metadata from still images. Each operation creates a copy beside the original.",
   "commands": [
     {
       "id": "resize",

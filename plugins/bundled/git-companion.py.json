@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Git Companion",
+  "description": "Browse commit history, compare revisions or copy GitHub links pinned to the current commit.",
   "commands": [
     {
       "id": "permalink",

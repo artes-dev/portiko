@@ -12,7 +12,7 @@ mkdir -p "$stage/$name"/{build,scripts}
 mkdir -p "$stage/src/plugins"
 cp ./*.blood Makefile "$stage/src/"
 cp -R native assets "$stage/src/"
-cp -R plugins/markdown 'plugins/Storage breakdown' 'plugins/Storage breakdown.json' "$stage/src/plugins/"
+cp -R plugins/markdown plugins/bundled 'plugins/Storage breakdown' 'plugins/Storage breakdown.json' "$stage/src/plugins/"
 cp -R scripts "$stage/src/"
 ccpath=$(python3 scripts/bootstrap.py --compiler)
 PATH="$(dirname "$ccpath"):$PATH" BLOOD_CPU=generic make -C "$stage/src" -j2 all

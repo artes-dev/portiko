@@ -6,6 +6,7 @@ CXXFLAGS += -std=c++20 -fPIC -Wall -Wextra -fvisibility=hidden
 TARGET := build/bloodfile
 VIEW := build/libbloodfile-qt.so
 MD := build/plugins/inspectors/markdown
+TOOLS := archive-inspector.py duplicate-finder git-companion.py image-tools.py
 PREFIX ?= $(HOME)/.local
 
 all: build/portiko $(VIEW) bundled
@@ -35,6 +36,10 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	cd plugins/markdown && blood check && blood lint && blood test
 	python3 tests/integration.py
 	python3 tests/context.py
+	python3 tests/duplicates.py
+	python3 tests/image_tools.py
+	python3 tests/git_companion.py
+	python3 tests/archive_inspector.py
 	bash tests/ui.sh
 
 install: all
@@ -50,6 +55,8 @@ bundled: $(MD) $(MD).json | build
 	install -Dm644 scripts/bootstrap.py build/bootstrap.py
 	install -Dm755 "plugins/Storage breakdown" "build/plugins/Storage breakdown"
 	install -Dm644 "plugins/Storage breakdown.json" "build/plugins/Storage breakdown.json"
+	install -m755 $(addprefix plugins/bundled/,$(TOOLS)) build/plugins/
+	install -m644 $(addprefix plugins/bundled/,$(addsuffix .json,$(TOOLS))) build/plugins/
 
 $(MD): $(wildcard plugins/markdown/*.blood) plugins/markdown/package.lock
 	mkdir -p $(@D)

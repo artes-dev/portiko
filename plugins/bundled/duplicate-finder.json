@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Duplicate Finder",
+  "description": "Check visible files, match one file against the view, or compare a selection. Review matching groups before selecting copies.",
   "commands": [{
     "id": "duplicates",
     "label": "Find duplicate files…",

@@ -36,11 +36,11 @@ if $deps; then
     if ((EUID != 0)); then root=(sudo); fi
     packages=(curl ca-certificates tar gzip git xdg-utils desktop-file-utils)
     if command -v pacman >/dev/null; then
-        packages+=(python glib2 qt6-base qt6-svg gcc-libs poppler)
+        packages+=(python python-pillow glib2 qt6-base qt6-svg gcc-libs poppler)
         $source_install && packages+=(make pkgconf gcc clang)
         "${root[@]}" pacman -S --needed "${packages[@]}"
     elif command -v apt-get >/dev/null; then
-        packages+=(python3 libglib2.0-bin qt6-qpa-plugins qt6-wayland libgomp1 poppler-utils)
+        packages+=(python3 python3-pil libglib2.0-bin qt6-qpa-plugins qt6-wayland libgomp1 poppler-utils)
         # Some releases, including Ubuntu 24.04, use a t64 suffix.
         for lib in libqt6widgets6 libqt6network6 libqt6concurrent6 libqt6svg6; do
             if apt-cache show "${lib}t64" 2>/dev/null | grep '^Package:' >/dev/null; then
@@ -52,7 +52,7 @@ if $deps; then
         $source_install && packages+=(build-essential pkg-config clang qt6-base-dev qt6-svg-dev)
         "${root[@]}" apt-get install "${packages[@]}"
     elif command -v dnf >/dev/null; then
-        packages+=(python3 glib2 qt6-qtbase-gui qt6-qtsvg qt6-qtwayland libgomp poppler-utils)
+        packages+=(python3 python3-pillow glib2 qt6-qtbase-gui qt6-qtsvg qt6-qtwayland libgomp poppler-utils)
         $source_install && packages+=(make gcc-c++ clang pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel)
         "${root[@]}" dnf install "${packages[@]}"
     else
@@ -69,6 +69,9 @@ for command in "${required[@]}"; do
         exit 1
     }
 done
+if ! python3 -c 'from PIL import Image, features; assert Image.Resampling and features.check("webp")' 2>/dev/null; then
+    echo "Image Tools needs Pillow 9.1+ with WebP support. Run ./install.sh --install-deps or see INSTALL.md." >&2
+fi
 if $source_install; then
     pkg-config --exists Qt6Widgets Qt6Network Qt6Svg Qt6Concurrent || {
         echo "Missing Qt 6 development libraries. Run ./install.sh --install-deps." >&2

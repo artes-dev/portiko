@@ -20,6 +20,10 @@ for command in portiko bloodfile; do
     fi
 done
 app="$root/lib/bloodfile"
+for name in archive-inspector.py duplicate-finder git-companion.py image-tools.py; do
+    install -Dm755 "build/plugins/$name" "$app/plugins/$name"
+    install -Dm644 "build/plugins/$name.json" "$app/plugins/$name.json"
+done
 for name in bloodfile libbloodfile-qt.so setup-ai 'plugins/Storage breakdown' plugins/inspectors/markdown; do
     install -Dm755 "build/$name" "$app/$name"
 done

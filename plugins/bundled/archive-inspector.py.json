@@ -1,6 +1,7 @@
 {
   "version": 1,
   "name": "Archive Inspector",
+  "description": "Preview ZIP and TAR contents. Extract checked files into a new folder beside the archive.",
   "commands": [
     {
       "id": "inspect",

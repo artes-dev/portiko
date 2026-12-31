@@ -57,6 +57,12 @@ test -x "$prefix/lib/bloodfile/setup-ai"
 test -x "$prefix/lib/bloodfile/plugins/inspectors/markdown"
 cmp "build/plugins/Storage breakdown.json" "$prefix/lib/bloodfile/plugins/Storage breakdown.json"
 test -f plugins/digest.py.json
+for name in archive-inspector.py duplicate-finder git-companion.py image-tools.py; do
+    target="$prefix/lib/bloodfile/plugins/$name"
+    test -x "$target"
+    cmp "build/plugins/$name" "$target"
+    cmp "build/plugins/$name.json" "$target.json"
+done
 
 printf '[General]\nmode=3\ncloudModel=user-custom\n' > "$config"
 cp "$config" "$work/previous"
