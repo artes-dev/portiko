@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Portiko
 GenericName=File Manager
-Comment=Explore files, inspect Git changes and plan batch edits
+Comment=High-performance alternative to Dolphin with Git integration and file previews
 Exec=portiko %f
 Icon=portiko
 Type=Application

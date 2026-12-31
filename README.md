@@ -1,8 +1,12 @@
 # <img src="assets/portiko/portiko.svg" alt="" width="38" height="38"> Portiko
 
-**A fast, keyboard-friendly file manager for Linux, built for KDE Plasma.** Review changes on your current Git branch, preview a document or ask Portiko to number a folder of photos by creation date.
+**Portiko is a high-performance alternative to Dolphin for KDE Plasma and other Linux desktops.**
 
-[Install](#install) · [File assistant](#file-assistant) · [Extensions](#extensions) · [Performance](#performance) · [User guide](docs/guide.md) · [Contributing](#contributing)
+Portiko displayed filenames sooner in [all 10 tasks we benchmarked](#performance) on CachyOS with a warm filesystem cache. When opening a folder with 10,000 files, Portiko took a median of **15.8 ms** to show filenames, compared with **136.6 ms** for Dolphin.
+
+Navigate with the keyboard, review changes on your current Git branch, preview a document or ask Portiko to number a folder of photos by creation date.
+
+[Install](#install) · [Performance](#performance) · [File assistant](#file-assistant) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
 
 ![Portiko in Graphite Dark showing the feature/tiles Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)
 
@@ -86,7 +90,7 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Performance
 
-Portiko displayed filenames sooner in **all 10 tasks** on this CachyOS machine. Opening a folder of 10,000 files in a running window took a median **15.8 ms** in Portiko and **136.6 ms** in Dolphin. Revealing 200 hidden files took **3.7 ms** and **26.2 ms**, respectively.
+In the same 10,000-file folder, clearing a filter took a median of **3.5 ms** in Portiko and **104.1 ms** in Dolphin. Revealing 200 hidden files took **3.7 ms** and **26.2 ms**, respectively.
 
 ![Median time to display filenames in ten desktop tasks. Portiko was quicker in all ten, including showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
 
