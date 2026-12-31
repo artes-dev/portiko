@@ -217,7 +217,9 @@ int main(int argc, char **argv) {
         w.filter->setText("E2.");
         expect(w.sorted.rowCount() == 1 && w.selection() == QStringList{"file2.md"},
                "Case-insensitive filter lost the matching selection");
-        w.filter->clear();
+        expect(w.clearFilter->isVisible(), "Filter clear action missing");
+        w.clearFilter->trigger();
+        expect(w.filter->text().isEmpty() && !w.clearFilter->isVisible(), "Filter did not clear");
         QPersistentModelIndex current(w.list->selectionModel()->selectedRows().first());
         w.list->sortByColumn(0, Qt::DescendingOrder);
         expect(current.data() == "file2.md" && w.selection() == QStringList{"file2.md"} &&
@@ -230,7 +232,34 @@ int main(int argc, char **argv) {
         w.toggleHidden();
         expect(!w.scanner && w.sorted.rowCount() == 3 && w.selection() == QStringList{"file10.md"},
                "Hidden row remained selected or a visible selection was dropped");
+        QFile newFile(dir.filePath(".new"));
+        expect(newFile.open(QFile::WriteOnly), "Cannot create hidden file");
+        newFile.close();
+        expect(QTest::qWaitFor([&] { return w.reload.isActive(); }), "Directory change was missed");
+        w.toggleHidden();
+        loaded(w);
+        expect(w.sorted.rowCount() == 5 && w.selection() == QStringList{"file10.md"},
+               "Pending directory change lost a file or selection");
+        w.toggleHidden();
+        expect(newFile.remove(), "Cannot remove hidden file");
         w.list->clearSelection();
+    }
+    {
+        const auto sibling = root.filePath("data & notes");
+        expect(QDir().mkpath(sibling), "Cannot create sibling folder");
+        auto last = w.crumbButtons.last();
+        w.navigate(sibling);
+        loaded(w);
+        expect(w.crumbButtons.last() == last && last->accessibleName() == sibling,
+               "Reused breadcrumb has a stale destination");
+        w.travel(-1);
+        loaded(w);
+        expect(w.path == dir.path() && last->accessibleName() == dir.path() && w.sorted.rowCount() == 3,
+               "Back navigation showed the wrong directory");
+        last->click();
+        expect(w.location->text() == dir.path() && w.address->currentWidget() == w.location,
+               "Current breadcrumb lost location editing");
+        w.active()->setFocus();
     }
     edit(
         w,

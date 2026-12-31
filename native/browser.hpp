@@ -14,6 +14,7 @@ void view(bool icons) {
     active()->setFocus();
 }
 void refilter(const QString &text) {
+    ++previewId;
     auto selection = list->selectionModel();
     const auto current = sorted.mapToSource(selection->currentIndex());
     auto selected = selection->selectedRows();
@@ -95,49 +96,70 @@ void clearLayout(QLayout *h) {
     }
 }
 void crumbsForPath() {
-    auto h = crumbs->layout();
-    clearLayout(h);
+    auto h = static_cast<QHBoxLayout *>(crumbs->layout());
     if (compact) {
+        crumbButtons.clear();
+        clearLayout(h);
         auto current = button("", fontMetrics().elidedText(labelOf(path), Qt::ElideMiddle, 118), path,
                               [this] { editPath(); });
         current->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         h->addWidget(current);
         return;
     }
-    auto parts = path.split('/', Qt::SkipEmptyParts);
-    auto add = [&](QString name, QString dest) {
-        if (h->count() > 1) {
-            auto arrow = label("/", "meta");
-            h->addWidget(arrow);
-        }
-        int room = crumbs->width() - 46;
-        for (int i = 0; i < h->count(); ++i)
-            room -= h->itemAt(i)->sizeHint().width() + 1;
-        const int budget = dest == path ? qMax(38, room) : qBound(34, crumbs->width() / 5, 126);
-        auto b = button(name == "/" ? "home" : "",
-                        name == "/" ? "" : fontMetrics().elidedText(name, Qt::ElideMiddle, budget), dest,
-                        [=, this] {
-                            if (dest == path)
-                                editPath();
-                            else
-                                navigate(dest);
-                        });
-        b->setObjectName(dest == path ? "currentCrumb" : "crumb");
-        h->addWidget(b);
-    };
-    add("/", "/");
-    QString current;
+    const auto parts = path.split('/', Qt::SkipEmptyParts);
     const int keep = crumbs->width() < 285 ? 1 : 3;
+    const int count = 1 + qMin<int>(parts.size(), keep + 1);
+
+    // Once the breadcrumb strip is full, most moves only change labels and
+    // targets. Keep the buttons, focus state and polished style in place.
+    if (count != crumbButtons.size()) {
+        crumbButtons.clear();
+        clearLayout(h);
+        for (int i = 0; i < count; ++i) {
+            if (i > 1)
+                h->addWidget(label("/", "meta"));
+            auto b = button(i ? "" : "home", "", "", {});
+            connect(b, &QPushButton::clicked, this, [this, b] {
+                const auto dest = b->property("destination").toString();
+                if (dest == path)
+                    editPath();
+                else
+                    navigate(dest);
+            });
+            b->setObjectName(i == count - 1 ? "currentCrumb" : "crumb");
+            crumbButtons.append(b);
+            h->addWidget(b);
+        }
+        h->addStretch();
+    }
+    int index = 0;
+    auto set = [&](QString name, const QString &dest) {
+        auto b = crumbButtons.at(index++);
+        if (b->property("destination") != dest) {
+            b->setProperty("destination", dest);
+            b->setToolTip(dest.toHtmlEscaped());
+            b->setAccessibleName(dest);
+        }
+        int budget = qBound(34, crumbs->width() / 5, 126);
+        if (index == count) {
+            int room = crumbs->width() - 46;
+            for (int i = 0; i < h->count() - 2; ++i)
+                room -= h->itemAt(i)->sizeHint().width() + 1;
+            budget = qMax(38, room);
+        }
+        b->setText(fontMetrics().elidedText(name, Qt::ElideMiddle, budget).replace("&", "&&"));
+    };
+    set("", "/");
+    QString current;
     for (int i = 0; i < parts.size(); ++i) {
         current += "/" + parts[i];
         if (i < parts.size() - keep) {
             if (i == parts.size() - keep - 1)
-                add("…", current);
+                set("…", current);
             continue;
         }
-        add(current == "/home" ? "Home" : parts[i], current);
+        set(current == "/home" ? "Home" : parts[i], current);
     }
-    static_cast<QHBoxLayout *>(h)->addStretch();
 }
 Tab &tab() {
     return pages[tabs->currentIndex()];
@@ -279,9 +301,12 @@ QProcess *job(QStringList args, QByteArray data, Reply success, std::function<vo
     auto p = new QProcess(this);
     p->setProgram(program.isEmpty() ? bin : program);
     p->setArguments(args);
-    auto env = QProcessEnvironment::systemEnvironment();
-    env.remove("BLOODFILE_API_KEY");
-    p->setProcessEnvironment(env);
+    // Normally removed when the main window takes ownership of the key.
+    if (qEnvironmentVariableIsSet("BLOODFILE_API_KEY")) {
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.remove("BLOODFILE_API_KEY");
+        p->setProcessEnvironment(env);
+    }
     auto finish = [=, this](bool ok) {
         if (p->property("done").toBool())
             return;
@@ -347,7 +372,11 @@ void load(bool keep = false, int scroll = 0) {
     say("Reading…");
     // A plain listing includes dotfiles so changing visibility is a local projection.
     // Recursive search still prunes hidden subtrees in the worker.
-    sorted.filter(search.isEmpty() ? filter->text() : QString(), hidden);
+    const QString query = search.isEmpty() ? filter->text() : QString();
+    if (keep && hidden != sorted.showHidden)
+        refilter(query);
+    else
+        sorted.filter(query, hidden);
     const QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
     scanner = job(
         {"--scan", path, flags, search}, {},

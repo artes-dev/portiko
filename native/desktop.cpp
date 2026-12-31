@@ -96,6 +96,7 @@ struct Window : QWidget {
     QLineEdit *location = new QLineEdit, *filter = new QLineEdit, *prompt = new QLineEdit;
     QStackedWidget *address = new QStackedWidget;
     QWidget *crumbs = new QWidget;
+    QVector<QPushButton *> crumbButtons;
     QFrame *pane = new QFrame;
     QFrame *answerBox = new QFrame;
     QLabel *answerText = label("");
