@@ -276,6 +276,9 @@ QTableView {selection-background-color:transparent;}
 QListView::item:hover {background:@rowHover@;}
 QListView::item:selected {background:@selection@;color:@selectedInk@;}
 QHeaderView,QHeaderView::section {background:@header@;color:@button@;border:0;font-size:13px;font-weight:500;}
+QMenuBar {background:@nav@;border-bottom:1px solid @border@;padding:2px 8px;spacing:2px;}
+QMenuBar::item {background:transparent;color:@button@;padding:4px 9px;border-radius:5px;}
+QMenuBar::item:selected {background:@activeBg@;color:@active@;}
 QMenu,QToolTip {background:@popup@;padding:5px;border:1px solid @fieldBorder@;border-radius:7px;}
 QMenu::item {padding:7px 22px 7px 12px;border-radius:4px;}
 QMenu::item:selected {background:@popupHover@;}

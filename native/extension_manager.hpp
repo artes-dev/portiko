@@ -5,7 +5,7 @@
 struct ExtensionManager : QDialog {
     QSettings &prefs;
     const QString folder;
-    const QString directory;
+    const ExtensionContext context;
     const int selected;
     QList<Extension> entries;
     QListWidget *list = new QListWidget;
@@ -15,14 +15,15 @@ struct ExtensionManager : QDialog {
     QLabel *summary = label(""), *options = label("", "meta"), *location = label("", "meta");
     QLabel *badge = label("", "extensionBadge"), *hint = label("", "small"), *empty = label("", "meta");
     QCheckBox *enabled = new QCheckBox("Enabled");
+    QComboBox *commandPicker = new PreferenceChoice;
     QPushButton *configure, *remove, *run;
     Extension requested;
+    ExtensionCommand requestedCommand;
     bool browse = false, refreshPreviews = false;
 
-    ExtensionManager(QWidget *parent, QSettings &settings, QString path, QString currentFolder,
-                     int selection)
-        : QDialog(parent), prefs(settings), folder(std::move(path)), directory(std::move(currentFolder)),
-          selected(selection) {
+    ExtensionManager(QWidget *parent, QSettings &settings, QString path, ExtensionContext ctx)
+        : QDialog(parent), prefs(settings), folder(std::move(path)), context(std::move(ctx)),
+          selected(context.names.size()) {
         setWindowTitle("Extensions");
         setObjectName("extensionManager");
         resize(814, 498);
@@ -41,8 +42,8 @@ struct ExtensionManager : QDialog {
             "plus", "Add extension…", "Install an action or inspector",
             [this] {
                 const auto file = QFileDialog::getOpenFileName(
-                    this, "Add extension", directory,
-                    "Actions and inspector manifests (*);;Inspector manifests (*.json)");
+                    this, "Add extension", context.directory,
+                    "Actions and extension manifests (*);;Extension manifests (*.json)");
                 if (!file.isEmpty())
                     addFile(file);
             },
@@ -92,6 +93,9 @@ struct ExtensionManager : QDialog {
             text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         }
         right->addWidget(summary);
+        commandPicker->setAccessibleName("Extension command");
+        right->addWidget(commandPicker);
+        connect(commandPicker, &QComboBox::currentIndexChanged, this, [this] { showCommand(); });
         right->addWidget(label("CONFIGURATION", "section"));
         right->addWidget(options);
         right->addWidget(label("PROGRAM", "section"));
@@ -158,14 +162,28 @@ struct ExtensionManager : QDialog {
         box.setText(message);
         box.exec();
     }
-    bool confirm(QString title, QString text, QString action) {
-        QMessageBox box(QMessageBox::Question, title, "", QMessageBox::Cancel, this);
+    static bool ask(QWidget *parent, QString title, QString text, QString action) {
+        QMessageBox box(QMessageBox::Question, title, "", QMessageBox::Cancel, parent);
         box.setTextFormat(Qt::PlainText);
         box.setText(text);
         auto yes = box.addButton(action, QMessageBox::AcceptRole);
         box.setDefaultButton(QMessageBox::Cancel);
         box.exec();
         return box.clickedButton() == yes;
+    }
+    bool confirm(QString title, QString text, QString action) { return ask(this, title, text, action); }
+    static bool confirmRun(QWidget *parent, const Extension &e, const ExtensionCommand &cmd,
+                           const ExtensionContext &ctx, const QSettings &prefs) {
+        const QString input =
+            e.input(prefs) == "folder"
+                ? "the current folder only"
+                : QString("the current folder and %1 selected items").arg(ctx.names.size());
+        const QString clip = cmd.result == "clipboard" ? " Its output will replace your clipboard." : "";
+        return ask(parent, "Run extension",
+                   "Run “" + cmd.label + "” using " + e.program +
+                       "?\n\nThis program can read and change files. It receives " + input + "." + clip +
+                       "\n\n" + ctx.directory,
+                   "Run");
     }
     void updateRow(int i) {
         const auto &e = entries.at(i);
@@ -215,8 +233,10 @@ struct ExtensionManager : QDialog {
         int next = -1;
         for (int i = 0; i < entries.size(); ++i) {
             const auto &e = entries.at(i);
-            const auto keywords = e.name + (e.renderer() ? " inspector " : " action ") +
-                                  (e.bundled ? "bundled " : "user ") + e.types(prefs).join(" ");
+            auto keywords = e.name + (e.renderer() ? " inspector " : " action ") +
+                            (e.bundled ? "bundled " : "user ") + e.types(prefs).join(" ");
+            for (const auto &c : e.commands)
+                keywords += " " + c.label + " " + c.menus.join(" ");
             const bool match = keywords.contains(term, Qt::CaseInsensitive);
             list->item(i)->setHidden(!match);
             if (match && (next < 0 || e.key == preferred))
@@ -247,6 +267,7 @@ struct ExtensionManager : QDialog {
         location->setToolTip(e.program.toHtmlEscaped());
         remove->setVisible(!e.bundled);
         run->setVisible(!e.renderer());
+        commandPicker->setVisible(!e.commands.isEmpty());
         if (e.renderer()) {
             summary->setText(
                 e.bundled && e.name == "Markdown"
@@ -261,26 +282,41 @@ struct ExtensionManager : QDialog {
                           : !active ? "Disabled. Matching files open as source."
                                     : "Select a matching file and press F11 to show the inspector.");
         } else {
-            const auto mode = e.input(prefs);
-            options->setToolTip({});
             summary->setText(
                 e.bundled && e.name == "Storage breakdown"
-                    ? "Group files by type and show their total size, file count and largest file."
-                    : "Run this action on demand and view its output in a copyable results window.");
-            options->setText((mode == "folder"     ? QString("Folder only")
-                              : mode == "required" ? QString("Selection required")
-                                                   : QString("Folder and selection")) +
-                             QString("   ·   %1 s time limit").arg(e.timeout(prefs)));
-            const bool missing = mode == "required" && !selected;
-            run->setEnabled(active && !missing);
-            hint->setText(
-                !active ? "Enable this extension to run it."
-                : missing
-                    ? "Select files in the browser before running this action."
-                    : QString("%1   ·   %2")
-                          .arg(hint->fontMetrics().elidedText(directory, Qt::ElideMiddle, 285),
-                               mode == "folder" ? "Folder only" : QString("%1 selected").arg(selected)));
+                    ? "Group files by type, review storage use or select the largest file."
+                : e.commands.isEmpty()
+                    ? "Run this action on demand and view its output in a copyable results window."
+                    : "Choose a command to see where it appears in Portiko.");
+            QSignalBlocker guard(commandPicker);
+            commandPicker->clear();
+            for (const auto &cmd : e.actionCommands())
+                commandPicker->addItem(icon(strokes.contains(cmd.icon) ? cmd.icon : "plugin"), cmd.label);
+            showCommand();
         }
+    }
+    void showCommand() {
+        const auto &e = current();
+        const auto cmd = e.actionCommands().at(commandPicker->currentIndex());
+        const auto mode = e.input(prefs);
+        const bool active = e.enabled(prefs);
+        const bool matches = cmd.matches(context, mode);
+        run->setEnabled(active && matches);
+        const QString input = mode == "folder"     ? "Folder only"
+                              : mode == "required" ? "Selection required"
+                                                   : "Folder and selection";
+        QStringList locations;
+        for (const auto &menu : cmd.menus)
+            locations << (menu == "context" ? "Right-click" : menu.left(1).toUpper() + menu.mid(1));
+        const QString menus = e.showCommands(prefs) ? locations.join(", ") : "Manager only";
+        options->setText(input + QString("   ·   %1 s time limit\n").arg(e.timeout(prefs)) + menus);
+        options->setToolTip(menus);
+        hint->setText(
+            !active    ? "Enable this extension to run it."
+            : !matches ? "Unavailable for this selection or input setting."
+                       : QString("%1   ·   %2")
+                             .arg(hint->fontMetrics().elidedText(context.directory, Qt::ElideMiddle, 285),
+                                  mode == "folder" ? "Folder only" : QString("%1 selected").arg(selected)));
     }
     void addFile(const QString &source) {
         Extension e;
@@ -315,17 +351,13 @@ struct ExtensionManager : QDialog {
     }
     void requestRun() {
         const auto &e = current();
-        if (e.renderer() || !e.enabled(prefs) || (e.input(prefs) == "required" && !selected))
+        if (e.renderer() || !e.enabled(prefs))
             return;
-        if (!confirm("Run extension",
-                     "Run " + e.program +
-                         "?\n\nThis program can read and change files. It receives the current folder" +
-                         (e.input(prefs) == "folder" ? QString(" only.")
-                                                     : QString(" and %1 selected items.").arg(selected)) +
-                         "\n\n" + directory,
-                     "Run"))
+        const auto cmd = e.actionCommands().at(commandPicker->currentIndex());
+        if (!cmd.matches(context, e.input(prefs)) || !confirmRun(this, e, cmd, context, prefs))
             return;
         requested = e;
+        requestedCommand = cmd;
         accept();
     }
     void configureCurrent();
@@ -346,7 +378,7 @@ inline void ExtensionManager::configureCurrent() {
     };
     QLineEdit *types = nullptr;
     QComboBox *input = nullptr;
-
+    QCheckBox *menus = nullptr;
     QComboBox *timeout = nullptr;
     QPlainTextEdit *data = nullptr;
     if (e.renderer()) {
@@ -377,6 +409,11 @@ inline void ExtensionManager::configureCurrent() {
         timeout->setCurrentIndex(e.timeout(prefs) - 1);
         line->addWidget(timeout);
         layout->addLayout(line);
+        menus = new QCheckBox(e.commands.isEmpty() ? "Show in right-click, Actions and Tools menus"
+                                                   : "Show commands in Portiko menus");
+        menus->setObjectName("extensionMenus");
+        menus->setChecked(e.showCommands(prefs));
+        layout->addWidget(menus);
         if (!e.bundled) {
             note("Optional JSON settings sent to this action. Use keys supported by the extension. "
                  "Settings are stored in plain text.");
@@ -403,6 +440,7 @@ inline void ExtensionManager::configureCurrent() {
             types->setText(e.suffixes.join(", "));
         else {
             input->setCurrentIndex(0);
+            menus->setChecked(!e.commands.isEmpty());
             timeout->setCurrentIndex(29);
             if (data)
                 data->clear();
@@ -441,6 +479,7 @@ inline void ExtensionManager::configureCurrent() {
             } else
                 prefs.remove(e.key + "/settings");
             prefs.setValue(e.key + "/input", input->currentData());
+            prefs.setValue(e.key + "/menus", menus->isChecked());
             prefs.setValue(e.key + "/timeout", timeout->currentData());
         }
         dlg.accept();

@@ -39,6 +39,7 @@ void shortcuts() {
     bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center()), true); });
     bind("Ctrl+Shift+G", [this] { gitMenu(); });
     bind("Ctrl+Shift+E", [this] { plugins(); });
+    bind("Ctrl+M", [this] { toggleMenuBar(); });
     bind("Ctrl+D", [this] { favorite(); });
     bind("Esc", [this] {
         if (address->currentIndex() && !prefs.value("editablePath", false).toBool())
@@ -203,15 +204,19 @@ void keyboardHelp() {
             "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
             "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nF3   Toggle split view\nShift+F10   Context "
             "menu\nCtrl+Shift+P   "
-            "Actions\nCtrl+Shift+E   Extensions\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
+            "Actions\nCtrl+Shift+E   Extensions\nCtrl+M   Menu bar\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
             "Properties\nCtrl+Z   Undo batch rename (file "
             "view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");
 }
+void fillNewMenu(QMenu &m, const ExtensionContext &ctx) {
+    m.addAction("Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
+    m.addAction("File…", this, [this] { create("create"); });
+    addExtensionActions(m, "new", ctx);
+}
 void newMenu() {
     QMenu m(this);
-    m.addAction("Folder\tCtrl+Shift+N", this, [this] { create("mkdir"); });
-    m.addAction("Empty file", this, [this] { create("create"); });
+    fillNewMenu(m, extensionContext());
     m.exec(newButton->mapToGlobal(QPoint(0, newButton->height())));
 }
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
@@ -402,50 +407,4 @@ void fillGitMenu(QMenu &m) {
     item("Unstage selected", "unstage");
     m.addSeparator();
     m.addAction("Refresh Git", this, [this] { refreshGit(); });
-}
-void plugins() {
-    const auto names = selection();
-    const auto directory = path;
-    ExtensionManager manager(this, prefs, pluginPath, directory, names.size());
-    manager.exec();
-    prefs.sync();
-    if (manager.refreshPreviews) {
-        auto host = owner ? owner : this;
-        host->inspectors = Extension::inspectors(pluginPath, prefs);
-        host->inspect();
-        if (host->other) {
-            host->other->inspectors = host->inspectors;
-            host->other->inspect();
-        }
-    }
-    if (manager.browse)
-        addTab(pluginPath);
-    const auto e = manager.requested;
-    if (e.program.isEmpty())
-        return;
-    if (!e.enabled(prefs) || !Extension::regular(QFileInfo(e.program)) ||
-        !QFileInfo(e.program).isExecutable()) {
-        problem("This extension is no longer available.");
-        return;
-    }
-    QJsonObject request{{"version", 1},
-                        {"directory", directory},
-                        {"selection", e.input(prefs) == "folder" ? QJsonArray() : array(names)}};
-    const auto settings = e.settings(prefs);
-    if (!settings.isEmpty())
-        request["settings"] = settings;
-    auto proc = job(
-        {}, json(request),
-        [this, title = e.name](auto out) {
-            if (out.size() > 4 * 1024 * 1024)
-                problem("Extension output exceeded 4 MiB.");
-            else
-                display(title, QString::fromUtf8(out));
-        },
-        {}, e.program);
-    connect(proc, &QProcess::readyReadStandardOutput, proc, [proc] {
-        if (proc->bytesAvailable() > 4 * 1024 * 1024)
-            proc->kill();
-    });
-    QTimer::singleShot(e.timeout(prefs) * 1000, proc, [proc] { proc->kill(); });
 }

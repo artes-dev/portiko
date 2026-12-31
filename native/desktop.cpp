@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include <optional>
 #include <sys/prctl.h>
 #include <sys/xattr.h>
 #include <csignal>
@@ -112,6 +113,8 @@ struct Window : QWidget {
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
     QList<Extension> inspectors = Extension::inspectors(pluginPath, prefs);
+    std::optional<QList<Extension>> actionCache;
+    QMenuBar *menuBar = nullptr;
     PortikoWordmark *logo = new PortikoWordmark;
     QLabel *sparkle = label("");
     QAction *filterIcon = nullptr;
@@ -215,6 +218,7 @@ struct Window : QWidget {
         top->setObjectName("top");
         top->installEventFilter(this);
         layout->addWidget(top);
+        showMenuBar(prefs.value("menuBar", false).toBool());
         auto strip = row(top);
         strip->setContentsMargins(4, 0, 0, 0);
         strip->setSpacing(3);
@@ -540,6 +544,8 @@ struct Window : QWidget {
 #include "sidebar.hpp"
 #include "split.hpp"
 #include "commands.hpp"
+#include "extension_actions.hpp"
+#include "menu_bar.hpp"
 #include "assistant.hpp"
 #include "preferences.hpp"
 };

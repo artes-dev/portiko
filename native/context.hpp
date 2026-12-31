@@ -278,16 +278,15 @@ void pasteAction(QMenu &menu, QString target, QString title) {
 }
 void menu(QPoint point, bool generalActions = false) {
     QMenu m(this);
-    const auto names = selection();
+    const auto ctx = extensionContext();
+    const auto &names = ctx.names;
     const bool background = names.isEmpty();
     if (!background)
         fileContext(generalActions ? *m.addMenu("Selection") : m, names);
     if (background || generalActions) {
         if (!background)
             m.addSeparator();
-        auto add = m.addMenu(icon("plus"), "Create new");
-        add->addAction("Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
-        add->addAction("File…", this, [this] { create("create"); });
+        fillNewMenu(*m.addMenu(icon("plus"), "Create new"), ctx);
         pasteAction(m, path, "Paste\tCtrl+V");
         if (background)
             m.addAction(icon("link"), "Copy location\tCtrl+Shift+C", this, [this] { copyLocation({}); });
@@ -300,7 +299,10 @@ void menu(QPoint point, bool generalActions = false) {
         fillSortMenu(*m.addMenu("Sort by"));
         m.addAction("Select all\tCtrl+A", this, [this] { active()->selectAll(); });
         m.addAction(icon("refresh"), "Refresh\tF5", this, [this] { load(true); });
+        if (generalActions)
+            menuBarToggle(m);
     }
+    addExtensionActions(m, generalActions ? "actions" : "context", ctx);
     m.addSeparator();
     if (search.isEmpty()) {
         m.addAction(icon("spark"), "Ask Portiko\tCtrl+K", this, [this] { prompt->setFocus(); });

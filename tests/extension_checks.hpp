@@ -32,7 +32,7 @@ static void testExtensions(const QString &base) {
     loaded(w);
     auto &prefs = w.prefs;
     const auto folder = w.pluginPath;
-    ExtensionManager m(&w, prefs, folder, w.path, 0);
+    ExtensionManager m(&w, prefs, folder, w.extensionContext());
     m.show();
     expect(m.current().bundled && m.current().renderer() && !m.remove->isVisible(),
            "Missing bundled inspector");
@@ -59,11 +59,10 @@ static void testExtensions(const QString &base) {
     expect(Extension::candidate(action, dup).isEmpty() && !dup.install(folder, prefs).isEmpty(),
            "Duplicate action accepted");
     Extension bad;
-    expect(QFile::link(action, dir.filePath("link")) &&
-               !Extension::candidate(dir.filePath("link"), bad).isEmpty(),
+    expect(QFile::link(action, base + "/link") && !Extension::candidate(base + "/link", bad).isEmpty(),
            "Symlink installed");
-    write(dir.filePath("bad.json"), R"({"version":1,"name":"Bad","extensions":["invalid.file"]})");
-    expect(!Extension::candidate(dir.filePath("bad.json"), bad).isEmpty(), "Malformed manifest accepted");
+    write(base + "/bad.json", R"({"version":1,"name":"Bad","extensions":["invalid.file"]})");
+    expect(!Extension::candidate(base + "/bad.json", bad).isEmpty(), "Malformed manifest accepted");
     m.enabled->click();
     expect(!m.run->isEnabled() && !a.enabled(prefs), "Action disable failed");
     m.enabled->click();
@@ -180,6 +179,134 @@ static void testExtensions(const QString &base) {
     expect(QFileInfo::exists(script) && QFileInfo::exists(manifest) && QFileInfo::exists(action) &&
                w.inspectors.size() == Extension::shippedInspectors().size(),
            "Removal changed original files or left an inspector registered");
+
+    // A standalone program contributes multiple real menu actions. None may
+    // start before confirmation, and every result must stay in its source pane.
+    const auto tool = base + "/native-menu-test";
+    write(tool, R"(#!/usr/bin/env python3
+import json,sys
+request=json.load(sys.stdin)
+command=request["command"]
+if command=="copy":
+    print(request["selection"][0],end="")
+elif command=="choose":
+    print(json.dumps(["render.json"]))
+elif command=="info":
+    print("Checked "+request["selection"][0])
+elif command!="reload":
+    sys.exit("Unknown extension command")
+)");
+    write(tool + ".json", R"({
+        "version":1, "name":"Inspector toolkit",
+        "commands":[
+          {"id":"copy","label":"Copy A & B","icon":"copy","menus":["tools","context","actions"],"when":"file","extensions":["demo"],"result":"clipboard"},
+          {"id":"choose","label":"Select manifest","menus":["view","new"],"result":"select"},
+          {"id":"info","label":"Show info","menus":["edit"],"when":"selection","result":"status"},
+          {"id":"reload","label":"Reload list","menus":["file"],"result":"refresh"}
+        ]
+    })");
+    w.toggleMenuBar();
+    expect(w.menuBar && w.menuBar->isVisible() && prefs.value("menuBar").toBool(), "Missing menu bar");
+    auto barMenu = [&](QString id) {
+        auto menu = w.menuBar->findChild<QMenu *>(id);
+        expect(menu, "Menu bar entry missing");
+        menu->aboutToShow();
+        return menu;
+    };
+    auto find = [](QMenu *menu, QString command) -> QAction * {
+        for (auto a : menu->actions())
+            if (a->property("commandId").toString() == command)
+                return a;
+        return nullptr;
+    };
+    expect(!find(barMenu("tools"), "copy"), "Unexpected command before install");
+    Extension toolkit;
+    manage([&](auto &dlg) {
+        confirm();
+        dlg.addFile(tool + ".json");
+        toolkit = dlg.current();
+        expect(dlg.commandPicker->isVisible() && dlg.commandPicker->count() == 4,
+               "Commands missing in manager");
+    });
+    auto copyAction = find(barMenu("tools"), "copy");
+    expect(copyAction && copyAction->text() == "Copy A && B" && !copyAction->icon().isNull(),
+           "Native label or icon missing");
+    QApplication::clipboard()->setText("unchanged");
+    confirm(false);
+    copyAction->trigger();
+    expect(QApplication::clipboard()->text() == "unchanged", "Confirmation skipped");
+    for (bool general : {false, true}) {
+        QTimer::singleShot(0, [&] {
+            auto popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            expect(popup && find(popup, "copy"), "Missing context or Actions command");
+            popup->close();
+        });
+        w.menu(w.mapToGlobal(QPoint(15, 15)), general);
+    }
+    confirm();
+    copyAction->trigger();
+    expect(QTest::qWaitFor([&] { return QApplication::clipboard()->text() == "input.demo"; }, 3000),
+           "Clipboard result failed");
+    QMenu creation;
+    w.fillNewMenu(creation, w.extensionContext());
+    expect(find(&creation, "choose"), "New menu contribution missing");
+    auto invoke = [&](QString menu, QString command) {
+        auto act = find(barMenu(menu), command);
+        expect(act, "Missing contributed command");
+        confirm();
+        act->trigger();
+    };
+    invoke("edit", "info");
+    expect(QTest::qWaitFor([&] { return w.notice->text() == "Checked input.demo"; }, 3000),
+           "Status command failed");
+    // Simulate a watcher reload between dispatch and delivery. The old
+    // response must not take over the selection of the new file model.
+    invoke("view", "choose");
+    w.load(true);
+    loaded(w);
+    expect(QTest::qWaitFor(
+               [&] {
+                   for (auto p : w.findChildren<QProcess *>())
+                       if (p->program() == toolkit.program)
+                           return false;
+                   return true;
+               },
+               3000) &&
+               w.selection() == QStringList{"input.demo"},
+           "Stale command changed the selection");
+    invoke("view", "choose");
+    expect(QTest::qWaitFor([&] { return w.selection() == QStringList{"render.json"}; }, 3000),
+           "Selection command failed");
+    expect(!find(barMenu("tools"), "copy"), "Command still visible on unsupported suffix");
+    int gen = w.generation;
+    invoke("file", "reload");
+    expect(QTest::qWaitFor([&] { return w.generation > gen; }, 3000), "Refresh command failed");
+    loaded(w);
+    w.selectNames({"input.demo"});
+    w.openSplit(dir.path(), &w);
+    loaded(*w.other);
+    w.other->selectNames({"render.json"});
+    QMenu right;
+    w.other->populateMenuBar(right, "tools");
+    expect(w.other->menuBar && !find(&right, "copy") && find(barMenu("tools"), "copy"),
+           "Wrong split selection");
+    w.closeSplit();
+    manage([&](auto &dlg) {
+        dlg.search->setText("Copy A & B");
+        expect(dlg.current().key == toolkit.key, "Command search failed");
+        dlg.enabled->click();
+    });
+    expect(!find(barMenu("tools"), "copy"), "Disabled command still visible");
+    manage([&](auto &dlg) {
+        dlg.search->setText(toolkit.name);
+        confirm();
+        dlg.remove->click();
+    });
+    expect(!find(barMenu("view"), "choose") && !prefs.contains(toolkit.key + "/manifest"),
+           "Removed command still registered");
+    w.toggleMenuBar();
+    expect(w.menuBar->isHidden() && !prefs.value("menuBar").toBool(), "Menu bar did not hide");
+    puts("Native extension menus, selection filters, dispatch, results, split panes and removal passed");
     w.close();
     puts(
         "Extension discovery, approval, configuration, action input, preview integrity and removal passed");

@@ -194,9 +194,9 @@ QStringList selection() {
         names << i.data().toString();
     return names;
 }
-void selectNames(const QStringList &names, bool reveal = false) {
+bool selectNames(const QStringList &names, bool reveal = false, bool requireAll = false) {
     if (names.isEmpty())
-        return;
+        return false;
     QSet<QString> keys(names.begin(), names.end());
     QItemSelection matches;
     for (int i = 0; i < sorted.rowCount(); ++i) {
@@ -204,9 +204,12 @@ void selectNames(const QStringList &names, bool reveal = false) {
         if (keys.contains(idx.data().toString()))
             matches.select(idx, idx.siblingAtColumn(sorted.columnCount() - 1));
     }
+    if (requireAll && matches.size() != keys.size())
+        return false;
     list->selectionModel()->select(matches, QItemSelectionModel::ClearAndSelect);
     if (reveal && !matches.empty())
         active()->scrollTo(matches.first().topLeft());
+    return !matches.empty();
 }
 void counts() {
     const auto indexes = list->selectionModel()->selectedRows();
