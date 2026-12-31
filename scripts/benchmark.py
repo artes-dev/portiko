@@ -306,17 +306,17 @@ def main():
                             f"{k}={a:.1f}/{b:.1f}" for k, (a, b) in result.items()
                         ),
                     )
+    print("Median milliseconds (filenames / filenames and count)")
     for tasks in SESSIONS.values():
         for task in tasks:
-            print(
-                task,
-                {
-                    app: statistics.median(
-                        row[-1] for row in all_rows if row[2:4] == [app, task]
-                    )
-                    for app in APPS
-                },
-            )
+            summary = []
+            for app in APPS:
+                rows = [row for row in all_rows if row[2:4] == [app, task]]
+                visible, ready = (
+                    statistics.median(row[i] for row in rows) for i in (4, 5)
+                )
+                summary.append(f"{app} {visible:.1f}/{ready:.1f}")
+            print(task, *summary)
 
 
 if __name__ == "__main__":

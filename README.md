@@ -86,9 +86,13 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Performance
 
-Portiko streams directory entries into the file list and loads visible thumbnails in the background. On one CachyOS machine, opening a folder of **10,000 files** took a median **92.8 ms** in Portiko and **251.6 ms** in Dolphin.
+Portiko displayed filenames sooner in **8 of 10 tasks** on this CachyOS machine. With both apps already open, navigating to a folder of 10,000 files took a median **22.1 ms** in Portiko and **133.7 ms** in Dolphin. Clearing a filter took **8.0 ms** and **101.1 ms**, respectively.
 
-This measures process launch to the final visible item count over seven warm-cache runs per app, using each app's default view. It excludes thumbnail completion and file transfers. [Test conditions and reproduction steps](docs/guide.md#launch-benchmark)
+![Median time to display filenames in ten tasks. Portiko was quicker on launch, navigation, filtering and hiding files. Dolphin was quicker at showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
+
+Dolphin revealed hidden files and reversed the name sort sooner. Each task ran 12 times per app in a 1280 × 800 details view with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
+
+[Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
 
 ## Contributing
 

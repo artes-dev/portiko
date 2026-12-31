@@ -26,6 +26,7 @@ install -Dm644 plugins/digest.py.json "$stage/$name/plugins/digest.py.json"
 cp scripts/install-files.sh "$stage/$name/scripts/"
 cp install.sh bloodfile.desktop README.md INSTALL.md EXTENSIONS.md "$stage/$name/"
 install -Dm644 docs/guide.md "$stage/$name/docs/guide.md"
+install -Dm644 -t "$stage/$name/docs/benchmarks" docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json}
 install -Dm644 -t "$stage/$name/docs/screenshots" docs/screenshots/{graphite,porcelain,archive-inspector,duplicate-finder}.png
 if [[ -f LICENSE ]]; then cp LICENSE "$stage/$name/"; fi
 mkdir -p build

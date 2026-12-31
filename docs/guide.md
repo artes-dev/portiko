@@ -1,6 +1,6 @@
 # Portiko user guide
 
-[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [File assistant](#ask-about-files) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#launch-benchmark)
+[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [File assistant](#ask-about-files) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#desktop-benchmarks)
 
 ## Shortcuts
 
@@ -197,21 +197,45 @@ BF_TEST_MODEL=/path/to/model.gguf BF_TEST_SERVER=/path/to/llama-server bash test
 BF_TEST_TLS=1 bash tests/ui.sh
 ```
 
-## Launch benchmark
+## Desktop benchmarks
 
-The test starts a fresh process and measures the time until the final item count appears in the window. Each folder contains empty text files. The script warms up both applications once per size, then alternates launch order over seven runs per application. It polls each status label every 2 ms on the same 96 DPI virtual X display.
+[Chart](benchmarks/desktop.svg) · [Medians and ranges](benchmarks/results.md) · [Raw timings](benchmarks/samples.csv) · [Environment](benchmarks/environment.json)
 
-| Files | Portiko median | Dolphin median |
-| ---: | ---: | ---: |
-| 100 | 83.9 ms | 209.9 ms |
-| 10,000 | 92.8 ms | 251.6 ms |
+### What the chart measures
 
-These results come from one AMD Ryzen AI Max+ 395 machine running CachyOS on x86-64 with Btrfs and Qt 6.12.1. Portiko 0.1.0 used its default details view and Dolphin 26.12.0 used its default icon view. The filesystem cache was warm. Results can vary with hardware, filesystem, desktop configuration and background activity. This test excludes cold storage, navigation in an existing window, remote mounts, thumbnail completion and transfer speeds.
+The README reports the median time until the requested filenames appear in a running desktop window. The clock starts just before process creation for launches, or just before sending the final key or mouse click for other tasks. Each app gets one untimed pass through each sequence, then 12 measured passes. Portiko goes first in odd rounds and Dolphin in even rounds. Every measured round is included.
 
-To reproduce the test, install the desktop test dependencies above plus Dolphin, `dbus-run-session`, Python Xlib and Pillow. Run this from the source checkout on a filesystem with room for the temporary folders.
+The recorded run compared Portiko 0.1.0 and Dolphin 26.12.0 on CachyOS with an AMD Ryzen AI Max+ 395, Btrfs and Qt 6.12.1. Both apps ran in **1280 × 800 details view**, sorted by name with previews off, on the same 96 DPI Xvfb display. Each used its own row layout, sorting implementation and sidebar. Dolphin used its full-width status bar.
+
+The test uses an isolated home directory, XDG settings and D-Bus session. It excludes the Plasma compositor and monitor latency. The isolated session logged unavailable PipeWire and systemd user services. A full Plasma session may behave differently.
+
+The test captures a settled reference window for each step. It checks the pixels covering the filenames in visible rows 2 through 5, skipping the first row's focus outline. It polls with a 1 ms sleep between attempts. The CSV records two elapsed times for each task.
+
+- **`names_ms`** is the first match with the reference filenames. This is the chart metric. It measures what you can see and does not require every off-screen item to finish loading.
+- **`ready_ms`** is the first poll where both the filenames and the final item count match. An app can update its status bar later than the list. Reversing the sort keeps the count unchanged.
+
+The chart calculates time saved as the difference between the two medians divided by the slower median. The [tables](benchmarks/results.md) also show the middle 50% of measurements and how often Portiko finished first in paired rounds. Sub-millisecond differences are below the intended precision of this test.
+
+### Workload
+
+All files contain 1 KiB of text. The test creates them in a reproducible shuffled order, reads their metadata and leaves the filesystem cache warm. The small folder has 100 files. The large folder has 10,000 visible files and 200 hidden files. Exactly 100 of the visible names contain `z`.
+
+Each round uses two fresh processes per app.
+
+1. **Launch and navigate.** Launch into the small folder. Type the large folder's path in the location bar and time from **Enter**. Go back with **Alt+Left**, then forward with **Alt+Right**.
+2. **Launch and change the view.** Launch into the large folder. Focus the filename filter with **Ctrl+F** in Portiko or **Ctrl+I** in Dolphin. Time typing `z`, then clearing it with **Backspace**. Close the filter, toggle hidden files on and off with **Ctrl+H**, then click **Name** to reverse the order. Filtering works on the current folder only.
+
+This is a local, warm-cache comparison on one CachyOS machine. It doesn't measure cold disk reads, file transfers, recursive search, network mounts, thumbnail generation or performance under Wayland. Results can change with hardware, desktop services, fonts and application versions.
+
+### Reproduce the comparison
+
+From a source checkout, install the [build dependencies](../INSTALL.md#requirements-and-storage), Blood, Dolphin, the Breeze Light color scheme, Xvfb, xauth, xdotool, `dbus-run-session`, `findmnt`, Python 3.10+, Python Xlib and Pillow. Choose a writable directory on the filesystem you want to measure.
 
 ```sh
-BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000
+BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000 --runs 12
+python3 scripts/benchmark_report.py build/benchmark
 ```
 
-Check `build/Portiko-benchmark.png` and `build/Dolphin-benchmark.png` for the final counts. The script samples fixed screen coordinates, so font or layout changes may require adjustments.
+Review the PNG references in `build/benchmark/` before interpreting the results. They can show local mount names. Check that each action produced the expected files, count and view. If fonts or application layouts differ, adjust `PROBES` and the name header coordinates in `scripts/benchmark.py`. A timeout stops the run and saves a diagnostic screenshot.
+
+The report generator validates the paired observations and writes `desktop.svg` and `results.md` next to the CSV and environment metadata. To rebuild the published chart from the recorded data alone, run `python3 scripts/benchmark_report.py docs/benchmarks`.
