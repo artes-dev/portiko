@@ -179,7 +179,7 @@ struct Files : QAbstractTableModel {
 struct Filter : QAbstractProxyModel {
     Files &files;
     bool foldersFirst = true, hiddenLast = false, natural = false;
-    QCollator collator;
+    std::optional<QCollator> collator;
     QVector<int> order, visible, inverse;
     QString query;
     bool showHidden = false;
@@ -187,11 +187,6 @@ struct Filter : QAbstractProxyModel {
     Qt::SortOrder direction = Qt::AscendingOrder;
 
     Filter(Files &f) : files(f) {
-        // The C locale has no numeric collation, even on ICU-enabled Qt.
-        if (collator.locale().language() == QLocale::C)
-            collator.setLocale(QLocale::English);
-        collator.setNumericMode(true);
-        collator.setCaseSensitivity(Qt::CaseInsensitive);
         setSourceModel(&files);
         connect(&files, &Files::modelAboutToBeReset, this, [this] { beginResetModel(); });
         connect(&files, &Files::modelReset, this, [this] {
@@ -262,13 +257,22 @@ struct Filter : QAbstractProxyModel {
         for (int row : std::as_const(order)) {
             const auto &name = files.rows.at(row).name;
             if ((!showHidden && name.startsWith('.')) ||
-                (!query.isEmpty() && !name.contains(query, Qt::CaseInsensitive)))
+                (query.size() == 1 ? !name.contains(query.at(0), Qt::CaseInsensitive)
+                                   : !query.isEmpty() && !name.contains(query, Qt::CaseInsensitive)))
                 continue;
             inverse[row] = visible.size();
             visible.append(row);
         }
     }
     void reorder() {
+        if (natural && !collator) {
+            collator.emplace();
+            // The C locale has no numeric collation, even on ICU-enabled Qt.
+            if (collator->locale().language() == QLocale::C)
+                collator->setLocale(QLocale::English);
+            collator->setNumericMode(true);
+            collator->setCaseSensitivity(Qt::CaseInsensitive);
+        }
         std::stable_sort(order.begin(), order.end(), [this](int a, int b) {
             const auto &x = files.rows.at(a), &y = files.rows.at(b);
             if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
@@ -304,7 +308,7 @@ struct Filter : QAbstractProxyModel {
             break;
         }
         if (natural)
-            return collator.compare(x.name, y.name) < 0;
+            return collator->compare(x.name, y.name) < 0;
         return x.name.compare(y.name, Qt::CaseInsensitive) < 0;
     }
 };

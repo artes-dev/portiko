@@ -123,7 +123,7 @@ struct Window : QWidget {
     QMenuBar *menuBar = nullptr;
     PortikoWordmark *logo = new PortikoWordmark;
     QLabel *sparkle = label("");
-    QAction *filterIcon = nullptr;
+    QAction *filterIcon = nullptr, *clearFilter = nullptr;
     Window *owner, *other = nullptr;
     bool otherActive = false, showAllPlaces = false, compact = false;
     QWidget *side = new QWidget, *surface = new QWidget, *top = new QWidget;
@@ -279,8 +279,11 @@ struct Window : QWidget {
         filter->setMaximumWidth(216);
         filter->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         filter->setPlaceholderText("Filter");
-        filter->setClearButtonEnabled(true);
         filterIcon = filter->addAction(icon("search", muted), QLineEdit::LeadingPosition);
+        clearFilter = filter->addAction(icon("close", muted), QLineEdit::TrailingPosition);
+        clearFilter->setText("Clear filter");
+        clearFilter->setVisible(false);
+        connect(clearFilter, &QAction::triggered, filter, &QLineEdit::clear);
         filter->setToolTip("Filter this view · Enter searches subfolders · Esc clears");
         filter->installEventFilter(this);
         tools->addWidget(filter, 3);
@@ -543,6 +546,7 @@ struct Window : QWidget {
         for (int i = 0; i < tabs->count(); ++i)
             tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
         filterIcon->setIcon(icon("search", muted));
+        clearFilter->setIcon(icon("close", muted));
         logo->setTheme(light);
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         newButton->findChild<QLabel *>("newChevron")->setPixmap(icon("down", primaryInk).pixmap(16, 16));
@@ -570,6 +574,7 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     int argc = 1;
     char name[] = "bloodfile";
     char *argv[] = {name, nullptr};
+    QApplication::setStyle(new PortikoStyle);
     QApplication app(argc, argv);
     // Preserve the KDE application ID, QSettings and installed extension paths.
     app.setApplicationName("Bloodfile");
@@ -577,9 +582,10 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     app.setWindowIcon(QIcon(":/portiko/portiko.svg"));
     app.setOrganizationName("Bloodfile");
     app.setDesktopFileName("bloodfile");
-    app.setStyle(new PortikoStyle);
     setApplicationTheme(QSettings().value("theme").toString() == "light");
     Window window(*folder ? QFileInfo(QString::fromUtf8(folder)).absoluteFilePath() : QString());
     window.show();
+    if (window.scanner)
+        window.scanner->waitForFinished(0);
     return app.exec();
 }

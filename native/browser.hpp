@@ -199,6 +199,10 @@ void travel(int n) {
     t.history[t.pos].scroll = active()->verticalScrollBar()->value();
     t.pos += n;
     activate();
+    // Allow a fast scan one millisecond to avoid painting an empty view.
+    // Slower folders finish asynchronously as usual.
+    if (scanner)
+        scanner->waitForFinished(1);
 }
 void up() {
     navigate(QDir::cleanPath(path + "/.."));
@@ -212,13 +216,17 @@ void activate() {
     tabs->setTabToolTip(tabs->currentIndex(), path.toHtmlEscaped());
     back->setEnabled(t.pos > 0);
     forward->setEnabled(t.pos + 1 < t.history.size());
-    updateAddress();
-    highlight();
     search.clear();
-    filter->clear();
-    active()->setFocus();
+    {
+        QSignalBlocker block(filter);
+        filter->clear();
+    }
     selectedAfter.clear();
     load(false, t.history[t.pos].scroll);
+    updateAddress();
+    highlight();
+    positionKeycaps();
+    active()->setFocus();
 }
 QStringList selection() {
     QStringList names;

@@ -7,6 +7,7 @@ void updateProvider() {
                                           : "Local provider");
 }
 void positionKeycaps() {
+    clearFilter->setVisible(!filter->text().isEmpty());
     filterKey->setVisible(filter->text().isEmpty() && filter->width() > 148);
     filterKey->adjustSize();
     filterKey->move(filter->width() - filterKey->width() - 8, (filter->height() - filterKey->height()) / 2);
