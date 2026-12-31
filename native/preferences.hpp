@@ -90,16 +90,12 @@ void applyPreferences(bool refreshPreview = false) {
 }
 
 // A dialog owns a draft. Merely visiting a page never writes preferences.
-void settings(bool assistantPage = false) {
+void settings() {
     if (owner) {
-        owner->settings(assistantPage);
+        owner->settings();
         return;
     }
     flushView();
-    if (thinking || (other && other->thinking)) {
-        say("Wait for the current request to finish");
-        return;
-    }
     QDialog dlg(this);
     dlg.setWindowTitle("Configure Portiko");
     const int unit = qMax(18, dlg.fontMetrics().height());
@@ -273,9 +269,8 @@ void settings(bool assistantPage = false) {
     hint->setWordWrap(true);
     v->addWidget(hint);
 
-    page("File Assistant", "spark");
-    nav->setCurrentRow(assistantPage ? nav->count() - 1 : 0);
-    const auto saveAssistant = assistantSettings(dlg, v, buttons);
+    v->addStretch();
+    nav->setCurrentRow(0);
     connect(buttons, &QDialogButtonBox::accepted, &dlg, [&] {
         if (Locations::isUrl(startFolder->text()) && Locations::normalize(startFolder->text()).isEmpty()) {
             nav->setCurrentRow(startupPage);
@@ -300,10 +295,6 @@ void settings(bool assistantPage = false) {
             problem("Choose a terminal executable or leave the field empty for automatic detection.");
             return;
         }
-        if (!saveAssistant()) {
-            nav->setCurrentRow(nav->count() - 1);
-            return;
-        }
         for (const auto &write : writes)
             write();
         if (startup->currentData() != "restore")
@@ -320,9 +311,6 @@ void settings(bool assistantPage = false) {
                              previousLimit != prefs.value("imageLimit").toInt();
         applyPreferences(refresh);
         if (other) {
-            other->key = key;
-            other->stopLocal();
-            other->updateProvider();
             other->applyPreferences(refresh);
             sidebarTarget()->active()->setFocus();
         }

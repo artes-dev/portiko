@@ -82,11 +82,6 @@ void setupNavigation(QVBoxLayout *layout) {
     tabStrip->hide();
 }
 
-void updateProvider() {
-    engine->setText(modeLabel());
-    engine->setToolTip("Configure File Assistant (" + modeLabel() + ")");
-}
-
 void changeEvent(QEvent *event) override {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::FontChange && navigation->parentWidget()) {
@@ -123,7 +118,6 @@ void applyTheme() {
     zoomIn->setIcon(QIcon::fromTheme("zoom-in", icon("plus")));
     filterIcon->setIcon(icon("search"));
     clearFilter->setIcon(icon("close"));
-    prompt->actions().first()->setIcon(icon("spark", accent));
     if (preview) {
         preview->setTheme(lightTheme);
         auto index = inspectedIndex();

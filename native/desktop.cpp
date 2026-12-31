@@ -1,10 +1,7 @@
 #include <QtWidgets>
 #include <optional>
-#include <sys/prctl.h>
 #include <sys/xattr.h>
-#include <csignal>
 #include <QtConcurrent>
-#include <QtNetwork>
 #include <QSvgRenderer>
 #include <QtEndian>
 #include "style.hpp"
@@ -121,17 +118,15 @@ struct Window : QWidget {
     QString path, remote, search, branchName, undoFolder;
     bool connecting = false;
     QByteArray undo;
-    QLineEdit *location = new QLineEdit, *filter = new QLineEdit, *prompt = new QLineEdit;
+    QLineEdit *location = new QLineEdit, *filter = new QLineEdit;
     QStackedWidget *address = new QStackedWidget;
     QFrame *crumbs = new QFrame;
     QVector<QPushButton *> crumbButtons;
     QFrame *pane = new QFrame;
-    QFrame *answerBox = new QFrame;
-    QLabel *answerText = label("");
     QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = nullptr,
            *details = nullptr;
     DocumentView *preview = nullptr;
-    QPushButton *branch, *engine, *send;
+    QPushButton *branch;
     QToolButton *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *peek, *splitButton;
     QToolButton *newButton, *terminalButton, *upButton, *refreshButton, *appMenu;
     QToolBar *navigation = new QToolBar("Navigation");
@@ -142,14 +137,10 @@ struct Window : QWidget {
     QTimer renameDelay;
     QPersistentModelIndex pressedName;
     bool nameWasSelected = false;
-    QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
-    std::optional<QNetworkAccessManager> manager;
-    int generation = 0, previewId = 0, requestGeneration = 0;
-    bool hidden = false, singleClick = false, mutation = false, thinking = false;
+    QProcess *scanner = nullptr, *gitStatus = nullptr;
+    int generation = 0, previewId = 0;
+    bool hidden = false, singleClick = false, mutation = false;
     QStringList selectedAfter;
-    QString key, serverSecret, envKey;
-    QTimer retire;
-    quint16 localPort = 0;
     QString bin = QCoreApplication::applicationFilePath();
     QString pluginPath = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/plugins";
     QList<Extension> inspectors = Extension::inspectors(pluginPath, prefs);
@@ -171,18 +162,11 @@ struct Window : QWidget {
                 },
                 this);
         }
-        envKey = owner ? owner->envKey : qEnvironmentVariable("BLOODFILE_API_KEY");
-        if (owner)
-            key = owner->key;
-        else
+        // Never pass a legacy credential inherited from a previous installation to extensions.
+        if (!owner)
             qunsetenv("BLOODFILE_API_KEY");
         saveView.setSingleShot(true);
         connect(&saveView, &QTimer::timeout, this, &Window::flushView);
-        retire.setSingleShot(true);
-        connect(&retire, &QTimer::timeout, this, [this] {
-            if (!thinking)
-                stopLocal();
-        });
         setMinimumSize(owner ? 320 : 540, 360);
         if (!owner)
             resize(1280, 800);
@@ -319,51 +303,11 @@ struct Window : QWidget {
         split->setSizes({740, 329});
         split->setStretchFactor(0, 1);
         split->setStretchFactor(1, 0);
-        auto footerBar = new QWidget;
-        footerBar->setObjectName("footer");
-        auto footer = column(footerBar);
-        footer->setContentsMargins(6, 6, 6, 2);
-        footer->setSpacing(3);
-        layout->addWidget(footerBar);
-        footer->addWidget(answerBox);
-        answerBox->setObjectName("answer");
-        answerBox->setFrameShape(QFrame::StyledPanel);
-        answerBox->setBackgroundRole(QPalette::Base);
-        answerBox->setAutoFillBackground(true);
-        answerBox->hide();
-        auto response = row(answerBox);
-        response->setContentsMargins(14, 7, 8, 7);
-        answerText->setWordWrap(true);
-        answerText->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
-        answerText->setAccessibleName("Assistant reply");
-        response->addWidget(answerText, 1);
-        auto copyAnswer = button("copy", "", "Copy reply", [this] {
-            QApplication::clipboard()->setText(answerText->text());
-            say("Reply copied");
-        });
-        auto dismiss = button("close", "", "Dismiss reply  Esc", [this] { answerBox->hide(); });
-        for (auto control : {copyAnswer, dismiss}) {
-            control->setFocusPolicy(Qt::TabFocus);
-            response->addWidget(control);
-        }
-        auto line = row();
-        footer->addLayout(line);
-        prompt->setPlaceholderText("Ask about files or describe a batch edit…");
-        prompt->setAccessibleName("File Assistant");
-        prompt->setToolTip("Ask about files or preview changes (Ctrl+K)");
-        prompt->addAction(icon("spark", accent), QLineEdit::LeadingPosition);
-        prompt->setMaxLength(2048);
-        prompt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        line->addWidget(prompt, 1);
-        line->addWidget(engine = button("settings", modeLabel(), "Configure File Assistant",
-                                        [this] { settings(true); }));
-        engine->setFlat(true);
-        updateProvider();
-        line->addWidget(send = button("arrow", "Send", "Ask or Preview (Enter)", [this] { askFiles(); }));
         auto statusBar = new QWidget;
         statusBar->setObjectName("status");
         auto status = row(statusBar, 4);
-        footer->addWidget(statusBar);
+        status->setContentsMargins(6, 3, 6, 2);
+        layout->addWidget(statusBar);
         status->addWidget(info);
         info->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
         info->setMinimumWidth(35);
@@ -386,7 +330,6 @@ struct Window : QWidget {
             location->setText(currentFolder());
             address->setCurrentIndex(prefs.value("editablePath", false).toBool());
         });
-        connect(prompt, &QLineEdit::returnPressed, this, [this] { askFiles(); });
         connect(filter, &QLineEdit::textChanged, this, [this](QString v) {
             if (!search.isEmpty()) {
                 search.clear();
@@ -453,7 +396,7 @@ struct Window : QWidget {
 #include "commands.hpp"
 #include "extension_actions.hpp"
 #include "menu_bar.hpp"
-#include "assistant.hpp"
+#include "batch_rename.hpp"
 #include "preferences.hpp"
 };
 extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder) {

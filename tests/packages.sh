@@ -48,7 +48,8 @@ check_image() {
         set -x
         test "$(portiko --version)" = "Portiko $version"
         test "$(bloodfile --version)" = "Portiko $version"
-        test -x /usr/lib/bloodfile/setup-ai
+        test ! -e /usr/lib/bloodfile/setup-ai
+        test ! -e /usr/lib/bloodfile/bootstrap.py
         test -f /usr/share/applications/bloodfile.desktop
         icons=/usr/share/icons/hicolor
         test "$icons/scalable/apps/bloodfile.svg" -ef "$icons/scalable/apps/portiko.svg"

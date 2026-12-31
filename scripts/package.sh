@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Produce a distro-native release archive without redistributing model weights.
+# Produce a distro-native release archive.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=$(awk -F'"' '/version:/ {print $2; exit}' package.blood)
@@ -30,7 +30,7 @@ toolchain=$(dirname "$(realpath "$ccpath")")
 install -Dm644 -t "$stage/$name/notices/blood" "$toolchain"/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt}
 (
     cd "$stage/src/build"
-    cp -R bloodfile libbloodfile-qt.so plugins setup-ai bootstrap.py "$stage/$name/build/"
+    cp -R bloodfile libbloodfile-qt.so plugins "$stage/$name/build/"
 )
 cp -R assets "$stage/$name/"
 install -Dm755 plugins/digest.py "$stage/$name/plugins/digest.py"

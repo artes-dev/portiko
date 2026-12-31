@@ -22,7 +22,7 @@ class WorkerTest(unittest.TestCase):
 
     def execute(self, verb, data, fail=False, flags=()):
         cmd = [app, "--" + verb]
-        if verb not in ("offline", "inventory"):
+        if verb != "inventory":
             cmd.append(self.path)
         cmd.extend(flags)
         env = dict(
@@ -40,12 +40,7 @@ class WorkerTest(unittest.TestCase):
 
     def plan(self, names, fail=False, intent=None):
         if intent is None:
-            intent = json.loads(
-                self.execute(
-                    "offline",
-                    "rename the files in this folder to include an integer suffix numbering them by creation date",
-                )
-            )
+            intent = dict(action="number", order="created")
         result = self.execute("plan", dict(files=names, intent=intent), fail)
         return None if fail else json.loads(result)
 
@@ -69,52 +64,9 @@ class WorkerTest(unittest.TestCase):
         (self.path / "a").write_text("small")
         (self.path / "b").write_text("much larger")
         (self.path / "dir").mkdir()
-        req = json.loads(self.execute("offline", "show my 1 largest files"))
+        req = dict(action="find", order="size", descending=True, limit=1)
         found = self.plan(["a", "b", "dir"], intent=req)
         self.assertEqual([f["before"] for f in found], ["b"])
-
-    def test_folder_answers(self):
-        folder = self.path / "Inter"
-        (folder / "static").mkdir(parents=True)
-        for name in ["Regular.ttf", "Italic.OTF", "OFL.txt", "README.TXT", "static/nested.ttf"]:
-            (folder / name).touch()
-        request = json.loads(self.execute("offline", "what is in the folder Inter?"))
-        self.assertEqual(
-            self.execute("answer", request),
-            "Inter contains 2 font files, 2 text files and a subfolder.",
-        )
-        for question, result in [
-            ("How many fonts are in Inter?", "Inter contains 2 font files."),
-            ("How many .ttf files are in Inter?", "Inter contains 1 TTF file."),
-            ("How many images are in Inter?", "Inter contains 0 images."),
-        ]:
-            self.assertEqual(self.execute("answer", self.execute("offline", question)), result)
-        (folder / "Regular.ttf").unlink()
-        (folder / "cover.png").touch()
-        (folder / ".private").touch()
-        (folder / "alias").symlink_to(self.base)
-        self.assertEqual(
-            self.execute("answer", request),
-            "Inter contains a font file, 2 text files, an image, a symbolic link and a subfolder. "
-            "Hidden items are excluded.",
-        )
-        count = dict(action="count", text="Inter", extension="txt")
-        self.assertEqual(self.execute("answer", count, flags=["h"]), "Inter contains 2 TXT files.")
-        count["extension"] = ""
-        self.assertEqual(self.execute("answer", count, flags=["h"]), "Inter contains 5 files.")
-        self.assertEqual(self.execute("answer", dict(action="summary")), "folder contains a subfolder.")
-
-    def test_empty_and_unavailable_folders(self):
-        summary = dict(action="summary")
-        self.assertEqual(self.execute("answer", summary), "folder is empty.")
-        (self.path / ".hidden").mkdir()
-        self.assertIn("no visible items", self.execute("answer", summary))
-        (self.path / "link").symlink_to(self.base)
-        (self.path / "file").touch()
-        for name in ["..", ".", "link", "file", "../folder", "/tmp", "missing", ".hidden", "a\0b"]:
-            self.execute("answer", dict(summary, text=name), fail=True)
-        self.execute("answer", dict(action="number"), fail=True)
-        self.assertTrue((self.path / "file").is_file())
 
     def test_races(self):
         for name in ("a", "b"):

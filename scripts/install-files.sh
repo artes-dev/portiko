@@ -20,14 +20,29 @@ for command in portiko bloodfile; do
     fi
 done
 app="$root/lib/bloodfile"
+# Retire only the unmodified helpers shipped by the per-user 0.1.1 installer.
+# Leave user data, locally edited scripts and symlinks alone.
+if [[ -z ${DESTDIR:-} && -d "$app" ]]; then
+    (
+        cd "$app"
+        for entry in \
+            "aa0704b3b6fa428e2ec14552ab34bd6deb76f214009dcbff2716b485c80bc3c8  setup-ai" \
+            "6e07dc775c6167dc1328e8c46a8579e91f52329574bdeb3c969de98a7e685991  bootstrap.py"; do
+            file=${entry##* }
+            if [[ -f $file && ! -L $file ]] && sha256sum --check --status <<< "$entry"; then
+                rm -- "$file"
+            fi
+        done
+    )
+fi
 for name in archive-inspector.py duplicate-finder git-companion.py image-tools.py; do
     install -Dm755 "build/plugins/$name" "$app/plugins/$name"
     install -Dm644 "build/plugins/$name.json" "$app/plugins/$name.json"
 done
-for name in bloodfile libbloodfile-qt.so setup-ai 'plugins/Storage breakdown' plugins/inspectors/markdown; do
+for name in bloodfile libbloodfile-qt.so 'plugins/Storage breakdown' plugins/inspectors/markdown; do
     install -Dm755 "build/$name" "$app/$name"
 done
-for name in bootstrap.py 'plugins/Storage breakdown.json' plugins/inspectors/markdown.json; do
+for name in 'plugins/Storage breakdown.json' plugins/inspectors/markdown.json; do
     install -Dm644 "build/$name" "$app/$name"
 done
 install -d "$root/bin" "$root/share/applications"

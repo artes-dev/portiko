@@ -5,8 +5,8 @@ pkgdesc='High-performance alternative to Dolphin for KDE Plasma and other Linux 
 arch=(x86_64)
 url='https://github.com/artes-dev/portiko'
 license=('GPL-3.0-only')
-depends=('glibc>=2.36' 'qt6-base>=6.4' qt6-svg qt6-wayland libgomp glib2 python
-         python-pillow poppler git bash curl ca-certificates coreutils tar gzip xdg-utils)
+depends=('glibc>=2.36' 'qt6-base>=6.4' qt6-svg qt6-wayland glib2 python
+         python-pillow poppler git bash coreutils tar gzip xdg-utils)
 optdepends=('ark: archive context menu' 'konsole: terminal shortcut'
             'kio-fuse: browse KDE URLs' 'kio-extras: network protocol support' 'kde-cli-tools: virtual folders'
             'udisks2: discover and mount drives')

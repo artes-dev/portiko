@@ -1,4 +1,4 @@
-"""Verified, private toolchains for the source installer and on-device assistant."""
+"""Verified Blood compiler for source builds."""
 
 import hashlib
 import os
@@ -9,26 +9,18 @@ import subprocess
 import sys
 import tempfile
 
-# Pinned release digests from the publishers' GitHub release and HF LFS records.
+# Pinned release digests from the Blood GitHub release.
 BLOOD = "0.0.28"
-LLAMA = "b10723"
 ARTIFACTS = {
     "x86_64": (
         "x86_64",
         "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
-        "x64",
-        "1010a6af60eb04ba4b752322ae184d2752c1571bb83a3f09341631963539c2aa",
     ),
     "aarch64": (
         "arm64",
         "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce",
-        "arm64",
-        "fd52e291b5c2af667d9acb7ec3cd1aabaa5eaea005496c45d9ec39758d8fd3d6",
     ),
 }
-MODEL = "MiniCPM5-2B-Q4_K_M.gguf"
-MODEL_REV = "8ad02b786ab81e33d465e1c80562640c55ab2877"
-MODEL_SHA = "ec2d5801640099e97d8d7e8003ad4d81f336e757811f03a26173dddf386602fd"
 
 
 def log(message):
@@ -40,11 +32,6 @@ def artifacts():
     if arch not in ARTIFACTS:
         raise RuntimeError(f"No pinned Linux runtime for {arch}")
     return ARTIFACTS[arch]
-
-
-def data_dir():
-    base = os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share"
-    return Path(base).absolute() / "bloodfile"
 
 
 def verified(path, expected):
@@ -103,7 +90,7 @@ def fetch(url, dest, expected):
         os.link(download, dest)
 
 
-def unpack(url, sha, target, command, extra_args=()):
+def unpack(url, sha, target, command):
     executable = target / command
     target.parent.mkdir(parents=True, exist_ok=True)
     if not executable.is_file():
@@ -113,7 +100,7 @@ def unpack(url, sha, target, command, extra_args=()):
             extracted = Path(tmp) / "extracted"
             extracted.mkdir()
             subprocess.run(
-                ["tar", "-xzf", archive, "-C", extracted, *extra_args], check=True
+                ["tar", "-xzf", archive, "-C", extracted], check=True
             )
             if not (extracted / command).is_file():
                 raise RuntimeError(f"Missing {command} in the verified archive.")
@@ -128,7 +115,7 @@ def compiler():
         result = subprocess.run([existing, "--version"], capture_output=True, text=True)
         if result.returncode == 0 and result.stdout.split()[:2] == ["blood", BLOOD]:
             return Path(existing)
-    arch, sha, _, _ = artifacts()
+    arch, sha = artifacts()
     cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
     return unpack(
         f"https://github.com/anomalyco/blood/releases/download/v{BLOOD}/blood-{BLOOD}-linux-{arch}.tar.gz",
@@ -136,25 +123,6 @@ def compiler():
         cache / "bloodfile" / f"blood-{BLOOD}-{arch}",
         "blood",
     )
-
-
-def assistant():
-    _, _, arch, sha = artifacts()
-    base = data_dir()
-    server = unpack(
-        f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA}/llama-{LLAMA}-bin-ubuntu-{arch}.tar.gz",
-        sha,
-        base / f"llama-{LLAMA}-{arch}",
-        "llama-server",
-        ("--strip-components=1",),
-    )
-    model = base / "models" / MODEL
-    fetch(
-        f"https://huggingface.co/openbmb/MiniCPM5-2B-GGUF/resolve/{MODEL_REV}/{MODEL}",
-        model,
-        MODEL_SHA,
-    )
-    return server, model
 
 
 if __name__ == "__main__":
@@ -165,9 +133,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--compiler"]:
             print(compiler())
-        elif sys.argv[1:] in ([], ["--paths"]):
-            print(*assistant(), sep="\n")
         else:
-            sys.exit("Usage: setup-ai [--paths]")
+            sys.exit("Usage: bootstrap.py --compiler")
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(f"Portiko setup failed. {exc}")

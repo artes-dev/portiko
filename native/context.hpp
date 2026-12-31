@@ -280,12 +280,7 @@ void fileContext(QMenu &m, const QStringList &names) {
         if (one)
             m.addAction("Rename\tF2", this, [this] { renameSelected(); });
         else
-            m.addAction("Batch Rename…", this, [this] {
-                if (prompt->text().isEmpty())
-                    prompt->setText("Number files by creation date");
-                prompt->setFocus();
-                prompt->selectAll();
-            });
+            m.addAction("Batch Rename…\tF2", this, [this] { batchRename(); });
         m.addAction(QIcon::fromTheme("edit-delete", icon("trash")), "Move to Trash\tDel", this, [this] { trash(); });
         archiveActions(
             m, paths,
@@ -338,7 +333,8 @@ void menu(QPoint point) {
     addExtensionActions(m, "context", ctx);
     m.addSeparator();
     if (search.isEmpty()) {
-        m.addAction(icon("spark"), "Ask Portiko\tCtrl+K", this, [this] { prompt->setFocus(); });
+        if (background && !readOnlyLocation())
+            m.addAction("Batch Rename…\tCtrl+Shift+R", this, [this] { batchRename(); });
         if (!branchName.isEmpty())
             fillGitMenu(*m.addMenu(icon("git"), "Git"));
     }

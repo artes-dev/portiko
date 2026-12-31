@@ -6,15 +6,15 @@ License: GPL-3.0-only
 URL: https://github.com/artes-dev/portiko
 ExclusiveArch: x86_64
 Requires: glibc >= 2.36
-Requires: /usr/bin/python3, /usr/bin/curl, /usr/bin/git, /usr/bin/gio
-Requires: bash, ca-certificates, coreutils, gzip, tar, xdg-utils
+Requires: /usr/bin/python3, /usr/bin/git, /usr/bin/gio
+Requires: bash, coreutils, gzip, tar, xdg-utils
 Suggests: kio-fuse, kio-extras, kde-cli-tools, udisks2
 %if "%{flavor}" == "suse"
 Requires: libQt6Widgets6 >= 6.4
-Requires: libQt6Svg6, qt6-wayland, libgomp1, poppler-tools, python3dist(pillow)
+Requires: libQt6Svg6, qt6-wayland, poppler-tools, python3dist(pillow)
 %else
 Requires: qt6-qtbase-gui >= 6.4
-Requires: qt6-qtsvg, qt6-qtwayland, libgomp, poppler-utils
+Requires: qt6-qtsvg, qt6-qtwayland, poppler-utils
 %if "%{flavor}" == "el10"
 Recommends: python3dist(pillow)
 %else
@@ -24,7 +24,7 @@ Requires: python3dist(pillow)
 
 %description
 Browse and filter large folders, preview documents and review Git changes.
-Includes extensions, offline file commands and optional on-device AI setup.
+Includes extensions, batch renaming with preview and undo, and split views.
 
 %install
 mkdir -p %{buildroot}
