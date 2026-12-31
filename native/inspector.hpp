@@ -42,6 +42,7 @@ struct DocumentView : QWidget {
     QLabel *notice = new QLabel;
     QPushButton *showPreview = new QPushButton("Preview"), *showSource = new QPushButton("Source");
     QProcess *worker = nullptr;
+    QString fragment;
     static constexpr int MaxText = 128 * 1024;
     static constexpr int MaxHtml = 1024 * 1024;
 
@@ -68,23 +69,41 @@ struct DocumentView : QWidget {
         rendered->setDocument(new InspectorDocument(rendered));
         rendered->setReadOnly(true);
         rendered->setTextInteractionFlags(Qt::TextSelectableByKeyboard | Qt::TextSelectableByMouse);
-        rendered->setStyleSheet("QTextEdit {background:#161c25; border:1px solid #2a3341; padding:6px;}");
-        rendered->document()->setDefaultStyleSheet(R"(
-            h1,h2,h3,h4,h5,h6 { color:#eef4ff; margin-top:14px; margin-bottom:7px; }
-            h1 { font-size:21px; } h2 { font-size:18px; } h3 { font-size:16px; }
-            p,li { line-height:135%; margin-top:4px; margin-bottom:7px; }
-            a { color:#72dfcb; text-decoration:underline; }
-            blockquote { margin-left:12px; margin-right:4px; color:#a1b7d4; }
-            code,pre { font-family:monospace; font-size:12px; color:#9de8d8; background-color:#10151c; }
-            pre { margin-top:8px; margin-bottom:10px; }
-            table { border-collapse:collapse; margin-top:6px; margin-bottom:8px; }
-            th,td { border:1px solid #39485c; } th { background:#20343a;color:#8be6d6; }
-            del { text-decoration:line-through; }
-        )");
+        setTheme(false);
         notice->setObjectName("small");
         notice->setWordWrap(true);
         layout->addWidget(notice);
         clear();
+    }
+
+    void setTheme(bool light) {
+        static const QString rules = R"(
+            h1,h2,h3,h4,h5,h6 { color:%1; margin-top:14px; margin-bottom:7px; }
+            h1 { font-size:21px; } h2 { font-size:18px; } h3 { font-size:16px; }
+            p,li { line-height:135%; margin-top:4px; margin-bottom:7px; }
+            a { color:%2; text-decoration:underline; }
+            blockquote { margin-left:12px; margin-right:4px; color:%3; }
+            code,pre { font-family:monospace; font-size:12px; color:%4; background-color:%5; }
+            pre { margin-top:8px; margin-bottom:10px; }
+            table { border-collapse:collapse; margin-top:6px; margin-bottom:8px; }
+            th,td { border:1px solid %6; } th { background:%7; color:%8; }
+            del { text-decoration:line-through; }
+        )";
+        rendered->setStyleSheet(
+            light ? "QTextEdit {background:#ffffff; border:1px solid #d4dfea; padding:6px;}"
+                  : "QTextEdit {background:#161c25; border:1px solid #2a3341; padding:6px;}");
+        rendered->document()->setDefaultStyleSheet(
+            light ? rules.arg("#122138", "#006d60", "#50637c", "#006a60", "#edf3f7", "#c9d6e2", "#e2f4f0",
+                              "#07574e")
+                  : rules.arg("#eef4ff", "#72dfcb", "#a1b7d4", "#9de8d8", "#10151c", "#39485c", "#20343a",
+                              "#8be6d6"));
+        // QTextDocument only applies style rules when importing the fragment.
+        if (!fragment.isEmpty()) {
+            auto scroll = rendered->verticalScrollBar();
+            int pos = scroll->value();
+            rendered->setHtml(fragment);
+            scroll->setValue(pos);
+        }
     }
 
     void select(bool raw) {
@@ -103,6 +122,7 @@ struct DocumentView : QWidget {
                 p->kill();
         }
         source->clear();
+        fragment.clear();
         rendered->clear();
         toolbar->hide();
         notice->hide();
@@ -151,7 +171,8 @@ struct DocumentView : QWidget {
             }
             worker = nullptr;
             p->deleteLater();
-            rendered->setHtml(QString::fromUtf8(html));
+            fragment = QString::fromUtf8(html);
+            rendered->setHtml(fragment);
             rendered->verticalScrollBar()->setValue(0);
             toolbar->show();
             select(false);
