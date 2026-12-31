@@ -4,6 +4,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -56,9 +57,11 @@ def verified(path, expected):
 
 def fetch(url, dest, expected):
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_file() and verified(dest, expected):
-        log(f"Verified existing {dest.name}")
-        return
+    if dest.exists() or dest.is_symlink():
+        if dest.is_file() and verified(dest, expected):
+            log(f"Verified existing {dest.name}")
+            return
+        raise RuntimeError(f"Unexpected file at {dest}. Move it aside before retrying.")
     # Do not publish a partial or unverified download, even if the process is killed.
     with tempfile.TemporaryDirectory(dir=dest.parent) as directory:
         download = Path(directory) / dest.name
@@ -95,7 +98,9 @@ def fetch(url, dest, expected):
             )
         if not verified(download, expected):
             raise RuntimeError(f"SHA-256 mismatch for {dest.name}. File discarded.")
-        download.replace(dest)
+        # A second installer may have started while curl was running.
+        # Linking within this directory publishes the complete file exclusively.
+        os.link(download, dest)
 
 
 def unpack(url, sha, target, command, extra_args=()):
@@ -153,6 +158,10 @@ def assistant():
 
 
 if __name__ == "__main__":
+    def cancel(_signum, _frame):
+        sys.exit("Setup cancelled.")
+
+    signal.signal(signal.SIGTERM, cancel)
     try:
         if sys.argv[1:] == ["--compiler"]:
             print(compiler())
