@@ -1,0 +1,153 @@
+void shortcuts(){
+ auto bind=[&](QString key,Fn fn){auto sc=new QShortcut(QKeySequence(key),this);connect(sc,&QShortcut::activated,this,fn);};
+ bind("Ctrl+T",[this]{addTab(path);});bind("Ctrl+W",[this]{closeTab(tabs->currentIndex());});
+ bind("Ctrl+Tab",[this]{tabs->setCurrentIndex((tabs->currentIndex()+1)%tabs->count());});
+ bind("Ctrl+L",[this]{editPath();});bind("Ctrl+F",[this]{filter->setFocus();filter->selectAll();});
+ bind("Ctrl+K",[this]{prompt->setFocus();prompt->selectAll();});
+ bind("Ctrl+H",[this]{toggleHidden();});bind("F5",[this]{load(true);});bind("Ctrl+R",[this]{load(true);});
+ bind("Alt+Left",[this]{travel(-1);});bind("Alt+Right",[this]{travel(1);});bind("Alt+Up",[this]{up();});
+ bind("Alt+Home",[this]{navigate(home());});bind("Ctrl+Shift+N",[this]{create("mkdir");});
+ bind("F11",[this]{togglePane();});bind("F4",[this]{terminal();});bind("F2",[this]{create("rename");});
+ bind("Ctrl+1",[this]{view(false);});bind("Ctrl+2",[this]{view(true);});
+ bind("Ctrl+Shift+P",[this]{menu(mapToGlobal(rect().center()));});
+ bind("Ctrl+Shift+G",[this]{gitMenu();});bind("Ctrl+D",[this]{favorite();});
+ bind("Esc",[this]{
+    if(address->currentIndex())address->setCurrentIndex(0);
+    else if(!filter->text().isEmpty())filter->clear();
+    else if(scanner){cancel(scanner);say("Stopped · F5 to reload");}
+    else list->clearSelection();
+    active()->setFocus();
+ });
+}
+void editPath(){location->setText(path);address->setCurrentIndex(1);location->setFocus();location->selectAll();}
+void open(QModelIndex idx){
+ if(!idx.isValid())return;
+ auto e=files.rows.at(sorted.mapToSource(idx).row());
+ auto full=QDir(path).filePath(e.name);
+ if(e.kind==1||(e.kind==2&&QFileInfo(full).isDir()))navigate(full);
+ else if(!QDesktopServices::openUrl(QUrl::fromLocalFile(full)))problem("No application could open this file.");
+}
+bool eventFilter(QObject *obj,QEvent *ev)override{
+ if(obj==crumbs && ev->type()==QEvent::MouseButtonPress){editPath();return true;}
+ if(ev->type()==QEvent::MouseButtonPress){
+    auto b=static_cast<QMouseEvent*>(ev)->button();
+    if(b==Qt::BackButton||b==Qt::ForwardButton){travel(b==Qt::BackButton?-1:1);return true;}
+ }
+ if(ev->type()==QEvent::DragEnter||ev->type()==QEvent::DragMove||ev->type()==QEvent::Drop){
+    auto d=static_cast<QDropEvent*>(ev);if(!d->mimeData()->hasUrls())return false;
+    d->setDropAction(Qt::CopyAction);d->accept();
+    if(ev->type()==QEvent::Drop){
+       auto idx=active()->indexAt(d->position().toPoint());QString dest=path;
+       if(idx.isValid()){
+          auto e=files.rows.at(sorted.mapToSource(idx).row());if(e.kind==1)dest=QDir(path).filePath(e.name);
+       }
+       paste(d->mimeData(),dest,false);
+    }
+    return true;
+ }
+ if(ev->type()!=QEvent::KeyPress||!(obj==list||obj==grid))return false;
+ auto k=static_cast<QKeyEvent*>(ev);
+ if(k->matches(QKeySequence::Copy)||k->matches(QKeySequence::Cut)){copy(k->matches(QKeySequence::Cut));return true;}
+ if(k->matches(QKeySequence::Paste)){paste(QApplication::clipboard()->mimeData(),path,true);return true;}
+ if(k->matches(QKeySequence::Undo)){undoBatch();return true;}
+ if(k->key()==Qt::Key_Backspace){up();return true;}
+ if(k->key()==Qt::Key_Delete){trash();return true;}
+ if(k->key()==Qt::Key_Return||k->key()==Qt::Key_Enter){open(active()->currentIndex());return true;}
+ if(k->key()==Qt::Key_Space){togglePane();return true;}
+ return false;
+}
+void terminal(){
+ for(auto name:{"xdg-terminal-exec","konsole","kitty","gnome-terminal","xfce4-terminal","alacritty","x-terminal-emulator","xterm"})
+    if(!QStandardPaths::findExecutable(name).isEmpty()&&QProcess::startDetached(name,QStringList{},path))return;
+ problem("No terminal available. Install xdg-terminal-exec or a supported terminal.");
+}
+void menu(QPoint point){
+ QMenu m(this);auto names=selection();bool any=!names.empty(),direct=search.isEmpty();
+ auto item=[&](QString text,Fn fn,bool on=true){m.addAction(text,this,fn)->setEnabled(on);};
+ item("Open", [this]{open(active()->currentIndex());},any);
+ item("Open folder in new tab",[this,names]{auto dest=QDir(path).filePath(names.first());if(QFileInfo(dest).isDir())addTab(dest);},names.size()==1);
+ item("New folder\tCtrl+Shift+N",[this]{create("mkdir");});
+ item("New file",[this]{create("create");});m.addSeparator();
+ item("Copy\tCtrl+C",[this]{copy(false);},any);item("Cut\tCtrl+X",[this]{copy(true);},any);
+ item("Paste\tCtrl+V",[this]{paste(QApplication::clipboard()->mimeData(),path,true);},QApplication::clipboard()->mimeData()->hasUrls());
+ item("Copy path",[=,this]{QStringList a;for(auto n:names)a<<QDir(path).filePath(n);QApplication::clipboard()->setText(any?a.join('\n'):path);});
+ item("Rename\tF2",[this]{create("rename");},direct&&names.size()==1);
+ item("Move to Trash\tDel",[this]{trash();},direct&&any);m.addSeparator();
+ item("Ask Bloodfile\tCtrl+K",[this]{prompt->setFocus();});
+ item("Undo batch rename\tCtrl+Z",[this]{undoBatch();},!undo.isEmpty());
+ item("Git actions\tCtrl+Shift+G",[this]{gitMenu();},!branchName.isEmpty()&&direct);
+ item("Extensions",[this]{plugins();});m.addSeparator();
+ item("Inspect\tSpace",[this]{togglePane();});item("Terminal here\tF4",[this]{terminal();});
+ item("Keyboard shortcuts",[this]{display("Shortcuts","Ctrl+L   Edit path\nCtrl+T / W   New / close tab\nCtrl+Tab   Switch tab\nCtrl+D   Pin folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left / Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl+H   Hidden files\nCtrl+K   Ask\nCtrl+Shift+P   Actions\nCtrl+Shift+G   Git\nCtrl+Shift+N   New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Z   Undo batch rename (file view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");});m.exec(point);
+}
+void newMenu(){
+ QMenu m(this);m.addAction("Folder\tCtrl+Shift+N",this,[this]{create("mkdir");});m.addAction("Empty file",this,[this]{create("create");});
+ m.exec(QCursor::pos());
+}
+void perform(QString verb,QStringList names,QString name={},QString dest={}){
+ if(mutation)return;
+ if(dest.isEmpty())dest=path;
+ mutation=true;say("Working…");
+ job({"--op",dest},json({{"verb",verb},{"files",array(names)},{"name",name}}),[=,this](auto){
+   mutation=false;if(path==dest&&!name.isEmpty())selectedAfter={name};
+   load(true);say("Done");
+ },[this](QString msg){mutation=false;load(true);problem(msg);});
+}
+void create(QString verb){
+ auto names=selection();
+ if(verb=="rename"&&(names.size()!=1||!search.isEmpty())){say("Select one item in the current folder");return;}
+ bool ok;
+ auto name=QInputDialog::getText(this,verb=="mkdir"?"New folder":verb=="create"?"New file":"Rename","Name",QLineEdit::Normal,verb=="rename"?names.first():"",&ok);
+ if(ok&&!name.isEmpty())perform(verb,names,name);
+}
+void trash(){
+ auto names=selection();if(names.isEmpty()||!search.isEmpty())return;
+ if(QMessageBox::question(this,"Trash",QString("Move %1 selected item(s) to Trash?").arg(names.size()),QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)==QMessageBox::Yes)perform("trash",names);
+}
+void copy(bool cut){
+ auto names=selection();if(names.isEmpty())return;
+ auto d=new QMimeData;QList<QUrl> urls;
+ for(auto n:names)urls<<QUrl::fromLocalFile(QDir(path).filePath(n));
+ d->setUrls(urls);d->setData("application/x-kde-cutselection",cut?"1":"0");QApplication::clipboard()->setMimeData(d);
+ say(QString("%1 items on clipboard").arg(names.size()));
+}
+void paste(const QMimeData *d,QString dest,bool allowMove){
+ if(!d||!d->hasUrls())return;
+ bool move=allowMove&&d->data("application/x-kde-cutselection")=="1";
+ QStringList names;for(auto u:d->urls())if(u.isLocalFile())names<<u.toLocalFile();
+ if(names.isEmpty())return;
+ if(move&&QMessageBox::question(this,"Move files",QString("Move %1 items here?").arg(names.size()))!=QMessageBox::Yes)return;
+ perform(move?"move":"copy",names,{},dest);
+}
+void gitMenu(){
+ if(branchName.isEmpty()||!search.isEmpty()){say("Open a Git working tree first");return;}
+ QMenu m(this);
+ auto item=[&](QString text,QString verb){
+  bool write=verb=="stage"||verb=="unstage";
+  m.addAction(text,this,[=,this]{
+    auto names=selection();
+    if(write&&QMessageBox::question(this,"Git",QString("%1 (%2 items, including folder contents)?").arg(text).arg(names.size()))!=QMessageBox::Yes)return;
+    job({"--git",path},json({{"verb",verb},{"files",array(names)}}),[=,this](auto out){
+       if(write){refreshGit();say("Index updated");}else display(text,QString::fromUtf8(out));
+    });
+  })->setEnabled(!write||!selection().isEmpty());
+ };
+ item("Recent commits","log");item("Working changes","diff");item("Staged changes","staged");m.addSeparator();
+ item("Stage selected","stage");item("Unstage selected","unstage");m.addSeparator();
+ m.addAction("Refresh Git",this,[this]{refreshGit();});m.exec(branch->mapToGlobal(QPoint(0,branch->height())));
+}
+void plugins(){
+ QMenu m(this);QDir dir(pluginPath);
+ for(auto f:dir.entryInfoList(QDir::Files|QDir::Executable|QDir::NoSymLinks,QDir::Name)){
+    m.addAction(f.fileName().replace("&","&&"),this,[=,this]{
+      QMessageBox q(QMessageBox::Question,"Trusted extension","",QMessageBox::Cancel|QMessageBox::Yes,this);
+      q.setTextFormat(Qt::PlainText);q.setText("Run "+f.absoluteFilePath()+"?\n\nExtensions run as you and can modify files. This one receives the current folder and selection.");q.setDefaultButton(QMessageBox::Cancel);
+      if(q.exec()!=QMessageBox::Yes)return;
+      auto proc=job({},json({{"version",1},{"directory",path},{"selection",array(selection())}}),[=,this](auto out){display(f.fileName(),QString::fromUtf8(out));}, {}, f.absoluteFilePath());
+      QTimer::singleShot(30000,proc,[proc]{proc->kill();});
+    });
+ }
+ if(m.actions().isEmpty())m.addAction("No extensions installed")->setEnabled(false);
+ m.addSeparator();m.addAction("Open extensions folder",this,[this]{QDir().mkpath(pluginPath);addTab(pluginPath);});
+ m.exec(QCursor::pos());
+}

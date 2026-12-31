@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Bloodfile
+Comment=Explore files, inspect Git changes and plan batch edits
+Exec=bloodfile %f
+Icon=bloodfile
+Type=Application
+Terminal=false
+Categories=System;FileTools;FileManager;
+Keywords=folders;git;rename;explorer;
+MimeType=inode/directory;
+StartupWMClass=bloodfile
