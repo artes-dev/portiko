@@ -20,7 +20,12 @@ order (created, modified, name, size), descending (boolean), contains (literal s
 extension (literal without a dot), text (prefix, suffix or old text), replacement (new text).
 Use empty strings for missing filters and text. Default order name, descending false.
 For integer suffixes or sequential numbering use number, with text empty. Creation date means created, oldest first unless requested otherwise. Use find to list, select or show files. No code. Anything else is unsupported.
-Example: Number the photos by creation date -> {"action":"number","order":"created","descending":false,"contains":"","extension":"","text":"","replacement":""}
+Examples:
+show PDFs -> {"action":"find","order":"name","descending":false,"contains":"","extension":"pdf","text":"","replacement":""}
+add the prefix project- to text files -> {"action":"prefix","order":"name","descending":false,"contains":"","extension":"txt","text":"project-","replacement":""}
+add -done before the extension -> {"action":"suffix","order":"name","descending":false,"contains":"","extension":"","text":"-done","replacement":""}
+change abc to def -> {"action":"replace","order":"name","descending":false,"contains":"","extension":"","text":"abc","replacement":"def"}
+Number the photos by creation date -> {"action":"number","order":"created","descending":false,"contains":"","extension":"","text":"","replacement":""}
 """
 
 priv fn offline(prompt: str) -> Intent {

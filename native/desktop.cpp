@@ -63,6 +63,7 @@ struct Window : QWidget{
  QString bin=QCoreApplication::applicationFilePath();
  QString pluginPath=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/plugins";
  Window(QString start){
+    network.setProxy(QNetworkProxy::NoProxy);
     setMinimumSize(870,540);resize(1220,780);
     setWindowIcon(icon("logo"));
     if(prefs.contains("geometry"))restoreGeometry(prefs.value("geometry").toByteArray());
