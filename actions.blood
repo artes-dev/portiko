@@ -27,7 +27,8 @@ priv fn run(path: str, argv: Vec<str>, timeout: u64) -> Result<str, str> needs {
 priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let dir = std.os.DirFd.open_dir(path) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
     defer dir.close_quiet()
-    if a.verb == "mkdir" || a.verb == "create" || a.verb == "rename" {
+    if a.verb == "mkdir" || a.verb == "create" || a.verb == "rename" ||
+        a.verb == "duplicate" || a.verb == "symlink" {
         if !leaf(a.name) { return error("Enter a single valid filename") }
         if a.verb == "mkdir" {
             dir.mkdir_at_bytes(a.name, 511) catch { std.os.Errno { .. } => { return error("Cannot create folder. Check name and permissions.") } }
@@ -37,8 +38,25 @@ priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sy
             }
             std.sys.Fs.close(move file)?
         } else {
-            if a.files.len() != 1 || !leaf(a.files[0]) || !exclusive(dir, a.files[0], a.name) {
-                return error("Rename refused. Check for conflicts and permissions.")
+            if a.files.len() != 1 || !leaf(a.files[0]) { return error("Choose one item in this folder") }
+            let source = a.files[0]
+            if a.verb == "rename" {
+                if !exclusive(dir, source, a.name) {
+                    return error("Rename refused. Check for conflicts and permissions.")
+                }
+            } else {
+                let buf = std.bytes.Bytes.new()
+                if metadata(dir, source, mut buf).mask == 0 { return error("Source no longer exists") }
+                if metadata(dir, a.name, mut buf).mask != 0 { return error("Name already in use") }
+                if a.verb == "symlink" {
+                    // A relative target keeps working if the containing folder moves.
+                    std.os.symlinkat(source, dir, a.name) catch {
+                        std.os.Errno { .. } => { return error("Could not create the symbolic link") }
+                    }
+                } else {
+                    let args: Vec<str> = ["cp", "-anT", "--", source.clone(), a.name.clone()]
+                    if run(path, args, 0) is .Err(reason) { return error(reason) }
+                }
             }
         }
         return 0

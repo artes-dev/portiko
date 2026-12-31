@@ -28,12 +28,14 @@ void shortcuts() {
     bind("F2", [this] { create("rename"); });
     bind("Ctrl+1", [this] { view(false); });
     bind("Ctrl+2", [this] { view(true); });
-    bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center())); });
+    bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center()), true); });
     bind("Ctrl+Shift+G", [this] { gitMenu(); });
     bind("Ctrl+D", [this] { favorite(); });
     bind("Esc", [this] {
-        if (address->currentIndex())
+        if (address->currentIndex() && !prefs.value("editablePath", false).toBool())
             address->setCurrentIndex(0);
+        else if (location->hasFocus())
+            location->setText(path);
         else if (!filter->text().isEmpty())
             filter->clear();
         else if (scanner) {
@@ -61,6 +63,15 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
+    if ((obj == list->viewport() || obj == grid->viewport()) && ev->type() == QEvent::MouseButtonDblClick &&
+        prefs.value("doubleClickUp", true).toBool()) {
+        auto click = static_cast<QMouseEvent *>(ev);
+        if (click->button() == Qt::LeftButton &&
+            !active()->indexAt(click->position().toPoint()).isValid()) {
+            up();
+            return true;
+        }
+    }
     if (obj == crumbs && ev->type() == QEvent::MouseButtonPress) {
         editPath();
         return true;
@@ -93,6 +104,14 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
     if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid))
         return false;
     auto k = static_cast<QKeyEvent *>(ev);
+    if (k->key() == Qt::Key_C && k->modifiers() == (Qt::ControlModifier | Qt::ShiftModifier)) {
+        copyLocation(selection());
+        return true;
+    }
+    if ((k->key() == Qt::Key_Enter || k->key() == Qt::Key_Return) && k->modifiers() == Qt::AltModifier) {
+        properties(selection());
+        return true;
+    }
     if (k->matches(QKeySequence::Copy) || k->matches(QKeySequence::Cut)) {
         copy(k->matches(QKeySequence::Cut));
         return true;
@@ -123,62 +142,17 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
     }
     return false;
 }
-void terminal() {
-    for (auto name : {"xdg-terminal-exec", "konsole", "kitty", "gnome-terminal", "xfce4-terminal",
-                      "alacritty", "x-terminal-emulator", "xterm"})
-        if (!QStandardPaths::findExecutable(name).isEmpty() &&
-            QProcess::startDetached(name, QStringList{}, path))
-            return;
-    problem("No terminal available. Install xdg-terminal-exec or a supported terminal.");
-}
-void menu(QPoint point) {
-    QMenu m(this);
-    auto names = selection();
-    bool any = !names.empty(), direct = search.isEmpty();
-    auto item = [&](QString text, Fn fn, bool on = true) { m.addAction(text, this, fn)->setEnabled(on); };
-    item("Open", [this] { open(active()->currentIndex()); }, any);
-    item(
-        "Open folder in new tab",
-        [this, names] {
-            auto dest = QDir(path).filePath(names.first());
-            if (QFileInfo(dest).isDir())
-                addTab(dest);
-        },
-        names.size() == 1);
-    item("New folder\tCtrl+Shift+N", [this] { create("mkdir"); });
-    item("New file", [this] { create("create"); });
-    m.addSeparator();
-    item("Copy\tCtrl+C", [this] { copy(false); }, any);
-    item("Cut\tCtrl+X", [this] { copy(true); }, any);
-    item(
-        "Paste\tCtrl+V", [this] { paste(QApplication::clipboard()->mimeData(), path, true); },
-        QApplication::clipboard()->mimeData() && QApplication::clipboard()->mimeData()->hasUrls());
-    item("Copy path", [=, this] {
-        QStringList a;
-        for (auto n : names)
-            a << QDir(path).filePath(n);
-        QApplication::clipboard()->setText(any ? a.join('\n') : path);
-    });
-    item("Rename\tF2", [this] { create("rename"); }, direct && names.size() == 1);
-    item("Move to Trash\tDel", [this] { trash(); }, direct && any);
-    m.addSeparator();
-    item("Ask Bloodfile\tCtrl+K", [this] { prompt->setFocus(); });
-    item("Undo batch rename\tCtrl+Z", [this] { undoBatch(); }, !undo.isEmpty());
-    item("Git actions\tCtrl+Shift+G", [this] { gitMenu(); }, !branchName.isEmpty() && direct);
-    item("Extensions", [this] { plugins(); });
-    m.addSeparator();
-    item("Inspect\tSpace", [this] { togglePane(); });
-    item("Terminal here\tF4", [this] { terminal(); });
-    item("Keyboard shortcuts", [this] {
-        display("Shortcuts",
-                "Ctrl+L   Edit path\nCtrl+T / W   New / close tab\nCtrl+Tab   Switch tab\nCtrl+D   Pin "
-                "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
-                "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl+H "
-                "  Hidden files\nCtrl+K   Ask\nCtrl+Shift+P   Actions\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
-                "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Z   Undo batch rename (file "
-                "view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");
-    });
-    m.exec(point);
+#include "context.hpp"
+void keyboardHelp() {
+    display("Shortcuts",
+            "Ctrl+L   Edit path\nCtrl+T / W   New / close tab\nCtrl+Tab   Switch tab\nCtrl+D   Pin "
+            "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
+            "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl+H "
+            "  Hidden files\nCtrl+K   Ask\nCtrl+,   Settings\nShift+F10   Context menu\nCtrl+Shift+P   "
+            "Actions\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
+            "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
+            "Properties\nCtrl+Z   Undo batch rename (file "
+            "view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");
 }
 void newMenu() {
     QMenu m(this);
@@ -210,25 +184,50 @@ void perform(QString verb, QStringList names, QString name = {}, QString dest = 
 }
 void create(QString verb) {
     auto names = selection();
-    if (verb == "rename" && (names.size() != 1 || !search.isEmpty())) {
+    bool fromSelection = verb == "rename" || verb == "duplicate" || verb == "symlink";
+    if (fromSelection && (names.size() != 1 || !search.isEmpty())) {
         say("Select one item in the current folder");
         return;
     }
-    bool ok;
-    auto name =
-        QInputDialog::getText(this,
-                              verb == "mkdir"    ? "New folder"
-                              : verb == "create" ? "New file"
-                                                 : "Rename",
-                              "Name", QLineEdit::Normal, verb == "rename" ? names.first() : "", &ok);
-    if (ok && !name.isEmpty())
-        perform(verb, names, name);
+    auto suffix = [](const QString &name) {
+        auto dot = name.lastIndexOf('.');
+        return dot > 0 ? name.mid(dot) : QString{};
+    };
+    QString suggested, oldExtension;
+    if (fromSelection) {
+        suggested = names.first();
+        auto row = list->selectionModel()->selectedRows().first();
+        if (files.rows.at(sorted.mapToSource(row).row()).kind != 1)
+            oldExtension = suffix(suggested);
+        if (verb == "duplicate" || verb == "symlink")
+            suggested.insert(suggested.size() - oldExtension.size(),
+                             verb == "duplicate" ? " (copy)" : " (link)");
+    }
+    auto title = verb == "mkdir"       ? "New folder"
+                 : verb == "create"    ? "New file"
+                 : verb == "duplicate" ? "Duplicate"
+                 : verb == "symlink"   ? "Create symbolic link"
+                                       : "Rename";
+    bool ok = false;
+    auto folder = path;
+    auto name = QInputDialog::getText(this, title, "Name", QLineEdit::Normal, suggested, &ok);
+    if (!ok || name.isEmpty() || (verb == "rename" && name == suggested))
+        return;
+    if (verb == "rename" && !oldExtension.isEmpty() && oldExtension != suffix(name) &&
+        prefs.value("confirmExtension", true).toBool() &&
+        QMessageBox::question(
+            this, "Change file extension",
+            "Changing the file extension may affect which application opens this file. Continue?",
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        return;
+    perform(verb, names, name, folder);
 }
 void trash() {
     auto names = selection();
     if (names.isEmpty() || !search.isEmpty())
         return;
-    if (QMessageBox::question(
+    if (!prefs.value("confirmTrash", true).toBool() ||
+        QMessageBox::question(
             this, "Trash", QString("Move %1 selected item(s) to Trash?").arg(names.size()),
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
         perform("trash", names);
@@ -254,10 +253,16 @@ void paste(const QMimeData *d, QString dest, bool allowMove) {
     for (auto u : d->urls())
         if (u.isLocalFile())
             names << u.toLocalFile();
+    transferFiles(names, dest, move);
+}
+void transferFiles(const QStringList &names, const QString &dest, bool move) {
     if (names.isEmpty())
         return;
-    if (move && QMessageBox::question(this, "Move files",
-                                      QString("Move %1 items here?").arg(names.size())) != QMessageBox::Yes)
+    if (move && prefs.value("confirmMove", true).toBool() &&
+        QMessageBox::question(
+            this, "Move files",
+            QString("<p>Move %1 selected item(s) to %2?</p>").arg(names.size()).arg(dest.toHtmlEscaped()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
         return;
     perform(move ? "move" : "copy", names, {}, dest);
 }
@@ -299,10 +304,14 @@ void gitMenu() {
         return;
     }
     QMenu m(this);
+    fillGitMenu(m);
+    m.exec(branch->mapToGlobal(QPoint(0, branch->height())));
+}
+void fillGitMenu(QMenu &m) {
+    const auto names = selection();
     auto item = [&](QString text, QString verb) {
         bool write = verb == "stage" || verb == "unstage";
         m.addAction(text, this, [=, this] {
-             auto names = selection();
              if (write &&
                  QMessageBox::question(
                      this, "Git",
@@ -328,7 +337,7 @@ void gitMenu() {
                          mutation = false;
                      problem(msg);
                  });
-         })->setEnabled(!write || !selection().isEmpty());
+         })->setEnabled(!write || !names.isEmpty());
     };
     m.addAction("Switch local branch…", this, [this] { switchBranch(); });
     item("Recent commits", "log");
@@ -339,7 +348,6 @@ void gitMenu() {
     item("Unstage selected", "unstage");
     m.addSeparator();
     m.addAction("Refresh Git", this, [this] { refreshGit(); });
-    m.exec(branch->mapToGlobal(QPoint(0, branch->height())));
 }
 void plugins() {
     QMenu m(this);
