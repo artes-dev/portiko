@@ -1,5 +1,35 @@
 #pragma once
 
+// Captured from the active pane's in-memory model when a menu opens. No file
+// probing or extension processes are needed to decide which commands to show.
+struct ExtensionContext {
+    QString directory;
+    QStringList names;
+    int files = 0, folders = 0;
+    QSet<QString> suffixes;
+};
+
+struct ExtensionCommand {
+    QString id, label, icon = "plugin", when = "always", result = "text";
+    QStringList menus, suffixes;
+
+    bool matches(const ExtensionContext &ctx, const QString &input) const {
+        const auto n = ctx.names.size();
+        if (n == 0)
+            return input != "required" && suffixes.isEmpty() && (when == "always" || when == "background");
+        if (when == "background" || (input == "folder" && (when != "always" || !suffixes.isEmpty())) ||
+            (when == "file" && n != 1) || (when == "folder" && n != 1))
+            return false;
+        if ((when == "file" || when == "files" || !suffixes.isEmpty()) && ctx.files != n)
+            return false;
+        if ((when == "folder" || when == "folders") && ctx.folders != n)
+            return false;
+        return suffixes.isEmpty() ||
+               std::all_of(ctx.suffixes.begin(), ctx.suffixes.end(),
+                           [this](const QString &suffix) { return suffixes.contains(suffix); });
+    }
+};
+
 // Actions are discovered on demand. Automatic previews require either a shipped
 // manifest or an explicit installation recorded in the user's preferences.
 struct Extension {
@@ -7,8 +37,23 @@ struct Extension {
     QStringList suffixes;
     bool bundled = false;
     QByteArray digest;
+    QList<ExtensionCommand> commands;
+    QByteArray commandManifest;
 
     bool renderer() const { return !suffixes.isEmpty(); }
+    bool showCommands(const QSettings &prefs) const {
+        return prefs.value(key + "/menus", !commands.isEmpty()).toBool();
+    }
+    QList<ExtensionCommand> actionCommands() const {
+        if (!commands.isEmpty())
+            return commands;
+        // A plain version-1 executable can opt in via Configure. Keep the
+        // original request shape for these single-action extensions.
+        ExtensionCommand command;
+        command.label = name;
+        command.menus = {"context", "actions", "tools"};
+        return {command};
+    }
     bool enabled(const QSettings &prefs) const { return prefs.value(key, bundled || !renderer()).toBool(); }
     QStringList types(const QSettings &prefs) const {
         return prefs.value(key + "/types", suffixes).toStringList();
@@ -33,10 +78,65 @@ struct Extension {
             return pattern.match(type).hasMatch();
         });
     }
+    static bool validLabel(const QString &text) {
+        static const QRegularExpression controls(R"([\p{Cc}\p{Cf}\p{Zl}\p{Zp}])");
+        return !text.trimmed().isEmpty() && text.size() <= 80 && !controls.match(text).hasMatch();
+    }
+    static bool parseCommands(const QJsonObject &obj, Extension &e) {
+        static const QSet<QString> locations{"context", "actions", "new", "file",
+                                             "edit",    "view",    "go",  "tools"};
+        static const QSet<QString> conditions{"always", "background", "selection", "file",
+                                              "files",  "folder",     "folders"};
+        static const QSet<QString> results{"text", "select", "clipboard", "status", "refresh"};
+        static const QRegularExpression token(R"(\A[a-zA-Z][a-zA-Z0-9_-]{0,63}\z)");
+        const auto commands = obj["commands"].toArray();
+        if (commands.isEmpty() || commands.size() > 24 || obj.contains("extensions"))
+            return false;
+        QSet<QString> ids;
+        QList<ExtensionCommand> parsed;
+        for (const auto &entry : commands) {
+            const auto record = entry.toObject();
+            ExtensionCommand c;
+            c.id = record["id"].toString();
+            c.label = record["label"].toString().trimmed();
+            if (record.contains("icon"))
+                c.icon = record["icon"].toString();
+            if (record.contains("when"))
+                c.when = record["when"].toString();
+            if (record.contains("result"))
+                c.result = record["result"].toString();
+            if (!token.match(c.id).hasMatch() || ids.contains(c.id) || !validLabel(c.label) ||
+                !token.match(c.icon).hasMatch() || !conditions.contains(c.when) ||
+                !results.contains(c.result))
+                return false;
+            ids.insert(c.id);
+            for (const auto &place : record["menus"].toArray()) {
+                if (!locations.contains(place.toString()))
+                    return false;
+                c.menus << place.toString();
+            }
+            c.menus.removeDuplicates();
+            if (c.menus.isEmpty())
+                return false;
+            if (record.contains("extensions")) {
+                for (const auto &type : record["extensions"].toArray())
+                    c.suffixes << type.toString();
+                if (!validTypes(c.suffixes) || c.when == "background" || c.when.startsWith("folder"))
+                    return false;
+            }
+            parsed << c;
+        }
+        e.commands = parsed;
+        e.commandManifest = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+        return true;
+    }
     static bool manifest(const QJsonObject &obj, Extension &e) {
         e.name = obj["name"].toString().trimmed();
-        if (obj["version"].toInt() != 1 || e.name.isEmpty() || e.name.contains('\n') ||
-            !obj["extensions"].isArray())
+        if (obj["version"].toInt() != 1 || !validLabel(e.name))
+            return false;
+        if (obj.contains("commands"))
+            return parseCommands(obj, e);
+        if (!obj["extensions"].isArray())
             return false;
         for (const auto &type : obj["extensions"].toArray())
             e.suffixes << type.toString();
@@ -55,7 +155,7 @@ struct Extension {
         for (const auto &info : dir.entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks, QDir::Name)) {
             QFileInfo exe(dir.filePath(info.completeBaseName()));
             Extension e;
-            if (!regular(exe) || !exe.isExecutable() || !readManifest(info, e))
+            if (!regular(exe) || !exe.isExecutable() || !readManifest(info, e) || !e.renderer())
                 continue;
             e.program = exe.absoluteFilePath();
             e.key = "inspectors/" + exe.fileName(); // Preserve existing Markdown preferences.
@@ -71,7 +171,7 @@ struct Extension {
             const auto obj = QJsonDocument::fromJson(prefs.value(key).toByteArray()).object();
             const auto file = obj["file"].toString();
             Extension e;
-            if (!validFileName(file) || id(file) != key || !manifest(obj, e))
+            if (!validFileName(file) || id(file) != key || !manifest(obj, e) || !e.renderer())
                 continue;
             e.digest = QByteArray::fromHex(obj["digest"].toString().toLatin1());
             if (e.digest.size() != 32)
@@ -83,7 +183,7 @@ struct Extension {
         prefs.endGroup();
         return result;
     }
-    static QList<Extension> actions(const QString &folder) {
+    static QList<Extension> actions(const QString &folder, const QSettings &prefs) {
         QList<Extension> result;
         for (const auto &base : {shipped(), folder}) {
             QDir dir(base);
@@ -96,6 +196,15 @@ struct Extension {
                 e.name = file.fileName();
                 e.program = file.absoluteFilePath();
                 e.key = (e.bundled ? "actions/bundled/" : "actions/user/") + id(e.name);
+                if (e.bundled) {
+                    QFileInfo sidecar(e.program + ".json");
+                    if (sidecar.exists() && (!readManifest(sidecar, e) || e.commands.isEmpty()))
+                        continue;
+                } else if (prefs.contains(e.key + "/manifest")) {
+                    auto doc = QJsonDocument::fromJson(prefs.value(e.key + "/manifest").toByteArray());
+                    if (!manifest(doc.object(), e) || e.commands.isEmpty())
+                        continue;
+                }
                 result << e;
             }
         }
@@ -107,13 +216,14 @@ struct Extension {
         QFileInfo file(source);
         if (file.suffix().compare("json", Qt::CaseInsensitive) == 0) {
             if (!readManifest(file, e))
-                return "Choose a version 1 inspector manifest with a name and lowercase file extensions.";
+                return "Invalid extension manifest. Use version 1, a name and either commands or inspector "
+                       "file extensions.";
             file = QFileInfo(file.dir().filePath(file.completeBaseName()));
         } else
             e.name = file.fileName();
         QFile input(file.absoluteFilePath());
         if (!validFileName(file.fileName()) || !regular(file) || !input.open(QIODevice::ReadOnly))
-            return "Choose a readable, regular file. An inspector needs a program next to its JSON "
+            return "Choose a readable, regular file. An extension needs a program next to its JSON "
                    "manifest with the same name and no .json suffix.";
         const auto header = input.read(4);
         if (!header.startsWith("#!") && !header.startsWith("\177ELF"))
@@ -157,6 +267,8 @@ struct Extension {
         program = dest;
         key = (renderer() ? "userInspectors/" : "actions/user/") + id(file);
         prefs.remove(key);
+        if (!commands.isEmpty())
+            prefs.setValue(key + "/manifest", commandManifest);
         if (renderer()) {
             digest = hash.result();
             const QJsonObject record{{"version", 1},

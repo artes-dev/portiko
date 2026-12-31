@@ -200,7 +200,7 @@ struct ExtensionManager : QDialog {
         prefs.sync();
         QSignalBlocker block(list);
         list->clear();
-        entries = Extension::inspectors(folder, prefs) + Extension::actions(folder);
+        entries = Extension::inspectors(folder, prefs) + Extension::actions(folder, prefs);
         for (int i = 0; i < entries.size(); ++i) {
             auto it = new QListWidgetItem(list);
             it->setSizeHint(QSize(0, 62));

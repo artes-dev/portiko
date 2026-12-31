@@ -24,7 +24,8 @@ build/brand.cpp: native/brand.qrc $(wildcard assets/portiko/*.svg) | build
 $(VIEW): $(wildcard native/*.hpp native/*.cpp) build/brand.cpp | build
 	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
 
-check: all build/test-inspector build/test-preferences
+check: all build/test-inspector build/test-preferences build/test-extension-manifest
+	build/test-extension-manifest
 	QT_QPA_PLATFORM=offscreen build/test-inspector
 	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences
 	blood check
@@ -56,6 +57,9 @@ $(MD).json: plugins/markdown/markdown.json
 	install -Dm644 $< $@
 
 build/test-inspector: tests/inspector.cpp native/inspector.hpp native/extensions.hpp native/source.hpp | build
+	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
+
+build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
 
 build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
