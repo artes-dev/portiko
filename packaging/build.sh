@@ -22,6 +22,7 @@ tar -xzf "$stage/out/$name.tar.gz" -C "$stage"
     DESTDIR="$stage/root" bash scripts/install-files.sh /usr
     doc="$stage/root/usr/share/doc/portiko"
     install -Dm644 -t "$doc" README.md INSTALL.md EXTENSIONS.md
+    ln -s ../../licenses/portiko/LICENSE "$doc/LICENSE"
     cp -R docs notices assets "$doc/"
 )
 # Arch packaging runs unprivileged, without access to host configuration.

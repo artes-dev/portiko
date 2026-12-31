@@ -4,7 +4,7 @@ pkgrel=1
 pkgdesc='High-performance alternative to Dolphin for KDE Plasma and other Linux desktops'
 arch=(x86_64)
 url='https://github.com/artes-dev/portiko'
-license=('LicenseRef-Portiko')
+license=('GPL-3.0-only')
 depends=('glibc>=2.36' 'qt6-base>=6.4' qt6-svg qt6-wayland libgomp glib2 python
          python-pillow poppler git bash curl ca-certificates coreutils tar gzip xdg-utils)
 optdepends=('ark: archive context menu' 'konsole: terminal shortcut')

@@ -12,7 +12,7 @@ mkdir -p "$HOME" "$work/shim" "$work/release"
 tar -xzf "$archive" --strip-components=1 -C "$work/release"
 cd "$work/release"
 # The README should render from an extracted archive without a source checkout.
-for doc in README.md INSTALL.md EXTENSIONS.md docs/guide.md \
+for doc in LICENSE README.md INSTALL.md EXTENSIONS.md docs/guide.md \
            notices/blood/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} \
            docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json} \
            docs/benchmarks/comparison/{results.md,samples.csv,environment.json}; do
@@ -38,6 +38,7 @@ if ./install.sh --offline --prefix "$dest" >"$work/log" 2>&1; then exit 1; fi
 grep -Fx "unrelated" "$dest/bin/portiko"
 rm "$dest/bin/portiko"
 ./install.sh --offline --prefix "$dest"
+cmp LICENSE "$dest/share/licenses/portiko/LICENSE"
 "$dest/bin/portiko" --version | grep '^Portiko '
 test "$dest/bin/portiko" -ef "$dest/bin/bloodfile"
 launcher="$dest/share/applications/bloodfile.desktop"

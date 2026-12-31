@@ -31,6 +31,7 @@ for name in bootstrap.py 'plugins/Storage breakdown.json' plugins/inspectors/mar
     install -Dm644 "build/$name" "$app/$name"
 done
 install -d "$root/bin" "$root/share/applications"
+install -Dm644 LICENSE "$root/share/licenses/portiko/LICENSE"
 ln -sfnT "$target" "$root/bin/portiko"
 ln -sfnT "$target" "$root/bin/bloodfile"
 icons="$root/share/icons/hicolor"

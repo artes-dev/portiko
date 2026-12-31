@@ -119,3 +119,7 @@ make check
 See the [test guide](docs/guide.md#verification) for desktop test dependencies and optional model checks. When changing behavior, include a test that demonstrates the change.
 
 When [reporting a bug](https://github.com/artes-dev/portiko/issues), include your Portiko version (`portiko --version`), distribution, desktop, session type (Wayland or X11) and steps to reproduce the issue. Please remove private paths and filenames from screenshots.
+
+## License
+
+Portiko is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Third-party components retain their respective licenses.

@@ -2,7 +2,7 @@ Name: portiko
 Version: %{portiko_version}
 Release: 1.%{flavor}
 Summary: High-performance alternative to Dolphin for Linux desktops
-License: LicenseRef-Portiko
+License: GPL-3.0-only
 URL: https://github.com/artes-dev/portiko
 ExclusiveArch: x86_64
 Requires: glibc >= 2.36
@@ -36,3 +36,4 @@ cp -a /work/root/usr %{buildroot}/
 /usr/share/applications/bloodfile.desktop
 /usr/share/icons/hicolor/*/apps/portiko.*
 /usr/share/doc/portiko
+%license /usr/share/licenses/portiko

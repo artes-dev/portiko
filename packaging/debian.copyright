@@ -1,0 +1,11 @@
+Portiko
+Source: https://github.com/artes-dev/portiko
+Copyright: 2026 Portiko contributors
+License: GPL-3.0-only
+
+Portiko is free software. You may redistribute it and modify it under
+the terms of version 3 of the GNU General Public License as published
+by the Free Software Foundation. Portiko comes without any warranty.
+
+The complete license is in /usr/share/licenses/portiko/LICENSE.
+Third-party notices are in /usr/share/doc/portiko/notices/.
