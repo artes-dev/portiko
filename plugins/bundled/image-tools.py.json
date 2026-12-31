@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "name": "Image Tools",
+  "commands": [
+    {
+      "id": "resize",
+      "label": "Resize images…",
+      "icon": "image",
+      "menus": ["context", "tools", "actions"],
+      "when": "files",
+      "extensions": ["jpg", "jpeg", "png", "webp"],
+      "result": "refresh",
+      "inputs": [
+        {"id": "edge", "label": "Maximum edge (px)", "type": "integer", "min": 1, "max": 16384, "default": 1920}
+      ]
+    },
+    {
+      "id": "convert",
+      "label": "Convert images…",
+      "icon": "image",
+      "menus": ["context", "tools", "actions"],
+      "when": "files",
+      "extensions": ["jpg", "jpeg", "png", "webp", "bmp", "gif", "tif", "tiff"],
+      "result": "refresh",
+      "inputs": [
+        {"id": "format", "label": "Output format", "type": "choice", "options": ["PNG", "JPEG", "WebP"], "default": "PNG"}
+      ]
+    },
+    {
+      "id": "compress",
+      "label": "Compress to WebP…",
+      "icon": "image",
+      "menus": ["context", "tools", "actions"],
+      "when": "files",
+      "extensions": ["jpg", "jpeg", "png", "webp"],
+      "result": "refresh",
+      "inputs": [
+        {"id": "quality", "label": "WebP quality (%)", "type": "integer", "min": 1, "max": 100, "default": 82}
+      ]
+    },
+    {
+      "id": "strip",
+      "label": "Strip image metadata…",
+      "icon": "image",
+      "menus": ["context", "tools", "actions"],
+      "when": "files",
+      "extensions": ["jpg", "jpeg", "png", "webp"],
+      "result": "refresh"
+    }
+  ]
+}
