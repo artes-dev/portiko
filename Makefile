@@ -30,7 +30,7 @@ install: all
 	install -d "$(DESTDIR)$(PREFIX)/bin"
 	ln -sfn ../lib/bloodfile/bloodfile "$(DESTDIR)$(PREFIX)/bin/bloodfile"
 	install -Dm644 bloodfile.svg "$(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/bloodfile.svg"
-	sed 's|^Exec=.*|Exec="$(PREFIX)/bin/bloodfile" %f|' bloodfile.desktop > build/bloodfile.desktop
+	sed 's|^Exec=.*|Exec=$(if $(word 2,$(PREFIX)),"$(PREFIX)/bin/bloodfile",$(PREFIX)/bin/bloodfile) %f|' bloodfile.desktop > build/bloodfile.desktop
 	install -Dm644 build/bloodfile.desktop "$(DESTDIR)$(PREFIX)/share/applications/bloodfile.desktop"
 .PHONY: all check install
 
