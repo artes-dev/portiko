@@ -9,7 +9,10 @@
 | Ctrl+L | Enter a folder path, relative path, ~/ or KIO URL |
 | Ctrl+F | Filter loaded names. Press Enter to search below this directory. Esc exits search. |
 | Alt+Left / Right / Up / Home | Go back, forward, to parent or home |
-| Ctrl+T / Ctrl+W / Ctrl+Tab | Open, close or cycle tabs |
+| Ctrl+T / Ctrl+W | Open or close a tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
+| Ctrl+Page Down / Ctrl+Page Up | Next or previous tab |
+| Ctrl+Q | Quit the current window |
 | Ctrl+1 / Ctrl+2 | Details or grid |
 | Ctrl++ / Ctrl+- / Ctrl+wheel | Enlarge or shrink grid thumbnails |
 | Ctrl+0 | Reset the grid to 96 px |
@@ -24,8 +27,9 @@
 | Ctrl+Z | Review the original names before undoing the last batch rename in the file view |
 | F3 | Toggle split view |
 | F4 / F5 | Terminal here or reload |
-| Ctrl+Shift+P | Actions and shortcut reference |
-| Ctrl+, | Settings |
+| F9 | Show or hide Places |
+| Ctrl+Shift+P | Open the main menu, including extension commands and Keyboard Shortcuts |
+| Ctrl+, | Configure Portiko |
 | Shift+F10 | Context menu for the selection |
 | Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
 
@@ -39,25 +43,29 @@ Double-click the name to open the item. If you use single-click opening, click t
 
 ## Grid thumbnails
 
-Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
+Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Configure Portiko → Appearance → Show image thumbnails in Grid**.
 
 Visible images load in the background at their original aspect ratio. The grid uses a 48 MiB memory cache and writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
 ## Settings and context menus
 
-**Graphite Dark** is the default. Choose **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance → Color theme**. System mode follows the Plasma window color in `kdeglobals` and falls back to Qt’s system color scheme. Saving updates the open window and both split panes. New windows use your saved choice.
+On KDE Plasma, KWin draws the window frame. Move, resize, tile and maximize Portiko with the same title bar, buttons and shortcuts you use in other KDE apps. Other desktops use the standard Qt window for their platform.
 
-Drag the empty title bar or the Portiko logo to move the window. Double-click to maximize or restore. The path segments open ancestor folders. Click the current folder or press **Ctrl+L** to type a path. The Git branch and grid zoom controls share the status bar with the item count and selection size.
+Open the **Main Menu** at the end of the toolbar and choose **Configure Portiko…** or press **Ctrl+,**. Under **Appearance → Color theme**, **Follow system (KDE)** is the default. It follows your desktop palette, including changes while Portiko is open. **Graphite Dark** and **Porcelain Light** override the application colors. Your window manager still controls the title bar. Existing theme selections are preserved.
+
+Click a path segment to visit an ancestor or press **Ctrl+L** to enter a location. The tab bar appears when you open a second tab and disappears when only one remains. In split view, each pane has its own tabs. The window title, Places and the shared menu bar follow the active pane.
+
+When space is tight, Portiko hides secondary toolbar buttons and collapses Places to leave room for filenames. Use **F9** to show Places again. **View** in the main menu provides the view modes, panels and sorting options. The status bar shows the item count, selection size, Git branch and grid zoom controls when available.
 
 Adjust row density, icon size, location bar, title, sort order and detail columns. The Git column appears inside a working tree. Created times are unavailable on some filesystems.
 
-**Startup & tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
+**Startup and Tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
 
 Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file for Open with, copy and move, duplicate, symbolic links, rename, Trash and properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
 
 ## Inspector
 
-Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy path** copies the local path or KIO URL. The location button reveals the item in its folder.
+Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy Path** copies the local path or KIO URL. The location button reveals the item in its folder.
 
 - Source and configuration previews include line numbers and syntax highlighting for common formats such as TOML, JSON, Python, C++ and Blood. Text previews read up to 32 KiB. Markdown previews use the bundled extension.
 - PDF previews use the local Poppler utilities. Use the arrows below the page to step through the document. Only the requested page is rendered. Selecting another file cancels the previous request.
@@ -133,7 +141,7 @@ Read the before/after table before confirming. A small model can misunderstand t
 
 ## Providers and privacy
 
-Choose the provider in **Settings → File assistant** or at the right of the prompt. To add a local model after installing offline, choose **On-device GGUF → Set up local AI**, then save.
+Choose the provider in **Configure Portiko → File Assistant** or at the right of the prompt. To add a local model after installing offline, choose **On-device GGUF → Set up local AI**, then save.
 
 | Provider | Requirements and data flow |
 | --- | --- |
@@ -152,19 +160,19 @@ The branch badge shows the current branch and the count of changed entries at th
 
 ## Extensions
 
-Click **Extensions** in the sidebar, use the right-click menu or press **Ctrl+Shift+E**. Search by name, type, origin or file suffix. Select an extension to view its installed path, enable or disable it, and change its configuration. In split view, actions use the active pane.
+Choose **Main Menu → Extensions…**, **Tools → Extensions…** in the menu bar, or press **Ctrl+Shift+E**. Search by name, type, origin or file suffix. Select an extension to view its installed path, enable or disable it, and change its configuration. In split view, actions use the active pane.
 
 - **Add extension** accepts a local program or an action or inspector JSON manifest. Choose the JSON file to install its menu commands. Only install code you trust. Extensions run with your account permissions.
 - **Configure** changes which file types an inspector handles, or which selection an action receives and how long it can run. **Defaults** resets the draft. **Save** applies it.
 - **Remove** moves a user extension to the Trash and clears its settings. Bundled extensions stay installed and can be disabled.
 
-Commands can appear alongside built-in items in the right-click menu, **New**, the **…** Actions menu and the optional menu bar. Press **Ctrl+M** or choose **… → Show menu bar**. Portiko remembers this setting. Select the extension in **Extensions → Configure** to control its menu visibility. Existing single-program actions can opt in here too.
+Commands can appear alongside built-in items in the right-click menu, **New**, the **Main Menu** and the optional menu bar. Press **Ctrl+M** or choose **Main Menu → Show Menu Bar**. Portiko remembers this setting. Select the extension in **Extensions → Configure** to control its menu visibility. Existing single-program actions can opt in here too.
 
 See the [extension development guide](../EXTENSIONS.md#native-menu-commands) for runnable examples, protocol details and packaging.
 
 ### Bundled tools
 
-Right-click a matching file, use **…**, or enable the **Tools** menu with **Ctrl+M**. Commands run immediately when selected. Commands with options run when you submit the form. These four extensions work locally without a model or cloud service.
+Right-click a matching file, open the **Main Menu**, or enable the **Tools** menu with **Ctrl+M**. Commands run immediately when selected. Commands with options run when you submit the form. These four extensions work locally without a model or cloud service.
 
 | Extension | How to use it |
 | --- | --- |

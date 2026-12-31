@@ -56,7 +56,7 @@ On x86-64 or ARM64 Linux desktops with glibc 2.36 or newer, run `chmod +x "porti
 
 The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries, OpenMP, OpenSSL and external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
 
-The native packages and AppImage include the offline assistant and extensions. They do not download a model or change your default file manager. To install the optional CPU runtime and model for your user account, open **Settings → File assistant → On-device GGUF → Set up local AI** and save.
+The native packages and AppImage include the offline assistant and extensions. They do not download a model or change your default file manager. To install the optional CPU runtime and model for your user account, press **Ctrl+,**, choose **File Assistant → On-device GGUF → Set up local AI** and save.
 
 ## Quick start
 

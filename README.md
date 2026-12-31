@@ -17,7 +17,7 @@ Navigate with the keyboard, review changes on your current Git branch, preview a
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-Portiko runs on Wayland and X11. You can try it alongside your current file manager. Native packages and the AppImage start offline on first use. To add the local model, open **Settings → File assistant → On-device GGUF → Set up local AI**.
+Portiko runs on Wayland and X11. You can try it alongside your current file manager. Native packages and the AppImage start offline on first use. To add the local model, press **Ctrl+,** and choose **File Assistant → On-device GGUF → Set up local AI**.
 
 ### Install from an archive or source
 
@@ -38,7 +38,7 @@ From either folder, run the installer as your regular user. A fresh install down
 You can now launch **Portiko** from your desktop's application menu.
 
 - **Local AI** runs on the CPU. Setup includes llama.cpp and a quantized MiniCPM5-2B model. No GPU, account or API key is required.
-- **Offline mode** includes folder summaries, searches, batch renames and the bundled extensions. You can add local AI later in **Settings → File assistant**.
+- **Offline mode** includes folder summaries, searches, batch renames and the bundled extensions. To add local AI later, press **Ctrl+,** and choose **File Assistant**.
 - **Install missing system packages** with `./install.sh --install-deps` on CachyOS, Arch, Debian, Ubuntu or Fedora. You can combine this flag with `--offline`.
 - **Source builds** may download the Blood compiler and packages even with `--offline`. For a network-free install, use that flag with a compatible release archive and preinstalled system dependencies.
 
@@ -56,7 +56,9 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades, model setu
 | Browse photos | Press **Ctrl+2** for the grid. Hold **Ctrl** and scroll to resize thumbnails from 32 to 256 px. **Ctrl+1** returns to details. |
 | Open a terminal | Press **F4** to start a terminal in the current folder. |
 
-**Graphite Dark** is the default. Switch to **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance**.
+**Desktop integration in the source build.** On Plasma, KWin draws the title bar and window controls. Portiko follows the desktop’s colors, fonts, icons and widget style by default. Open **Configure Portiko…** from the main menu or press **Ctrl+,** to choose **Graphite Dark** or **Porcelain Light** under **Appearance**. The screenshots show these optional palettes.
+
+Press **Ctrl+T** to open a second tab, **F3** to split the view, **F9** to toggle Places or **Ctrl+M** to switch between the toolbar menu and the menu bar.
 
 ![Porcelain Light showing a grid of twelve postcards, the selected image in the inspector and an offline answer counting the images](docs/screenshots/porcelain.png)
 
@@ -87,7 +89,7 @@ Right-click a file to see commands that match your selection. **Archive Inspecto
 
 | Archive Inspector | Duplicate Finder |
 | --- | --- |
-| ![Two files checked for extraction from a ZIP in Archive Inspector](docs/screenshots/archive-inspector.png) | ![Duplicate Finder with one extra copy selected in each of two groups](docs/screenshots/duplicate-finder.png) |
+| ![Two postcards checked for extraction from a ZIP in Archive Inspector](docs/screenshots/archive-inspector.png) | ![Duplicate Finder with one extra copy selected in each of two groups](docs/screenshots/duplicate-finder.png) |
 
 Portiko also includes **Image Tools** for resizing and converting images, **Git Companion** for comparing revisions, **Storage breakdown** for finding large files, and a **Markdown** renderer for the inspector.
 
