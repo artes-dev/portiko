@@ -48,7 +48,7 @@ def sample(title, folder, target=None):
                 if target is None:
                     time.sleep(1.0)
                 g = win.get_geometry()
-                left, bottom = (225, 26) if title == "Bloodfile" else (146, 25)
+                left, bottom = (216, 25) if title == "Bloodfile" else (204, 25)
                 if target is None:
                     data = win.get_image(
                         0, 0, g.width, g.height, X.ZPixmap, 0xFFFFFFFF

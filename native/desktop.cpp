@@ -1,11 +1,13 @@
 #include <QtWidgets>
 #include <sys/prctl.h>
+#include <sys/xattr.h>
 #include <csignal>
 #include <QtConcurrent>
 #include <QtNetwork>
 #include <QSvgRenderer>
 #include <QtEndian>
 #include "style.hpp"
+#include "chrome.hpp"
 #include "model.hpp"
 #include "thumbnails.hpp"
 #include "inspector.hpp"
@@ -90,14 +92,14 @@ struct Window : QWidget {
     QFrame *pane = new QFrame;
     QFrame *answerBox = new QFrame;
     QLabel *answerText = label("");
-    QLabel *heading = label("", "title"), *info = label("", "small"), *notice = label("", "small"),
-           *pic = label(""), *details = label("");
+    QLabel *info = label("", "statusText"), *notice = label("", "small"), *pic = label(""),
+           *details = label("");
     DocumentView *preview = new DocumentView;
     const QList<InspectorExtension> inspectors = InspectorExtension::bundled();
     QPushButton *branch, *hiddenBtn, *gridBtn, *listBtn, *back, *forward, *pin, *engine, *peek, *send;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
-    QTimer reload, previewDelay;
+    QTimer reload, previewDelay, crumbRefresh;
     QProcess *scanner = nullptr, *gitStatus = nullptr, *local = nullptr;
     QNetworkAccessManager network;
     int generation = 0, previewId = 0, requestGeneration = 0;
@@ -115,7 +117,25 @@ struct Window : QWidget {
     QWidget *side = new QWidget, *surface = new QWidget, *top = new QWidget;
     QSplitter *panels = new QSplitter;
     QScrollArea *placeScroll = new QScrollArea;
+    QWidget *identity = new QWidget, *windowButtons = new QWidget;
+    QPushButton *maximize = nullptr, *newButton, *terminalButton, *upButton, *refreshButton;
+    QLabel *filterKey = keycap("Ctrl+F", filter), *askKey = keycap("Ctrl+K", prompt),
+           *providerDot = label("");
+    SystemTheme *systemTheme = nullptr;
+    bool appliedLight = lightTheme;
     Window(QString start, Window *host = nullptr) : QWidget(host), owner(host) {
+        if (!owner) {
+            setWindowFlag(Qt::FramelessWindowHint);
+            systemTheme = new SystemTheme(
+                [this] {
+                    if (prefs.value("theme").toString() == "system") {
+                        applyTheme(systemTheme->light());
+                        if (other)
+                            other->applyTheme(lightTheme);
+                    }
+                },
+                this);
+        }
         envKey = owner ? owner->envKey : qEnvironmentVariable("BLOODFILE_API_KEY");
         if (owner)
             key = owner->key;
@@ -129,7 +149,7 @@ struct Window : QWidget {
         network.setProxy(QNetworkProxy::NoProxy);
         setMinimumSize(owner ? 400 : 870, 540);
         if (!owner)
-            resize(1220, 780);
+            resize(1280, 800);
         setWindowIcon(icon("logo"));
         if (!owner && prefs.contains("geometry"))
             restoreGeometry(prefs.value("geometry").toByteArray());
@@ -137,7 +157,7 @@ struct Window : QWidget {
         root->setSpacing(0);
         root->addWidget(panels);
         panels->setChildrenCollapsible(false);
-        panels->setHandleWidth(3);
+        panels->setHandleWidth(1);
         panels->addWidget(side);
         panels->addWidget(surface);
         panels->setStretchFactor(1, 1);
@@ -146,28 +166,36 @@ struct Window : QWidget {
             side->hide();
         else {
             lockSidebar(prefs.value("sidebar/locked", true).toBool());
-            panels->setSizes({prefs.value("sidebar/width", 207).toInt(), width() - 207});
+            panels->setSizes({prefs.value("sidebar/width", 198).toInt(), width() - 198});
             connect(panels, &QSplitter::splitterMoved, this, [this](int, int index) {
                 if (index == 1)
                     prefs.setValue("sidebar/width", side->width());
             });
         }
-        auto nav = column(side, 13);
-        auto brand = row(nullptr, 8);
-        logo->setPixmap(icon("logo").pixmap(30, 30));
+        auto sideLayout = column(side);
+        sideLayout->setSpacing(0);
+        identity->setObjectName("identity");
+        identity->setFixedHeight(46);
+        identity->installEventFilter(this);
+        auto brand = row(identity, 19);
+        logo->setPixmap(icon("logo").pixmap(32, 32));
         brand->addWidget(logo);
-        brand->addSpacing(3);
-        brand->addWidget(label("Bloodfile", "brand"));
+        auto name = label("Bloodfile", "brand");
+        brand->addWidget(name);
         brand->addStretch();
-        nav->addLayout(brand);
-        nav->addSpacing(16);
+        logo->setAttribute(Qt::WA_TransparentForMouseEvents);
+        name->setAttribute(Qt::WA_TransparentForMouseEvents);
+        sideLayout->addWidget(identity);
+        auto nav = column(nullptr, 11);
+        nav->setContentsMargins(11, 16, 11, 12);
+        sideLayout->addLayout(nav, 1);
         auto scroll = placeScroll;
         scroll->setWidgetResizable(true);
         scroll->setFocusPolicy(Qt::NoFocus);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         auto inner = new QWidget;
         places = column(inner);
-        places->setSpacing(2);
+        places->setSpacing(4);
         scroll->setWidget(inner);
         if (!owner) {
             scroll->viewport()->installEventFilter(this);
@@ -185,75 +213,94 @@ struct Window : QWidget {
             "settings", "Settings", "Configure Bloodfile  Ctrl+,", [this] { settings(); }, "sideBtn"));
         auto layout = column(surface);
         layout->setSpacing(0);
-        top->setFixedHeight(54);
+        top->setFixedHeight(46);
         top->setObjectName("top");
+        top->installEventFilter(this);
         layout->addWidget(top);
-        auto strip = row(top, 13);
+        auto strip = row(top);
+        strip->setContentsMargins(4, 0, 0, 0);
+        strip->setSpacing(3);
         tabs->setTabsClosable(true);
         tabs->setExpanding(false);
         tabs->setDrawBase(false);
+        tabs->setIconSize({19, 19});
         tabs->setElideMode(Qt::ElideMiddle);
+        tabs->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         strip->addWidget(tabs);
         strip->addWidget(button("plus", "", "New tab  Ctrl+T", [this] { addTab(path); }));
         strip->addStretch();
-        strip->addWidget(button("terminal", "", "Terminal here  F4", [this] { terminal(); }));
+        strip->addWidget(terminalButton =
+                             button("terminal", "", "Terminal here  F4", [this] { terminal(); }));
         strip->addWidget(hiddenBtn = button("eye", "", "Hidden files  Ctrl+H", [this] { toggleHidden(); }));
         hiddenBtn->setCheckable(true);
         strip->addWidget(peek = button("panel", "", "Inspector  F11", [this] { togglePane(); }));
         peek->setCheckable(true);
-        strip->addWidget(button("more", "", "Actions and shortcuts  Ctrl+Shift+P",
-                                [this] { menu(mapToGlobal(QPoint(width() - 210, 49)), true); }));
+        auto more = button("more", "", "Actions and shortcuts  Ctrl+Shift+P", {});
+        connect(more, &QPushButton::clicked, this,
+                [this, more] { menu(more->mapToGlobal(QPoint(0, more->height())), true); });
+        strip->addWidget(more);
         if (owner)
             strip->addWidget(button("close", "", "Close split view  F3", [this] { owner->closeSplit(); }));
-        auto tools = row(nullptr, 18);
-        tools->setSpacing(3);
-        layout->addSpacing(14);
-        layout->addLayout(tools);
+        strip->addWidget(windowButtons);
+        setupWindowButtons();
+        auto navigation = new QWidget;
+        navigation->setObjectName("navigation");
+        navigation->setFixedHeight(56);
+        layout->addWidget(navigation);
+        auto tools = row(navigation, 13);
+        tools->setSpacing(4);
         tools->addWidget(back = button("back", "", "Back  Alt+Left", [this] { travel(-1); }));
         tools->addWidget(forward = button("next", "", "Forward  Alt+Right", [this] { travel(1); }));
-        tools->addWidget(button("up", "", "Parent folder  Alt+Up", [this] { up(); }));
-        tools->addWidget(button("refresh", "", "Refresh  F5", [this] { load(true); }));
-        tools->addSpacing(6);
+        tools->addWidget(upButton = button("up", "", "Parent folder  Alt+Up", [this] { up(); }));
+        tools->addWidget(refreshButton = button("refresh", "", "Refresh  F5", [this] { load(true); }));
         address->addWidget(crumbs);
         address->addWidget(location);
-        address->setFixedHeight(39);
+        address->setFixedHeight(34);
         address->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        crumbRefresh.setSingleShot(true);
+        crumbRefresh.setInterval(60);
+        connect(&crumbRefresh, &QTimer::timeout, this, [this] { crumbsForPath(); });
         crumbs->setObjectName("crumbs");
         crumbs->installEventFilter(this);
-        row(crumbs, 6)->setSpacing(0);
-        tools->addWidget(address, 1);
-        tools->addSpacing(7);
+        row(crumbs, 6)->setSpacing(1);
+        tools->addWidget(address, 5);
         tools->addWidget(pin = button("star", "", "Pin this folder", [this] { favorite(); }));
         pin->setCheckable(true);
-        tools->addSpacing(6);
-        filter->setFixedHeight(38);
-        filter->setMaximumWidth(238);
-        filter->setPlaceholderText("Filter     Ctrl+F");
+        filter->setFixedHeight(34);
+        filter->setMaximumWidth(216);
+        filter->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        filter->setPlaceholderText("Filter");
         filter->setClearButtonEnabled(true);
         filterIcon = filter->addAction(icon("search", muted), QLineEdit::LeadingPosition);
         filter->setToolTip("Filter this view · Enter searches subfolders · Esc clears");
-        tools->addWidget(filter);
-        auto header = row(nullptr, 22);
-        layout->addSpacing(17);
-        layout->addLayout(header);
-        layout->addSpacing(14);
-        heading->setMinimumWidth(55);
-        heading->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-        header->addWidget(heading);
-        header->addSpacing(4);
-        header->addWidget(branch = button("git", "", "Git", [this] { gitMenu(); }, "branch", accent));
-        branch->setMinimumWidth(60);
-        branch->hide();
-        header->addStretch();
-        header->addWidget(zoomBar);
-        header->addWidget(listBtn = button("list", "", "Details  Ctrl+1", [this] { view(false); }));
-        header->addWidget(gridBtn = button("grid", "", "Grid  Ctrl+2", [this] { view(true); }));
+        filter->installEventFilter(this);
+        tools->addWidget(filter, 3);
+        tools->addSpacing(6);
+        tools->addWidget(listBtn = button("list", "", "Details  Ctrl+1", [this] { view(false); }));
+        tools->addWidget(gridBtn = button("grid", "", "Grid  Ctrl+2", [this] { view(true); }));
         gridBtn->setCheckable(true);
         listBtn->setCheckable(true);
-        header->addSpacing(6);
-        header->addWidget(
-            button("plus", "New", "New file or folder", [this] { newMenu(); }, "outline", accent));
+        tools->addSpacing(5);
+        tools->addWidget(
+            newButton =
+                button("plus", "New", "New file or folder", [this] { newMenu(); }, "primary", primaryInk));
+        auto chevron = label("");
+        chevron->setObjectName("newChevron");
+        chevron->setAttribute(Qt::WA_TransparentForMouseEvents);
+        chevron->setPixmap(icon("down", primaryInk).pixmap(16, 16));
+        chevron->setParent(newButton);
+        chevron->setStyleSheet("padding:0;border:0;background:transparent;");
+        chevron->setGeometry(84, 8, 16, 16);
+        newButton->setStyleSheet("padding:5px 27px 5px 8px;");
+        newButton->setFixedSize(110, 34);
+        for (auto *b : {back, forward, upButton, refreshButton, pin, terminalButton, hiddenBtn, peek, more,
+                        listBtn, gridBtn}) {
+            b->setFixedSize(34, 34);
+            b->setIconSize({20, 20});
+        }
         auto split = new QSplitter;
+        split->setHandleWidth(1);
+        split->setChildrenCollapsible(false);
         layout->addWidget(split, 1);
         split->addWidget(views);
         views->addWidget(list);
@@ -263,16 +310,18 @@ struct Window : QWidget {
         grid->setSelectionModel(list->selectionModel());
         list->verticalHeader()->hide();
         list->setShowGrid(false);
+        list->setItemDelegate(new FileRow(list));
         list->setWordWrap(false);
         list->setIconSize({21, 21});
+        list->setHorizontalHeader(new FileHeader(list));
         auto h = list->horizontalHeader();
         h->setFixedHeight(35);
         h->setSectionResizeMode(0, QHeaderView::Stretch);
         h->setMinimumSectionSize(42);
         h->resizeSection(1, 62);
-        h->resizeSection(2, 103);
-        h->resizeSection(3, 107);
-        h->resizeSection(4, 184);
+        h->resizeSection(2, 91);
+        h->resizeSection(3, 109);
+        h->resizeSection(4, 179);
         list->setSortingEnabled(true);
         h->resizeSection(5, 184);
         connect(h, &QHeaderView::sortIndicatorChanged, this, [this](int col, Qt::SortOrder order) {
@@ -316,32 +365,13 @@ struct Window : QWidget {
             });
             v->installEventFilter(this);
         }
-        split->addWidget(pane);
-        pane->setObjectName("preview");
-        pane->setMinimumWidth(230);
-        auto inspector = column(pane, 14);
-        auto caption = row();
-        inspector->addLayout(caption);
-        caption->addWidget(label("INSPECTOR", "section"));
-        caption->addStretch();
-        caption->addWidget(button("close", "", "Close", [this] { togglePane(); }));
-        inspector->addSpacing(13);
-        pic->setAlignment(Qt::AlignCenter);
-        inspector->addWidget(pic);
-        details->setWordWrap(true);
-        details->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        inspector->addWidget(details);
-        inspector->addSpacing(10);
-        inspector->addWidget(preview, 1);
-        preview->setTheme(lightTheme);
-        preview->wordWrap->setChecked(prefs.value("inspectorWordWrap", true).toBool());
-        connect(preview->wordWrap, &QCheckBox::toggled, this,
-                [this](bool wrap) { prefs.setValue("inspectorWordWrap", wrap); });
-        split->setSizes({810, 290});
-        split->setChildrenCollapsible(false);
-        auto footer = column(nullptr);
-        footer->setContentsMargins(18, 10, 18, 10);
-        layout->addLayout(footer);
+        setupInspector(split);
+        auto footerBar = new QWidget;
+        footerBar->setObjectName("footer");
+        auto footer = column(footerBar);
+        footer->setContentsMargins(14, 11, 14, 6);
+        footer->setSpacing(8);
+        layout->addWidget(footerBar);
         footer->addWidget(answerBox);
         answerBox->setObjectName("answer");
         answerBox->hide();
@@ -362,26 +392,52 @@ struct Window : QWidget {
         }
         auto ask = new QFrame;
         ask->setObjectName("ask");
-        ask->setFixedHeight(49);
+        ask->setFixedHeight(45);
         footer->addWidget(ask);
-        auto line = row(ask, 9);
+        auto line = row(ask);
+        line->setContentsMargins(11, 0, 5, 0);
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
         line->addWidget(sparkle);
-        prompt->setPlaceholderText("Ask about files or describe a batch edit…    Ctrl+K");
+        prompt->setPlaceholderText("Ask about files or describe a batch edit…");
         prompt->setMaxLength(2048);
+        prompt->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         line->addWidget(prompt, 1);
+        prompt->installEventFilter(this);
+        line->addWidget(providerDot);
+        providerDot->setFixedSize(9, 9);
         line->addWidget(engine =
                             button("down", modeLabel(), "Assistant provider", [this] { settings(true); }));
+        engine->setLayoutDirection(Qt::RightToLeft);
+        updateProvider();
+        line->addSpacing(5);
         line->addWidget(
             send = button(
                 "arrow", "", "Ask or preview  Enter", [this] { askFiles(); }, "primary", primaryInk));
-        auto status = row(nullptr, 3);
-        footer->addSpacing(3);
-        footer->addLayout(status);
+        send->setFixedSize(46, 33);
+        footer->addWidget(divider());
+        auto statusBar = new QWidget;
+        statusBar->setObjectName("status");
+        auto status = row(statusBar, 4);
+        footer->addWidget(statusBar);
         status->addWidget(info);
-        status->addStretch();
-        notice->setMinimumWidth(18);
-        status->addWidget(notice);
+        info->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+        info->setMinimumWidth(35);
+        status->addWidget(branch = button("git", "", "Git", [this] { gitMenu(); }, "branch", accent));
+        branch->setMinimumWidth(55);
+        branch->hide();
+        notice->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        notice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        status->addWidget(notice, 1);
+        status->addWidget(zoomBar);
+        auto f4 = keycap("F4");
+        f4->setObjectName("terminalKey");
+        status->addWidget(f4);
+        auto terminalHint = button("", "Terminal", "Terminal here  F4", [this] { terminal(); });
+        terminalHint->setObjectName("terminalHint");
+        terminalHint->setStyleSheet("padding:3px 1px; font-size:13px;");
+        status->addWidget(terminalHint);
+        connect(filter, &QLineEdit::textChanged, this, [this] { positionKeycaps(); });
+        connect(prompt, &QLineEdit::textChanged, this, [this] { positionKeycaps(); });
         connect(location, &QLineEdit::returnPressed, this, [this] { navigate(location->text()); });
         connect(location, &QLineEdit::editingFinished, this, [this] {
             location->setText(path);
@@ -449,33 +505,40 @@ struct Window : QWidget {
         applyPreferences();
         sidebar();
         startSession(start);
+        if (!owner)
+            ResizeEdge::install(this);
     }
     void applyTheme(bool light) {
-        if (light == lightTheme && !owner)
+        if (light == lightTheme && appliedLight == light)
             return;
-        if (!owner)
+        appliedLight = light;
+        if (!owner && lightTheme != light)
             setApplicationTheme(light);
         // Existing raster icons and rich text are independent of the Qt palette.
         for (auto button : findChildren<QPushButton *>()) {
             const auto symbol = button->property("bfSymbol").toString();
             if (!symbol.isEmpty()) {
                 auto color = button->property("bfAccent").toBool() ? accent : iconInk;
-                button->setIcon(icon(symbol, button == send ? primaryInk : color));
+                button->setIcon(icon(symbol, (button == send || button == newButton) ? primaryInk : color));
             }
         }
         for (int i = 0; i < tabs->count(); ++i)
-            tabs->setTabIcon(i, icon("folder", accent));
+            tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
         filterIcon->setIcon(icon("search", muted));
         setWindowIcon(icon("logo"));
-        logo->setPixmap(icon("logo").pixmap(30, 30));
+        logo->setPixmap(icon("logo").pixmap(32, 32));
         sparkle->setPixmap(icon("spark", accent).pixmap(23, 23));
+        newButton->findChild<QLabel *>("newChevron")->setPixmap(icon("down", primaryInk).pixmap(16, 16));
+        updateProvider();
         preview->setTheme(light);
         const auto ids = list->selectionModel()->selectedRows();
-        if (!pane->isHidden() && ids.size() == 1 && pic->pixmap().size() == QSize(68, 68))
-            pic->setPixmap(files.rows.at(sorted.mapToSource(ids.first()).row()).symbol().pixmap(68, 68));
+        if (!pane->isHidden() && ids.size() == 1)
+            pic->setPixmap(files.rows.at(sorted.mapToSource(ids.first()).row()).symbol().pixmap(22, 22));
         active()->viewport()->update();
     }
+#include "titlebar.hpp"
 #include "grid.hpp"
+#include "inspection.hpp"
 #include "browser.hpp"
 #include "sidebar.hpp"
 #include "split.hpp"

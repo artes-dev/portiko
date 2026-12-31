@@ -9,6 +9,8 @@ From a source checkout or an extracted release archive, run this as your regular
 
 If your system is missing packages, run `./install.sh --install-deps` instead. This asks Pacman (CachyOS or Arch), APT (Debian or Ubuntu) or DNF (Fedora) to install the required packages before continuing. Only that package manager step uses sudo. Use an up-to-date distribution with glibc and Qt 6.
 
+PDF inspection uses `pdfinfo` and `pdftoppm`. The `--install-deps` option installs Poppler (`poppler` on Arch and CachyOS, `poppler-utils` on Debian, Ubuntu and Fedora). Other file types remain available without these tools.
+
 A fresh installation includes a CPU version of **llama.cpp** and **MiniCPM5-2B Q4_K_M**. Allow about 1.6 GB for the initial AI download. No GPU, API key, preinstalled model or background service is required. The server starts on loopback when you first ask a question. Press **Ctrl+K** and try “number files by creation date”. Review the proposed names before applying changes.
 
 ### Installation options

@@ -23,6 +23,7 @@ static void loaded(Window &window) {
 }
 
 #include "sidebar_checks.hpp"
+#include "design_checks.hpp"
 
 static void testAnswers(const QString &base) {
     QSettings().clear();
@@ -308,6 +309,7 @@ int main(int argc, char **argv) {
     expect(!lightTheme && custom.path == dir.path() && !custom.prefs.contains("session/folders"),
            "Custom startup or forgetting session failed");
     custom.close();
+    testDesign(root.path());
     testAnswers(root.path());
     testGrid(root.path());
     testSidebar(root.path());

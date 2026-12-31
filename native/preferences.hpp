@@ -25,10 +25,11 @@ void updateAddress() {
 }
 
 void applyPreferences(bool refreshPreview = false) {
-    applyTheme(prefs.value("theme").toString() == "light");
+    auto modeName = prefs.value("theme", "dark").toString();
+    applyTheme(modeName == "system" ? (owner ? lightTheme : systemTheme->light()) : modeName == "light");
     singleClick = prefs.value("singleClick", false).toBool();
     files.tooltips = prefs.value("tooltips", true).toBool();
-    list->verticalHeader()->setDefaultSectionSize(prefs.value("dense", false).toBool() ? 29 : 38);
+    list->verticalHeader()->setDefaultSectionSize(prefs.value("dense", false).toBool() ? 29 : 33);
     configureGridSize(prefs.value("iconSize", defaultGridSize).toInt());
     thumbnails->setEnabled(prefs.value("gridThumbnails", true).toBool());
     const bool foldersFirst = prefs.value("foldersFirst", true).toBool();
@@ -151,7 +152,8 @@ void settings(bool assistantPage = false) {
 
     page("Appearance");
     group("WORKSPACE");
-    choice("theme", "Color theme", {"Dark", "Light"}, {"dark", "light"});
+    choice("theme", "Color theme", {"Graphite Dark", "Porcelain Light", "Follow system (KDE)"},
+           {"dark", "light", "system"});
     choice("grid", "File view", {"Details", "Grid"}, {false, true});
     QStringList sizes;
     QVariantList pixels;
@@ -273,7 +275,7 @@ void settings(bool assistantPage = false) {
         if (other) {
             other->key = key;
             other->stopLocal();
-            other->engine->setText("  " + modeLabel());
+            other->updateProvider();
             other->applyPreferences(refresh);
             sidebarTarget()->active()->setFocus();
         }

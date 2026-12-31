@@ -192,7 +192,7 @@ std::function<bool()> assistantSettings(QDialog &dlg, QVBoxLayout *v, QDialogBut
         key = secret->text();
         prefs.setValue("mode", n);
         stopLocal();
-        engine->setText("  " + modeLabel());
+        updateProvider();
         return true;
     };
 }
@@ -215,7 +215,7 @@ void waitState(bool pending) {
         answerBox->hide();
         say("Reading request…");
     } else
-        say("Ctrl+K   Ask     ·     F4   Terminal");
+        say({});
 }
 bool requestCurrent() {
     if (requestGeneration == generation)

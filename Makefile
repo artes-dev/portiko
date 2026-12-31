@@ -48,8 +48,8 @@ $(MD): $(wildcard plugins/markdown/*.blood) plugins/markdown/package.lock
 $(MD).json: plugins/markdown/markdown.json
 	install -Dm644 $< $@
 
-build/test-inspector: tests/inspector.cpp native/inspector.hpp | build
+build/test-inspector: tests/inspector.cpp native/inspector.hpp native/source.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
 
-build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp $(wildcard native/*.hpp native/*.cpp) | build
+build/test-preferences: tests/preferences.cpp tests/sidebar_checks.hpp tests/design_checks.hpp $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -O0 $< -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)

@@ -1,4 +1,5 @@
 #pragma once
+#include "source.hpp"
 
 // Only shipped renderers can run automatically. The user action directory
 // remains opt-in per invocation, even if it contains a matching manifest.
@@ -35,7 +36,7 @@ struct InspectorDocument : QTextDocument {
 };
 
 struct DocumentView : QWidget {
-    QPlainTextEdit *source = new QPlainTextEdit;
+    SourceView *source = new SourceView;
     QTextEdit *rendered = new QTextEdit;
     QStackedWidget *pages = new QStackedWidget;
     QWidget *toolbar = new QWidget;
@@ -65,7 +66,8 @@ struct DocumentView : QWidget {
         pages->addWidget(source);
         source->setReadOnly(true);
         source->setAccessibleName("Source");
-        source->setStyleSheet("font-family:monospace;font-size:12px;");
+        setObjectName("docView");
+        toolbar->setObjectName("docTools");
         rendered->setAccessibleName("Rendered preview");
         rendered->setDocument(new InspectorDocument(rendered));
         rendered->setReadOnly(true);
@@ -87,6 +89,9 @@ struct DocumentView : QWidget {
     }
 
     void setTheme(bool light) {
+        source->colors->light = light;
+        source->colors->rehighlight();
+        source->numbers->update();
         static const QString rules = R"(
             h1,h2,h3,h4,h5,h6 { color:%1; margin-top:14px; margin-bottom:7px; }
             h1 { font-size:21px; } h2 { font-size:18px; } h3 { font-size:16px; }
@@ -139,8 +144,9 @@ struct DocumentView : QWidget {
         hide();
     }
 
-    void present(const QString &text, const QString &program, bool truncated) {
+    void present(const QString &text, const QString &program, bool truncated, QString ext = {}) {
         clear();
+        source->setLanguage(ext);
         source->setPlainText(text);
         select(true);
         show();
@@ -194,5 +200,38 @@ struct DocumentView : QWidget {
         p->start(program, QStringList{});
         p->write(text.toUtf8());
         p->closeWriteChannel();
+    }
+};
+
+// Scale from the decoded page as the inspector splitter moves.
+struct Paper : QWidget {
+    QImage image;
+    bool document = false;
+    Paper() {
+        setMinimumHeight(106);
+        setObjectName("paper");
+    }
+    void present(const QImage &next, bool pdf) {
+        image = next;
+        document = pdf;
+        show();
+        update();
+    }
+    void paintEvent(QPaintEvent *) override {
+        if (image.isNull())
+            return;
+        const auto area = rect().adjusted(12, 8, -12, -12);
+        auto size = image.size().scaled(area.size(), Qt::KeepAspectRatio);
+        QRect target({0, 0}, size);
+        target.moveCenter(area.center());
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        if (document) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(0, 0, 0, 6));
+            for (int i = 10; i > 0; --i)
+                painter.drawRoundedRect(target.adjusted(-i, -i + 3, i, i + 3), i, i);
+        }
+        painter.drawImage(target, image);
     }
 };

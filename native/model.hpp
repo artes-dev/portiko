@@ -23,6 +23,8 @@ struct Entry {
         if (kind == 3)
             return "Device";
         auto e = ext();
+        if (name.endsWith(".tar." + e, Qt::CaseInsensitive))
+            return "TAR." + e.left(8).toUpper();
         return e.isEmpty() ? "File" : e.left(14).toUpper();
     }
     QIcon symbol() const {
@@ -44,11 +46,12 @@ struct Entry {
                 t.insert(ext, {"image", "#d9a0ff", "#8652b6"});
             add("mp4 mov mkv avi webm", "video", "#eb9ac3", "#b1467c");
             add("wav mp3 flac opus ogg", "music", "#96c3ff", "#2867a9");
-            add("zip 7z xz tar gz bz2 rar zst", "box", "#efba72", "#a95b12");
+            add("zip 7z xz tar gz bz2 rar zst", "archive", "#fac849", "#e17a08");
             add("py js c h cpp ts rs go sh html css json cc kt java rb toml yaml yml xml md hpp", "code",
-                "#6ad2c3", "#067569");
+                "#c196ff", "#6747d2");
             add("blood", "code", "#ff878f", "#c03c55");
-            add("pdf", "file", "#fa967e", "#c65432");
+            add("pdf", "pdf", "#ff8278", "#e24733");
+            add("csv xls xlsx ods", "sheet", "#61d990", "#168752");
             return t;
         }();
         auto it = types.constFind(e);
@@ -109,11 +112,11 @@ struct Files : QAbstractTableModel {
                 return QColor(accent);
             }
             if (c > 1 || e.name.startsWith('.'))
-                return QColor(lightTheme ? "#52667e" : "#9cabbe");
+                return QColor(lightTheme ? "#283447" : "#d6dbe3");
         }
         if (role == Qt::FontRole && c) {
             QFont f = QApplication::font();
-            f.setPixelSize(c == 2 ? 12 : 13);
+            f.setPixelSize(c == 2 ? 13 : 14);
             if (c == 1)
                 f.setBold(true);
             return f;

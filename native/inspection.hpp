@@ -1,0 +1,376 @@
+// Window's inspector. Workers only publish results for the current selection.
+QLabel *fileName = label("", "fieldTitle"), *typeValue = label(""), *sizeValue = label(""),
+       *modifiedValue = label(""), *createdValue = label(""), *pageCount = label("");
+QWidget *propertiesBox = new QWidget, *pageControls = new QWidget, *tagBar = new QWidget;
+QScrollArea *inspectionScroll = new QScrollArea;
+Paper *paper = new Paper;
+QPushButton *where, *previousPage, *nextPage, *editTags;
+QHBoxLayout *chips;
+QProcess *pdfWorker = nullptr;
+QString inspectedFile;
+QStringList tags;
+int pageIndex = 0, pageTotal = 0;
+void setupInspector(QSplitter *split) {
+    split->addWidget(pane);
+    pane->setObjectName("preview");
+    pane->setMinimumWidth(252);
+    auto inspector = column(pane);
+    inspector->setSpacing(0);
+    auto caption = row(nullptr, 12);
+    caption->setContentsMargins(16, 3, 10, 3);
+    inspector->addLayout(caption);
+    caption->addWidget(label("Inspector", "previewTitle"));
+    caption->addStretch();
+    caption->addWidget(button("close", "", "Close inspector  F11", [this] { togglePane(); }));
+    inspector->addWidget(inspectionScroll, 1);
+    inspectionScroll->setWidgetResizable(true);
+    inspectionScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    inspectionScroll->setFocusPolicy(Qt::NoFocus);
+    auto body = new QWidget;
+    body->setObjectName("inspectorBody");
+    inspectionScroll->setWidget(body);
+    auto stack = column(body);
+    stack->setContentsMargins(12, 2, 12, 14);
+    stack->setSpacing(6);
+    details->setWordWrap(true);
+    details->setAlignment(Qt::AlignCenter);
+    details->setObjectName("meta");
+    stack->addWidget(details, 1);
+    stack->addWidget(preview, 1);
+    preview->setMinimumHeight(157);
+    preview->setTheme(lightTheme);
+    preview->wordWrap->setChecked(prefs.value("inspectorWordWrap", true).toBool());
+    connect(preview->wordWrap, &QCheckBox::toggled, this,
+            [this](bool wrap) { prefs.setValue("inspectorWordWrap", wrap); });
+    stack->addWidget(paper, 1);
+    stack->addWidget(pageControls);
+    auto paging = row(pageControls);
+    paging->addStretch();
+    previousPage = button("back", "", "Previous page", [this] { renderPage(pageIndex - 1); });
+    nextPage = button("next", "", "Next page", [this] { renderPage(pageIndex + 1); });
+    pageCount->setAlignment(Qt::AlignCenter);
+    pageCount->setMinimumWidth(76);
+    paging->addWidget(previousPage);
+    paging->addWidget(pageCount);
+    paging->addWidget(nextPage);
+    paging->addStretch();
+    stack->addWidget(propertiesBox);
+    propertiesBox->setObjectName("propertiesBox");
+    tagBar->setObjectName("tagBar");
+    pageControls->setObjectName("mediaControls");
+    auto box = column(propertiesBox);
+    box->setContentsMargins(5, 3, 5, 0);
+    box->setSpacing(8);
+    auto title = row();
+    title->addWidget(pic);
+    fileName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    fileName->setWordWrap(true);
+    fileName->setMinimumWidth(0);
+    fileName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    title->addWidget(fileName, 1);
+    box->addLayout(title);
+    auto actions = row();
+    actions->addWidget(button("external", "Open", "Open selected item", [this] {
+        if (auto index = inspectedIndex(); index.isValid())
+            open(index);
+    }));
+    actions->addSpacing(7);
+    actions->addWidget(button("copy", "Copy path", "Copy full path", [this] {
+        if (inspectedIndex().isValid()) {
+            QApplication::clipboard()->setText(inspectedFile);
+            say("Path copied");
+        }
+    }));
+    actions->addStretch();
+    box->addLayout(actions);
+    box->addWidget(divider());
+    auto fields = new QGridLayout;
+    fields->setHorizontalSpacing(16);
+    fields->setVerticalSpacing(5);
+    fields->setColumnStretch(1, 1);
+    auto field = [&](QString title, QWidget *value) {
+        int n = fields->count() / 2;
+        fields->addWidget(label(title, "meta"), n, 0);
+        fields->addWidget(value, n, 1);
+        value->setMinimumWidth(0);
+        value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        if (auto l = qobject_cast<QLabel *>(value))
+            l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    };
+    field("Type", typeValue);
+    field("Size", sizeValue);
+    field("Modified", modifiedValue);
+    field("Created", createdValue);
+    where = button(
+        "", "", "Show containing folder",
+        [this] {
+            if (inspectedIndex().isValid()) {
+                const auto dir = QFileInfo(inspectedFile).absolutePath();
+                if (dir == path && search.isEmpty()) {
+                    active()->scrollTo(inspectedIndex());
+                    active()->setFocus();
+                } else {
+                    const auto name = QFileInfo(inspectedFile).fileName();
+                    navigate(dir);
+                    selectedAfter = {name};
+                }
+            }
+        },
+        "where");
+    field("Location", where);
+    box->addLayout(fields);
+    box->addWidget(divider());
+    auto tagRow = row(tagBar);
+    tagRow->addWidget(label("Tags", "meta"));
+    chips = row();
+    tagRow->addLayout(chips);
+    editTags = button("plus", "", "Edit tags", [this] { tagDialog(); });
+    tagRow->addWidget(editTags);
+    tagRow->addStretch();
+    box->addWidget(tagBar);
+    propertiesBox->hide();
+    pageControls->hide();
+    paper->hide();
+    split->setSizes({740, 329});
+    split->setStretchFactor(0, 1);
+    split->setStretchFactor(1, 0);
+}
+QModelIndex inspectedIndex() {
+    auto selected = list->selectionModel()->selectedRows();
+    if (selected.size() != 1 || QDir(path).filePath(selected.front().data().toString()) != inspectedFile)
+        return {};
+    return selected.front();
+}
+void drawTags() {
+    clearLayout(chips);
+    if (tags.isEmpty())
+        return;
+    auto title = fontMetrics().elidedText(tags.first(), Qt::ElideMiddle, 84);
+    if (tags.size() > 1)
+        title += QString("  +%1").arg(tags.size() - 1);
+    chips->addWidget(button("tag", title, tags.join(", "), [this] { tagDialog(); }, "chip", accent));
+}
+void loadTags(int id) {
+    auto file = QFile::encodeName(inspectedFile);
+    auto read = new QFutureWatcher<QByteArray>(this);
+    connect(read, &QFutureWatcherBase::finished, this, [this, read, id] {
+        read->deleteLater();
+        if (id != previewId)
+            return;
+        auto data = read->result();
+        if (data.isNull()) {
+            editTags->setEnabled(false);
+            editTags->setToolTip("File tags unavailable on this filesystem");
+            return;
+        }
+        tags = QString::fromUtf8(data).split(',', Qt::SkipEmptyParts);
+        editTags->setEnabled(true);
+        drawTags();
+    });
+    read->setFuture(QtConcurrent::run([file]() -> QByteArray {
+        QByteArray buffer(65536, Qt::Uninitialized);
+        auto n = ::lgetxattr(file.constData(), "user.xdg.tags", buffer.data(), buffer.size());
+        if (n < 0)
+            return errno == ENODATA ? QByteArray("") : QByteArray();
+        buffer.resize(n);
+        return buffer;
+    }));
+}
+void tagDialog() {
+    if (!inspectedIndex().isValid() || !editTags->isEnabled())
+        return;
+    bool ok = false;
+    const auto id = previewId;
+    auto text = QInputDialog::getText(this, "Edit tags",
+                                      "Separate tags with commas. Clear the field to remove all tags.",
+                                      QLineEdit::Normal, tags.join(", "), &ok);
+    if (!ok || id != previewId || !inspectedIndex().isValid())
+        return;
+    QStringList next;
+    for (auto item : text.split(',')) {
+        item = item.trimmed();
+        if (!item.isEmpty() && !next.contains(item))
+            next << item;
+    }
+    if (next == tags)
+        return;
+    const auto file = QFile::encodeName(inspectedFile);
+    const auto data = next.join(',').toUtf8();
+    editTags->setEnabled(false);
+    auto save = new QFutureWatcher<int>(this);
+    connect(save, &QFutureWatcherBase::finished, this, [=, this] {
+        save->deleteLater();
+        if (save->result())
+            problem("Could not save file tags. " + QString::fromLocal8Bit(strerror(save->result())));
+        if (id != previewId)
+            return;
+        editTags->setEnabled(true);
+        if (!save->result()) {
+            tags = next;
+            drawTags();
+        }
+    });
+    save->setFuture(QtConcurrent::run([file, data]() {
+        const int rc = data.isEmpty() ? ::lremovexattr(file.constData(), "user.xdg.tags")
+                                      : ::lsetxattr(file.constData(), "user.xdg.tags", data.constData(),
+                                                    data.size(), 0);
+        return rc ? errno : 0;
+    }));
+}
+
+void pdfJob(QString command, QStringList args, Reply success) {
+    cancel(pdfWorker);
+    const int id = previewId;
+    const auto failed = [this, id](QString) {
+        pdfWorker = nullptr;
+        if (id != previewId)
+            return;
+        paper->hide();
+        details->setText("PDF preview unavailable. Check the document or install Poppler tools.");
+        details->show();
+    };
+    pdfWorker = job(
+        args, {},
+        [this, success, id](QByteArray data) {
+            pdfWorker = nullptr;
+            if (id == previewId)
+                success(data);
+        },
+        failed, command);
+    QTimer::singleShot(8000, pdfWorker, [worker = pdfWorker] { worker->kill(); });
+}
+void renderPage(int page) {
+    if (page < 1 || page > pageTotal || !inspectedIndex().isValid())
+        return;
+    pageIndex = page;
+    previousPage->setEnabled(page > 1);
+    nextPage->setEnabled(page < pageTotal);
+    pageCount->setText(QString("%1  /  %2").arg(page).arg(pageTotal));
+    pageControls->show();
+    paper->hide();
+    details->setText("Rendering page…");
+    details->show();
+    pdfJob("pdftoppm",
+           {"-q", "-f", QString::number(page), "-singlefile", "-scale-to", "1024", "-png", inspectedFile},
+           [this](QByteArray data) {
+               auto image = QImage::fromData(data, "PNG");
+               if (image.isNull()) {
+                   details->setText("Could not render this page.");
+                   return;
+               }
+               details->hide();
+               paper->present(image, true);
+           });
+}
+void inspect() {
+    int id = ++previewId;
+    cancel(pdfWorker);
+    preview->clear();
+    pageControls->hide();
+    pageTotal = pageIndex = 0;
+    propertiesBox->hide();
+    paper->hide();
+    paper->image = {};
+    inspectedFile.clear();
+    tags.clear();
+    drawTags();
+    if (pane->isHidden())
+        return;
+    inspectionScroll->verticalScrollBar()->setValue(0);
+    auto ids = list->selectionModel()->selectedRows();
+    details->show();
+    if (ids.size() != 1) {
+        details->setText(ids.isEmpty() ? "Select a file to inspect" : info->text());
+        return;
+    }
+    auto e = files.rows.at(sorted.mapToSource(ids.first()).row());
+    inspectedFile = QDir(path).filePath(e.name);
+    propertiesBox->show();
+    pic->setPixmap(e.symbol().pixmap(22, 22));
+    auto date = [](QLabel *value, quint64 t) {
+        const auto dt = QDateTime::fromSecsSinceEpoch(t);
+        value->setText(t ? dt.toString("MMM d, yyyy") : "—");
+        value->setToolTip(t ? dt.toString("yyyy-MM-dd HH:mm:ss") : "Unavailable");
+    };
+    fileName->setText(QFileInfo(e.name).fileName());
+    fileName->setToolTip(inspectedFile.toHtmlEscaped());
+    typeValue->setText(e.kind == 0 && !e.ext().isEmpty()
+                           ? (e.ext() == "pdf" ? "PDF document" : e.type() + " file")
+                           : e.type());
+    sizeValue->setText(e.kind == 1 ? "—" : bytes(e.size));
+    date(modifiedValue, e.modified);
+    date(createdValue, e.created);
+    auto location = QFileInfo(inspectedFile).absolutePath();
+    where->setText(fontMetrics().elidedText(labelOf(location), Qt::ElideMiddle, 140).replace("&", "&&"));
+    where->setToolTip(location.toHtmlEscaped());
+    tagBar->setVisible(e.kind == 0 || e.kind == 1);
+    editTags->setEnabled(false);
+    editTags->setToolTip("Edit tags");
+    if (!tagBar->isHidden())
+        loadTags(id);
+    details->setText("No preview available");
+    if (e.kind != 0)
+        return;
+    if (e.ext() == "pdf") {
+        details->setText("Reading PDF…");
+        pdfJob("pdfinfo", {inspectedFile}, [this](QByteArray output) {
+            static const QRegularExpression pages(R"((?m)^Pages:\s+(\d+))");
+            pageTotal = pages.match(QString::fromUtf8(output)).captured(1).toInt();
+            if (pageTotal > 0)
+                renderPage(1);
+            else
+                details->setText("Could not read the page count.");
+        });
+        return;
+    }
+    const bool textPreview = prefs.value("textPreview", true).toBool();
+    const quint64 imageLimit = prefs.value("imageLimit", 32).toUInt() * 1024ULL * 1024;
+    const bool imageFile = imageFormats().contains(e.ext());
+    if (imageFile && (!imageLimit || e.size > imageLimit)) {
+        details->setText("Image exceeds the preview limit");
+        return;
+    }
+    if (!textPreview && !imageFile)
+        return;
+    QString program;
+    for (const auto &extension : inspectors) {
+        if (extension.extensions.contains(e.ext()) && prefs.value(extension.setting, true).toBool()) {
+            program = extension.program;
+            break;
+        }
+    }
+    const int limit = program.isEmpty() ? 32768 : DocumentView::MaxText;
+    QString full = inspectedFile;
+    auto worker = new QFutureWatcher<QPair<QImage, QString>>(this);
+    connect(worker, &QFutureWatcherBase::finished, this, [=, this] {
+        worker->deleteLater();
+        if (id != previewId)
+            return;
+        auto [image, text] = worker->result();
+        if (!image.isNull()) {
+            details->hide();
+            paper->present(image, false);
+        } else if (!text.isEmpty()) {
+            details->hide();
+            preview->present(text, program, e.size > quint64(limit), e.ext());
+        } else if (!e.size)
+            details->setText("Empty file");
+    });
+    worker->setFuture(QtConcurrent::run([full, imageFile, limit]() -> QPair<QImage, QString> {
+        if (imageFile) {
+            QImageReader r(full);
+            r.setAutoTransform(true);
+            auto size = r.size();
+            if (size.isValid() && (size.width() > 1024 || size.height() > 1024))
+                r.setScaledSize(size.scaled(1024, 1024, Qt::KeepAspectRatio));
+            return {r.read(), {}};
+        }
+        QFile f(full);
+        if (!f.open(QIODevice::ReadOnly))
+            return {};
+        auto d = f.read(limit);
+        if (d.contains('\0'))
+            return {};
+        return {{}, QString::fromUtf8(d)};
+    }));
+}

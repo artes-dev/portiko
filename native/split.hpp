@@ -19,15 +19,30 @@ void updateColumns() {
     column(5, prefs.value("createdColumn", false).toBool());
 }
 void compactHeader() {
-    const bool narrow = surface->width() < 690;
-    filter->setMaximumWidth(narrow ? 110 : 238);
-    filter->setPlaceholderText(narrow ? "Filter" : "Filter     Ctrl+F");
+    const int available = surface->width();
+    const bool narrow = available < 715;
+    const bool tiny = available < 560;
+    upButton->setVisible(!tiny);
+    hiddenBtn->setVisible(!tiny);
+    positionKeycaps();
+    if (compact == narrow)
+        return;
+    filter->setMaximumWidth(narrow ? 115 : 216);
     zoomLabel->setVisible(!narrow);
-    if (narrow != compact) {
-        compact = narrow;
-        if (!path.isEmpty())
-            crumbsForPath();
-    }
+    pin->setVisible(!narrow);
+    refreshButton->setVisible(!narrow);
+    terminalButton->setVisible(!narrow);
+    newButton->setText(narrow ? "" : "  New");
+    newButton->findChild<QLabel *>("newChevron")->setVisible(!narrow);
+    newButton->setFixedWidth(narrow ? 36 : 110);
+    newButton->setStyleSheet(narrow ? "padding:5px;" : "padding:5px 27px 5px 8px;");
+    for (auto control : windowButtons->findChildren<QPushButton *>())
+        control->setFixedWidth(narrow ? 30 : 42);
+    surface->findChild<QWidget *>("terminalKey")->setVisible(!narrow);
+    surface->findChild<QWidget *>("terminalHint")->setVisible(!narrow);
+    compact = narrow;
+    if (!path.isEmpty())
+        crumbsForPath();
 }
 
 // Both sides use the same browser implementation, with independent tab history,
@@ -58,6 +73,7 @@ void openSplit(const QString &folder, Window *from) {
     pane->hide();
     peek->setChecked(false);
     inspect();
+    windowButtons->hide();
     other = new Window(folder, this);
     panels->addWidget(other);
     panels->setStretchFactor(2, 1);
@@ -81,8 +97,10 @@ void closeSplit(bool keepRight = false) {
                               QMessageBox::Cancel) != QMessageBox::Yes)
         return;
     auto closing = std::exchange(other, nullptr);
+    windowButtons->show();
     otherActive = false;
     markPane(false);
+    closing->cancel(closing->pdfWorker);
     closing->cancel(closing->scanner);
     closing->cancel(closing->gitStatus);
     closing->stopLocal();

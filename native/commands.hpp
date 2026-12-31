@@ -73,7 +73,14 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
+    if (obj == top || obj == identity)
+        return titleEvent(ev);
     if (ev->type() == QEvent::Resize) {
+        if (obj == crumbs && !path.isEmpty()) {
+            crumbRefresh.start();
+        }
+        if (obj == filter || obj == prompt)
+            positionKeycaps();
         if (obj == placeScroll->viewport())
             resizePlaces();
         else if (obj == views)
@@ -204,7 +211,7 @@ void newMenu() {
     QMenu m(this);
     m.addAction("Folder\tCtrl+Shift+N", this, [this] { create("mkdir"); });
     m.addAction("Empty file", this, [this] { create("create"); });
-    m.exec(QCursor::pos());
+    m.exec(newButton->mapToGlobal(QPoint(0, newButton->height())));
 }
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
     if (mutation)

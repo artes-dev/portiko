@@ -74,26 +74,36 @@ void crumbsForPath() {
     }
     auto parts = path.split('/', Qt::SkipEmptyParts);
     auto add = [&](QString name, QString dest) {
-        if (h->count()) {
-            auto arrow = label("");
-            arrow->setPixmap(icon("next", "#62748c").pixmap(13, 13));
+        if (h->count() > 1) {
+            auto arrow = label("/", "meta");
             h->addWidget(arrow);
         }
-        auto b = button(name == "/" ? "drive" : "",
-                        name == "/" ? "" : fontMetrics().elidedText(name, Qt::ElideMiddle, 150), dest,
-                        [=, this] { navigate(dest); });
+        int room = crumbs->width() - 46;
+        for (int i = 0; i < h->count(); ++i)
+            room -= h->itemAt(i)->sizeHint().width() + 1;
+        const int budget = dest == path ? qMax(38, room) : qBound(34, crumbs->width() / 5, 126);
+        auto b = button(name == "/" ? "home" : "",
+                        name == "/" ? "" : fontMetrics().elidedText(name, Qt::ElideMiddle, budget), dest,
+                        [=, this] {
+                            if (dest == path)
+                                editPath();
+                            else
+                                navigate(dest);
+                        });
+        b->setObjectName(dest == path ? "currentCrumb" : "crumb");
         h->addWidget(b);
     };
     add("/", "/");
     QString current;
+    const int keep = crumbs->width() < 285 ? 1 : 3;
     for (int i = 0; i < parts.size(); ++i) {
         current += "/" + parts[i];
-        if (i < parts.size() - 3) {
-            if (i == parts.size() - 4)
+        if (i < parts.size() - keep) {
+            if (i == parts.size() - keep - 1)
                 add("…", current);
             continue;
         }
-        add(parts[i], current);
+        add(current == "/home" ? "Home" : parts[i], current);
     }
     static_cast<QHBoxLayout *>(h)->addStretch();
 }
@@ -162,6 +172,8 @@ void up() {
     navigate(QDir::cleanPath(path + "/.."));
 }
 void activate() {
+    for (int i = 0; i < tabs->count(); ++i)
+        tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
     auto &t = tab();
     path = t.history[t.pos].path;
     tabs->setTabText(tabs->currentIndex(), labelOf(path).replace("&", "&&"));
@@ -197,10 +209,27 @@ void selectNames(const QStringList &names, bool reveal = false) {
         active()->scrollTo(matches.first().topLeft());
 }
 void counts() {
-    int n = list->selectionModel()->selectedRows().size();
-    info->setText(QString("%1 %2").arg(QLocale().toString(sorted.rowCount()),
-                                       search.isEmpty() ? "items" : "matches") +
-                  (n ? QString("    /    %1 selected").arg(n) : "") + (hidden ? "    /    Hidden on" : ""));
+    const auto indexes = list->selectionModel()->selectedRows();
+    QStringList stats{QLocale().toString(sorted.rowCount()) +
+                      (search.isEmpty() ? sorted.rowCount() == 1 ? " item" : " items" : " matches")};
+    if (!indexes.isEmpty()) {
+        stats << QString("%1 selected").arg(indexes.size());
+        quint64 size = 0;
+        bool regular = false;
+        for (const auto &index : indexes) {
+            const auto &entry = files.rows.at(sorted.mapToSource(index).row());
+            if (entry.kind == 0) {
+                size += entry.size;
+                regular = true;
+            }
+        }
+        if (regular)
+            stats << bytes(size);
+    }
+    if (hidden)
+        stats << "Hidden on";
+    info->setText(stats.join("   ·   "));
+    info->setToolTip(info->text());
 }
 QProcess *job(QStringList args, QByteArray data, Reply success, std::function<void(QString)> failure = {},
               QString program = {}) {
@@ -272,8 +301,6 @@ void load(bool keep = false, int scroll = 0) {
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());
     files.base = path;
-    heading->setText(search.isEmpty() ? fontMetrics().elidedText(labelOf(path), Qt::ElideMiddle, 245)
-                                      : "Search results");
     say("Reading…");
     auto flags = QString(hidden ? "h" : "") + (search.isEmpty() ? "" : "r");
     scanner = job(
@@ -293,8 +320,7 @@ void load(bool keep = false, int scroll = 0) {
             previewDelay.start();
             if (notice->text() == "Reading…")
                 say(files.rows.isEmpty() ? "No items here"
-                                         : (search.isEmpty() ? "Ctrl+K   Ask     ·     F4   Terminal"
-                                                             : "Esc   Exit recursive search"));
+                                         : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
             if (gen == generation)
                 watcher.addPath(path);
         },
@@ -339,91 +365,6 @@ void refreshGit() {
             updateColumns();
         });
 }
-void inspect() {
-    int id = ++previewId;
-    preview->clear();
-    if (pane->isHidden())
-        return;
-    auto ids = list->selectionModel()->selectedRows();
-    pic->clear();
-    details->setToolTip({});
-    pic->show();
-    if (ids.size() != 1) {
-        quint64 total = 0;
-        for (auto i : ids) {
-            auto &e = files.rows.at(sorted.mapToSource(i).row());
-            if (e.kind == 0)
-                total += e.size;
-        }
-        details->setText(ids.isEmpty()
-                             ? "Select a file to inspect"
-                             : QString("%1 items selected\n%2 in files").arg(ids.size()).arg(bytes(total)));
-        return;
-    }
-    auto e = files.rows.at(sorted.mapToSource(ids.first()).row());
-    pic->setPixmap(e.symbol().pixmap(68, 68));
-    auto date = [](quint64 t) {
-        return t ? QDateTime::fromSecsSinceEpoch(t).toString("yyyy-MM-dd HH:mm:ss")
-                 : QString("Unavailable");
-    };
-    details->setText(e.name + "\n\n" + e.type() + (e.kind == 1 ? "" : "     " + bytes(e.size)) +
-                     "\n\nModified    " + date(e.modified) + "\nCreated     " + date(e.created));
-    if (e.kind != 0)
-        return;
-    const bool textPreview = prefs.value("textPreview", true).toBool();
-    const quint64 imageLimit = prefs.value("imageLimit", 32).toUInt() * 1024ULL * 1024;
-    if (!textPreview && !imageLimit)
-        return;
-    QString program;
-    for (const auto &extension : inspectors) {
-        if (extension.extensions.contains(e.ext()) && prefs.value(extension.setting, true).toBool()) {
-            program = extension.program;
-            break;
-        }
-    }
-    const int limit = program.isEmpty() ? 32768 : DocumentView::MaxText;
-    QString full = QDir(path).filePath(e.name);
-    auto worker = new QFutureWatcher<QPair<QImage, QString>>(this);
-    connect(worker, &QFutureWatcherBase::finished, this, [=, this] {
-        worker->deleteLater();
-        if (id != previewId)
-            return;
-        auto [image, text] = worker->result();
-        if (!image.isNull())
-            pic->setPixmap(QPixmap::fromImage(image).scaled(qMax(174, pane->width() - 35), 210,
-                                                            Qt::KeepAspectRatio, Qt::SmoothTransformation));
-        else if (!text.isEmpty()) {
-            if (!program.isEmpty()) {
-                pic->hide();
-                details->setToolTip(details->text().toHtmlEscaped());
-                details->setText(e.name + "   ·   " + bytes(e.size));
-            }
-            preview->present(text, program, e.size > quint64(limit));
-        }
-    });
-    worker->setFuture(
-        QtConcurrent::run([full, e, limit, textPreview, imageLimit]() -> QPair<QImage, QString> {
-            if (e.size < imageLimit &&
-                QStringList{"jpg", "jpeg", "png", "bmp", "gif", "webp"}.contains(e.ext())) {
-                QImageReader r(full);
-                r.setAutoTransform(true);
-                auto size = r.size();
-                if (size.isValid()) {
-                    r.setScaledSize(size.scaled(650, 460, Qt::KeepAspectRatio));
-                    return {r.read(), {}};
-                }
-            }
-            if (!textPreview)
-                return {};
-            QFile f(full);
-            if (!f.open(QIODevice::ReadOnly))
-                return {};
-            auto d = f.read(limit);
-            if (d.contains('\0'))
-                return {};
-            return {{}, QString::fromUtf8(d)};
-        }));
-}
 void closeEvent(QCloseEvent *event) override {
     if (mutation || (other && other->mutation)) {
         say("Wait for the file operation to finish");
@@ -449,11 +390,13 @@ void closeEvent(QCloseEvent *event) override {
         prefs.setValue("session/active", tabs->currentIndex());
     }
     if (other) {
+        other->cancel(other->pdfWorker);
         other->cancel(other->scanner);
         other->cancel(other->gitStatus);
         other->stopLocal();
     }
     prefs.setValue("geometry", saveGeometry());
+    cancel(pdfWorker);
     cancel(scanner);
     cancel(gitStatus);
     stopLocal();

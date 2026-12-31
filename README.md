@@ -50,15 +50,27 @@ The installer preserves the existing folder association. To opt in, first record
 
 ### Grid thumbnails
 
-Press **Ctrl+2** to see image previews. Use **−** and **+** above the grid or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Bloodfile remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
+Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Bloodfile remembers your size. Toggle previews from the size menu or **Settings → Appearance → Show image thumbnails in Grid**.
 
 Visible images load in the background at their original aspect ratio. The grid uses a 48 MiB memory cache and writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
 ### Settings and context menus
 
-Go to **Settings → Appearance → Color theme** to switch between Dark and Light. Saving applies your changes to the current window. New windows use the saved preferences. Adjust row density, icon size, location bar, title, sort order and detail columns. The Git column appears inside a working tree. Created times are unavailable on some filesystems.
+**Graphite Dark** is the default. Choose **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance → Color theme**. System mode follows the Plasma window color in `kdeglobals` and falls back to Qt’s system color scheme. Saving updates the open window and both split panes. New windows use your saved choice.
+
+Drag the empty title bar or the Bloodfile logo to move the window. Double-click to maximize or restore. The path segments open ancestor folders. Click the current folder or press **Ctrl+L** to type a path. The Git branch and grid zoom controls share the status bar with the item count and selection size.
+
+Adjust row density, icon size, location bar, title, sort order and detail columns. The Git column appears inside a working tree. Created times are unavailable on some filesystems.
 
 **Startup & tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
+
+### Inspector
+
+Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy path** copies the full local path. The location button reveals the item in its folder.
+
+- Source and configuration previews include line numbers and syntax highlighting for common formats such as TOML, JSON, Python, C++ and Blood. Text previews read up to 32 KiB. Markdown previews use the bundled extension.
+- PDF previews use the local Poppler utilities. Use the arrows below the page to step through the document. Only the requested page is rendered. Selecting another file cancels the previous request.
+- Use **+** beside **Tags** to add or edit comma-separated labels. Clear the field to remove them. Tags are stored on the file or folder in the Linux `user.xdg.tags` extended attribute. They can travel with a file when copying with metadata preservation. Filesystem support and write access are required.
 
 Use **Word wrap** below the text preview to fit long lines to the inspector width. Clear it to scroll horizontally. The setting applies to plain text, Markdown previews and source, and persists across launches.
 
@@ -122,7 +134,7 @@ See [EXTENSIONS.md](EXTENSIONS.md) for both protocols, runnable examples, limits
 
 #### Markdown inspector
 
-Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. Hover over the filename to see timestamps. The **Extensions → Markdown inspector** checkmark controls automatic previews and is saved across launches.
+Select a Markdown file and press **Space** or **F11** if the inspector is hidden. Use **Preview** and **Source** to switch between formatted text and the original markup. The **Extensions → Markdown inspector** checkmark controls automatic previews and is saved across launches.
 
 The bundled [Blood extension](plugins/markdown/main.blood) renders GitHub-style Markdown, including tables, task lists and fenced code. It recognizes the suffixes in [its manifest](plugins/markdown/markdown.json) case-insensitively. MDX, R Markdown and Quarto are treated as text. Code and raw HTML are never executed. Links are inert and images appear as descriptions. The preview runs locally without an AI provider.
 
@@ -164,7 +176,7 @@ CachyOS on x86-64, Qt 6.12.1, Dolphin 26.12.0, Btrfs, warm cache, seven launches
 
 | Files | Bloodfile median | Dolphin median |
 | ---: | ---: | ---: |
-| 100 | 76.0 ms | 206.2 ms |
-| 10,000 | 88.8 ms | 253.2 ms |
+| 100 | 78.9 ms | 198.1 ms |
+| 10,000 | 93.8 ms | 253.3 ms |
 
 These measurements cover launch through display of the final file count. They do not measure cold disks, in-process navigation, remote mounts, thumbnail completion or file transfer throughput.

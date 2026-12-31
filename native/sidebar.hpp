@@ -314,7 +314,7 @@ void sidebarMenu(QPoint global, Place item) {
 
 void lockSidebar(bool locked) {
     if (locked) {
-        side->setFixedWidth(qBound(180, prefs.value("sidebar/width", 207).toInt(), 380));
+        side->setFixedWidth(qBound(180, prefs.value("sidebar/width", 198).toInt(), 380));
     } else {
         side->setMinimumWidth(180);
         side->setMaximumWidth(380);
@@ -336,7 +336,7 @@ void resizePlaces() {
         return;
     const auto available =
         placeScroll->viewport()->height() - overhead - places->spacing() * (places->count() - 1);
-    const int size = configured ? qBound(16, configured, 48) : qBound(16, available / count - 17, 32);
+    const int size = configured ? qBound(16, configured, 48) : qBound(16, available / count - 17, 23);
     for (int i = 0; i < places->count(); ++i) {
         auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget());
         if (!b || !b->property("folder").isValid())
@@ -402,6 +402,16 @@ void sidebar() {
                 dim(b);
             bind(b, item);
             places->addWidget(b);
+            // Avoid probing free space on network mounts while building the sidebar.
+            if (item.drive() && item.folder == "/") {
+                QStorageInfo disk("/");
+                if (disk.isReady() && disk.bytesTotal() > 0 && disk.bytesAvailable() >= 0) {
+                    auto meter = new StorageMeter(disk.bytesAvailable(), disk.bytesTotal());
+                    if (hiddenItem || hiddenGroup)
+                        dim(meter);
+                    places->addWidget(meter);
+                }
+            }
         }
     };
     QList<Place> defaults{{"Places", "Home", "home", home()}};
