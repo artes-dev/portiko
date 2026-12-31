@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "name": "Git Companion",
+  "commands": [
+    {
+      "id": "permalink",
+      "label": "Copy GitHub permalinks",
+      "icon": "git",
+      "menus": ["context", "tools", "actions"],
+      "repository": true,
+      "when": "files",
+      "result": "clipboard"
+    },
+    {
+      "id": "history",
+      "label": "View Git history…",
+      "icon": "git",
+      "menus": ["context", "tools", "actions"],
+      "repository": true,
+      "result": "text"
+    },
+    {
+      "id": "compare",
+      "label": "Compare Git revisions…",
+      "icon": "git",
+      "menus": ["context", "tools", "actions"],
+      "repository": true,
+      "inputs": [
+        {"id": "from", "label": "From revision", "type": "text", "default": "HEAD~1"},
+        {"id": "to", "label": "To revision", "type": "text", "default": "HEAD"}
+      ],
+      "result": "text"
+    }
+  ]
+}
