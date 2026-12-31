@@ -12,13 +12,16 @@ priv fn run(path: str, argv: Vec<str>, timeout: u64) -> Result<str, str> needs {
     cmd.stdout = .Capture
     cmd.cwd = path.clone()
     cmd.timeout_ns = timeout
-    let out = std.sys.Process.run(cmd) catch {
-        std.sys.Nonzero { output } => {
-            return .Err(if output.stderr.is_empty() { "Command failed: ${cmd.program}" } else { output.stderr.clone() })
-        }
-        std.sys.IoError { .. } => { return .Err("Cannot run ${cmd.program} or operation timed out") }
+    let out = std.sys.run_bytes(cmd, 16777216) catch {
+        std.sys.IoError { .. } => { return .Err("Cannot run ${cmd.program}") }
     }
-    .Ok(out.stdout.clone())
+    if out.truncated { return .Err("Output exceeds 16 MiB. Narrow your selection.") }
+    if out.timed_out { return .Err("Operation timed out") }
+    if out.status != (std.sys.Exit.Code { code: 0 }) {
+        let msg = std.text.from_utf8_lossy(out.stderr)
+        return .Err(if msg.is_empty() { "Command failed: ${cmd.program}" } else { msg })
+    }
+    .Ok(std.text.from_utf8_lossy(out.stdout))
 }
 
 priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {

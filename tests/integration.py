@@ -167,6 +167,9 @@ class WorkerTest(unittest.TestCase):
         raw("commit", "-m", "initial")
         (self.path / "file").write_text("new\n")
         (self.path / "*").touch()
+        raw("branch", "other")
+        self.assertIn("other", git("branches"))
+        self.execute("git", dict(verb="switch", name="other"), True)
         report = json.loads(git("status"))
         self.assertEqual(report["branch"], "topic")
         self.assertEqual(report["changes"], {"file": "M", "*": "??"})
@@ -179,6 +182,10 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("+new", git("staged"))
         git("unstage", ["file"])
         self.assertFalse(git("staged"))
+        (self.path / "*").unlink()
+        (self.path / "file").write_text("old\n")
+        self.execute("git", dict(verb="switch", name="other"))
+        self.assertEqual(json.loads(git("status"))["branch"], "other")
 
     def test_plugins(self):
         (self.path / "notes.txt").write_text("hello")

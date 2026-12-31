@@ -1,4 +1,6 @@
 #include <QtWidgets>
+#include <sys/prctl.h>
+#include <csignal>
 #include <QtConcurrent>
 #include <QtNetwork>
 #include <QSvgRenderer>
@@ -55,14 +57,17 @@ struct Window : QWidget{
  QTimer reload,previewDelay;
  QProcess *scanner=nullptr,*gitStatus=nullptr,*local=nullptr;
  QNetworkAccessManager network;
- int generation=0,previewId=0,busy=0;
+ int generation=0,previewId=0;
  bool hidden=false,mutation=false,thinking=false;
  QStringList selectedAfter;
- QString key,serverSecret;
+ QString key,serverSecret,envKey;
+ QTimer retire;
  quint16 localPort=0;
  QString bin=QCoreApplication::applicationFilePath();
  QString pluginPath=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/plugins";
  Window(QString start){
+    envKey=qEnvironmentVariable("BLOODFILE_API_KEY");qunsetenv("BLOODFILE_API_KEY");
+    retire.setSingleShot(true);connect(&retire,&QTimer::timeout,this,[this]{if(!thinking)stopLocal();});
     network.setProxy(QNetworkProxy::NoProxy);
     setMinimumSize(870,540);resize(1220,780);
     setWindowIcon(icon("logo"));
@@ -89,7 +94,7 @@ struct Window : QWidget{
     strip->addWidget(hiddenBtn=button("eye","","Hidden files  Ctrl+H",[this]{toggleHidden();}));
     hiddenBtn->setCheckable(true);hiddenBtn->setChecked(hidden);
     strip->addWidget(peek=button("panel","","Inspector  F11",[this]{togglePane();}));peek->setCheckable(true);
-    strip->addWidget(button("settings","","Actions and shortcuts  Ctrl+Shift+P",[this]{menu(QCursor::pos());}));
+    strip->addWidget(button("more","","Actions and shortcuts  Ctrl+Shift+P",[this]{menu(mapToGlobal(QPoint(width()-210,49)));}));
     auto tools=row(nullptr,18);tools->setSpacing(3);
     layout->addSpacing(14);layout->addLayout(tools);
     tools->addWidget(back=button("back","","Back  Alt+Left",[this]{travel(-1);}));
@@ -164,6 +169,9 @@ struct Window : QWidget{
     connect(tabs,&QTabBar::currentChanged,this,[this](int n){if(n>=0&&n<pages.size())activate();});
     connect(tabs,&QTabBar::tabCloseRequested,this,&Window::closeTab);
     reload.setSingleShot(true);reload.setInterval(160);
+    connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){
+        if(state==Qt::ApplicationActive&&!path.isEmpty()&&!gitStatus&&!mutation)refreshGit();
+    });
     connect(&watcher,&QFileSystemWatcher::directoryChanged,this,[this]{reload.start();});
     connect(&reload,&QTimer::timeout,this,[this]{if(!mutation)load(true);});
     previewDelay.setSingleShot(true);previewDelay.setInterval(80);

@@ -176,7 +176,7 @@ void load(bool keep=false,int scroll=0){
  ++generation;reload.stop();cancel(scanner);cancel(gitStatus);
  auto gen=generation;
  if(keep)scroll=active()->verticalScrollBar()->value();
- if(!keep){files.replace({});files.git({});branch->hide();list->setColumnHidden(1,true);branchName.clear();}
+ if(!keep){++previewId;files.replace({});inspect();files.git({});branch->hide();list->setColumnHidden(1,true);branchName.clear();}
  if(!watcher.directories().isEmpty())watcher.removePaths(watcher.directories());
  files.base=path;
  heading->setText(search.isEmpty()?fontMetrics().elidedText(labelOf(path),Qt::ElideMiddle,245):"Search results");
@@ -187,7 +187,7 @@ void load(bool keep=false,int scroll=0){
    auto names=selectedAfter.isEmpty()?selection():selectedAfter;selectedAfter.clear();
    bool restoring=keep&&!names.isEmpty();
    files.replace(unpack(data));counts();if(restoring)selectNames(names);
-   active()->verticalScrollBar()->setValue(scroll);
+   active()->verticalScrollBar()->setValue(scroll);previewDelay.start();
    if(notice->text()=="Reading…")say(files.rows.isEmpty()?"No items here":(search.isEmpty()?"Ctrl+K   Ask     ·     F4   Terminal":"Esc   Exit recursive search"));
    if(gen==generation)watcher.addPath(path);
    if(qEnvironmentVariableIsSet("BLOODFILE_TRACE"))qInfo()<<"Listed"<<files.rows.size()<<path;

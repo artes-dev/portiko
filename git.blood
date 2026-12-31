@@ -31,7 +31,9 @@ priv fn status(raw: str, prefix: str) -> State {
         if !path.starts_with(prefix) { continue }
         let parts = path[prefix.len()..].clone().split("/")
         let key = parts[0]
-        let tag = if parts.len() > 1 { "••" } else { code.trim().clone() }
+        let tag = if parts.len() > 1 { "••" }
+            else if code.ends_with(" ") { "+${code.trim()}" }
+            else { code.trim().clone() }
         changes.insert(key.clone(), tag)
     }
     State { branch, changes, summary }
@@ -46,12 +48,22 @@ priv fn git(path: str, a: Action) -> u8 needs { std.sys.Process, std.sys.Stdio }
         "diff" => ["diff", "--no-ext-diff", "--no-textconv", "--no-color"]
         "staged" => ["diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color"]
         "stage" => ["add"]
-        "unstage" => ["restore", "--staged"]
+        "unstage" => ["reset", "-q"]
+        "branches" => ["for-each-ref", "--format=%(refname:short)", "refs/heads/"]
+        "switch" => {
+            if a.name.is_empty() || a.name.starts_with("-") { return error("Choose a local branch") }
+            let check = base.clone()
+            check.push("status")
+            check.push("--porcelain")
+            let .Ok(raw) = run(path, check, 10000000000) else { return error("Cannot inspect working tree") }
+            if !raw.is_empty() { return error("Commit or stash all changes before switching branches.") }
+            ["switch", "--no-guess", "--", a.name.clone()]
+        }
         _ => { return error("Unsupported Git operation") }
     }
     for arg in args { argv.push(arg.clone()) }
     if (a.verb == "stage" || a.verb == "unstage") && a.files.is_empty() { return error("Select items first") }
-    if a.verb != "status" && a.verb != "log" {
+    if ["diff","staged","stage","unstage"].to_vec().contains(a.verb) {
         argv.push("--")
         for name in a.files {
             if !leaf(name) { return error("Invalid Git path") }
@@ -77,7 +89,7 @@ priv fn git(path: str, a: Action) -> u8 needs { std.sys.Process, std.sys.Stdio }
 test "porcelain parsing and renamed paths" {
     let s = status("## main...origin/main [ahead 1]\0R  d/new\0d/old\0?? d/sub/x\0 M d/a b\0", "d/")
     assert s.branch == "main"
-    assert (s.changes.get_cloned("new") ?? "") == "R"
+    assert (s.changes.get_cloned("new") ?? "") == "+R"
     assert (s.changes.get_cloned("a b") ?? "") == "M"
     assert !s.changes.contains("old") && s.changes.contains("sub")
 }

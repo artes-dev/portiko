@@ -119,6 +119,23 @@ void paste(const QMimeData *d,QString dest,bool allowMove){
  if(move&&QMessageBox::question(this,"Move files",QString("Move %1 items here?").arg(names.size()))!=QMessageBox::Yes)return;
  perform(move?"move":"copy",names,{},dest);
 }
+void switchBranch(){
+ if(mutation)return;
+ auto repo=path;
+ job({"--git",repo},json({{"verb","branches"}}),[=,this](QByteArray out){
+    if(path!=repo||mutation)return;
+    auto names=QString::fromUtf8(out).split('\n',Qt::SkipEmptyParts);
+    names.removeAll(branchName);
+    if(names.isEmpty()){say("No other local branches");return;}
+    bool ok=false;
+    auto name=QInputDialog::getItem(this,"Switch Git branch","Choose a local branch (requires a clean worktree)",names,0,false,&ok);
+    if(!ok||name.isEmpty())return;
+    mutation=true;
+    job({"--git",repo},json({{"verb","switch"},{"name",name}}),[this](auto){
+        mutation=false;load(true);
+    },[this](auto msg){mutation=false;problem(msg);});
+ });
+}
 void gitMenu(){
  if(branchName.isEmpty()||!search.isEmpty()){say("Open a Git working tree first");return;}
  QMenu m(this);
@@ -127,11 +144,14 @@ void gitMenu(){
   m.addAction(text,this,[=,this]{
     auto names=selection();
     if(write&&QMessageBox::question(this,"Git",QString("%1 (%2 items, including folder contents)?").arg(text).arg(names.size()))!=QMessageBox::Yes)return;
+    if(write&&mutation)return;
+    if(write)mutation=true;
     job({"--git",path},json({{"verb",verb},{"files",array(names)}}),[=,this](auto out){
-       if(write){refreshGit();say("Index updated");}else display(text,QString::fromUtf8(out));
-    });
+       if(write){mutation=false;refreshGit();say("Index updated");}else display(text,QString::fromUtf8(out));
+    },[=,this](QString msg){if(write)mutation=false;problem(msg);});
   })->setEnabled(!write||!selection().isEmpty());
  };
+ m.addAction("Switch local branch…",this,[this]{switchBranch();});
  item("Recent commits","log");item("Working changes","diff");item("Staged changes","staged");m.addSeparator();
  item("Stage selected","stage");item("Unstage selected","unstage");m.addSeparator();
  m.addAction("Refresh Git",this,[this]{refreshGit();});m.exec(branch->mapToGlobal(QPoint(0,branch->height())));
@@ -146,6 +166,7 @@ void plugins(){
       q.setTextFormat(Qt::PlainText);q.setText("Run "+f.absoluteFilePath()+"?\n\nExtensions run as you and can modify files. This one receives the current folder and selection.");q.setDefaultButton(QMessageBox::Cancel);
       if(q.exec()!=QMessageBox::Yes)return;
       auto proc=job({},json({{"version",1},{"directory",path},{"selection",array(selection())}}),[=,this](auto out){display(f.fileName(),QString::fromUtf8(out));}, {}, f.absoluteFilePath());
+      connect(proc,&QProcess::readyReadStandardOutput,proc,[proc]{if(proc->bytesAvailable()>4*1024*1024)proc->kill();});
       QTimer::singleShot(30000,proc,[proc]{proc->kill();});
     });
  }

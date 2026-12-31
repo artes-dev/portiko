@@ -59,6 +59,7 @@ bool validEndpoint(QUrl u,bool cloud){
  return (u.scheme()=="http"||u.scheme()=="https")&&(u.host()=="localhost"||QHostAddress(u.host()).isLoopback());
 }
 void waitState(bool pending){
+ if(!pending&&local)retire.start(300000);
  thinking=pending;send->setEnabled(!pending);prompt->setReadOnly(pending);
  if(pending)say("Preparing preview…");else say("Ctrl+K   Ask     ·     F4   Terminal");
 }
@@ -70,6 +71,7 @@ void startModel(Fn ready,int retries=120){
     if(!freePort.listen(QHostAddress::LocalHost)){requestFailed("Cannot allocate local port");return;}
     localPort=freePort.serverPort();freePort.close();
     local=new QProcess(this);
+    local->setChildProcessModifier([]{prctl(PR_SET_PDEATHSIG,SIGTERM);});
     serverSecret=QUuid::createUuid().toString(QUuid::Id128);
     auto env=QProcessEnvironment::systemEnvironment();env.remove("BLOODFILE_API_KEY");env.insert("LLAMA_API_KEY",serverSecret);
     local->setProcessEnvironment(env);local->setStandardOutputFile(QProcess::nullDevice());local->setStandardErrorFile(QProcess::nullDevice());
@@ -92,7 +94,7 @@ void complete(QString text,QByteArray instructions,Reply done){
  bool managed=mode()==1,cloud=mode()==3;
  QUrl endpoint(managed?QString("http://127.0.0.1:%1/v1/chat/completions").arg(localPort):prefs.value(cloud?"cloudUrl":"localUrl").toString());
  if(!validEndpoint(endpoint,cloud)){requestFailed("Check the provider URL.");return;}
- auto secret=managed?serverSecret:cloud?(key.isEmpty()?qEnvironmentVariable("BLOODFILE_API_KEY"):key):QString();
+ auto secret=managed?serverSecret:cloud?(key.isEmpty()?envKey:key):QString();
  if(cloud&&secret.isEmpty()){requestFailed("Enter your cloud API key in Settings.");return;}
  QNetworkRequest req(endpoint);req.setTransferTimeout(60000);req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
  req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
