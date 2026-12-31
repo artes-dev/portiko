@@ -185,8 +185,9 @@ void archiveActions(QMenu &m, const QStringList &paths, bool archive) {
         m.addAction(icon("box"), "Extract to…", this, [=, this] {
             launch(ark, QStringList{"--batch", "--dialog", "--destination", folder} + paths, folder);
         });
-    m.addAction(icon("box"), "Compress…", this,
-                [=, this] { launch(ark, QStringList{"--add", "--changetofirstpath"} + paths, folder); });
+    m.addAction(icon("box"), "Compress…", this, [=, this] {
+        launch(ark, QStringList{"--add", "--dialog", "--changetofirstpath"} + paths, folder);
+    });
 }
 void fileContext(QMenu &m, const QStringList &names) {
     const bool one = names.size() == 1, direct = search.isEmpty();
