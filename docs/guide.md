@@ -85,6 +85,23 @@ Press **F11** to show the inspector. Select a single item to see its preview, lo
 
 Use **Word wrap** below the text preview to fit long lines to the inspector width. Clear it to scroll horizontally. The setting applies to plain text, Markdown previews and source, and persists across launches.
 
+### GPU acceleration
+
+In source builds after 0.2.1, open **Configure Portiko → Inspector → GPU acceleration**. Changing this setting reloads the active preview. The Inspector shows **Hardware decoder** when libmpv reports one.
+
+| Mode | What changes |
+| --- | --- |
+| Automatic (video decoding) | The default. libmpv tries a compatible hardware decoder and copies frames back for the regular Qt preview. Unsupported codecs use software decoding. Automatic also stays on the CPU if the Linux [memory pressure metric](https://docs.kernel.org/accounting/psi.html) for full stalls averages at least 10% over ten seconds when the preview opens. This is a Portiko heuristic. |
+| OpenGL video | libmpv renders into a Qt OpenGL framebuffer. Compatible drivers can keep decoded frames on the GPU. With limited driver or Qt support, libmpv can copy frames or decode in software. |
+| OpenGL video, photos and grid | Also uses OpenGL to scale the Inspector photo and draw the grid. Qt can reuse textures while an image is cached. Large grids and higher display scales can use more memory. |
+| Off | Uses software video decoding and regular Qt painting. |
+
+File scanning, sorting and filtering stay on the CPU. The thumbnail workers ask Qt to decode JPEGs at reduced resolution. Audio previews and embedded album art use the regular player. Portiko requests an OpenGL surface only for a selected preview or active grid in an OpenGL mode. The driver or Qt can retain memory after the surface closes.
+
+To recover from a driver problem or compare paths without changing settings, start a new process with `PORTIKO_GPU=off portiko`. The other values are `auto`, `video` and `on`, in the order shown above. An unavailable OpenGL context falls back to the regular Qt view. Offscreen testing uses software.
+
+See the [rendering measurements and reproduction steps](benchmarks/rendering.md) before choosing a mode.
+
 ## Places and drives
 
 Click **Trash** in Places or choose **Go → Trash** to review deleted items. Filter by name or original location, sort by deletion date or size, and press **F5** to refresh. **Restore** returns selected items to their original folders if those folders exist and the names are available.

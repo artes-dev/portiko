@@ -73,6 +73,8 @@ Press **F11** to open the Inspector. Select a recording and click **Play** or th
 - **Video** uses the same controls. Click **Full screen** to expand the picture and press **Esc** to return.
 - **Images** show the original dimensions and available camera settings, including lens, shutter speed and ISO.
 
+In source builds after 0.2.1, **Configure Portiko → Inspector → GPU acceleration** lets you choose hardware video decoding, direct OpenGL rendering, or software playback. [See the rendering benchmarks](docs/benchmarks/rendering.md) for CPU time, preview latency and memory use.
+
 Playback uses libmpv. ExifTool reads camera settings. See [media dependencies](INSTALL.md#requirements-and-storage) for your distribution.
 
 ## Batch rename
