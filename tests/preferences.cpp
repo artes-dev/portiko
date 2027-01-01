@@ -303,10 +303,13 @@ int main(int argc, char **argv) {
         QTimer::singleShot(0, [&] {
             auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
             expect(menu && w.selection().size() == count, "Wrong menu target");
-            bool found = false;
-            for (auto entry : menu->actions())
+            bool found = false, hasManager = false;
+            for (auto entry : menu->actions()) {
                 found |= entry->text().startsWith(action);
+                hasManager |= entry->text().startsWith("Extensions");
+            }
             expect(found, "Missing context action");
+            expect(hasManager == (count == 0), "Extensions manager should appear only on the background");
             menu->close();
         });
         QContextMenuEvent event(QContextMenuEvent::Mouse, pt, w.list->viewport()->mapToGlobal(pt));
@@ -314,6 +317,7 @@ int main(int argc, char **argv) {
     };
     menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Batch Rename");
     menuAt(w.list->visualRect(w.sorted.index(0, 0)).center(), 1, "Open in New Tab");
+    menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 1, "Open With");
     menuAt(QPoint(5, 240), 0, "Create New");
     // Click the icon. The filename itself is the inline rename target.
     auto cell = w.list->visualRect(w.sorted.index(0, 0));

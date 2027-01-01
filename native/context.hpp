@@ -336,8 +336,8 @@ void menu(QPoint point) {
     }
     if (!undo.isEmpty())
         m.addAction("Undo batch rename\tCtrl+Z", this, [this] { undoBatch(); });
-    m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
     if (background) {
+        m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
         m.addAction("Keyboard Shortcuts", this, [this] { keyboardHelp(); });
     }
     m.addSeparator();
