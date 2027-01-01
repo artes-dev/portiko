@@ -533,6 +533,21 @@ void refreshGit() {
             updateColumns();
         });
 }
+void stopPaneWork() {
+    // A closed window can outlive its last visible frame. A directory
+    // change must not restart the scanner after we cancel it.
+    ++generation;
+    ++previewId;
+    reload.stop();
+    previewDelay.stop();
+    if (!watcher.directories().isEmpty())
+        watcher.removePaths(watcher.directories());
+    stopVideo();
+    cancel(photoWorker);
+    cancel(pdfWorker);
+    cancel(scanner);
+    cancel(gitStatus);
+}
 void closeEvent(QCloseEvent *event) override {
     if (mutation || (other && other->mutation)) {
         say("Wait for the file operation to finish");
@@ -557,19 +572,10 @@ void closeEvent(QCloseEvent *event) override {
         prefs.setValue("session/folders", folders);
         prefs.setValue("session/active", tabs->currentIndex());
     }
-    if (other) {
-        other->stopVideo();
-        other->cancel(other->photoWorker);
-        other->cancel(other->pdfWorker);
-        other->cancel(other->scanner);
-        other->cancel(other->gitStatus);
-    }
+    if (other)
+        other->stopPaneWork();
     flushView();
     prefs.setValue("geometry", saveGeometry());
-    stopVideo();
-    cancel(photoWorker);
-    cancel(pdfWorker);
-    cancel(scanner);
-    cancel(gitStatus);
+    stopPaneWork();
     event->accept();
 }

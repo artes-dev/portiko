@@ -229,8 +229,13 @@ static void testStorage(const QString &base) {
     (*chooser)->trigger();
     expect(QTest::qWaitFor([&] { return service.chooserFile == file.fileName(); }, 2500),
            "Open With did not send the selected file to the desktop chooser");
+    w.reload.start();
     w.close();
+    expect(!w.reload.isActive() && w.watcher.directories().isEmpty(),
+           "Closed window can still schedule a directory scan");
+    const auto closedGeneration = w.generation;
     testActivation(service, base);
+    expect(w.generation == closedGeneration && !w.scanner, "Directory change restarted a closed window");
     puts("Native Open With chooser passed");
     puts("KIO URL navigation, stale replies, read-only Trash, hotplug and UDisks mounting passed");
 }
