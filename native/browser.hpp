@@ -392,7 +392,7 @@ QProcess *job(QStringList args, QByteArray data, Reply success, std::function<vo
         if (ok) {
             if (!msg.isEmpty())
                 say(msg);
-            success(out);
+            success(std::move(out));
         } else {
             if (msg.isEmpty())
                 msg = p->errorString();
@@ -560,12 +560,17 @@ void scanFolder(bool keep, int scroll, int gen) {
         {"--scan", path, flags, search}, {},
         [=, this](QByteArray data) {
             scanner = nullptr;
-            if (building && building->splitReply(data))
+            if (building && building->splitReply(data)) {
                 searchIndex = building;
+                QTimer::singleShot(120000, this, [this, weak = std::weak_ptr<SearchIndex>(building)] {
+                    if (searchIndex == weak.lock())
+                        searchIndex.reset();
+                });
+            }
             publishListing(unpack(data), scroll);
-            folderCache().publish(ticket, sorted, data.size());
+            folderCache().publish(ticket, sorted);
             if (network && search.isEmpty())
-                folderCache().rememberPreview(key, sorted, data.size());
+                folderCache().rememberPreview(key, sorted);
             // Keep remote Git metadata traffic out of the critical path.
             if (network && remote.isEmpty())
                 gitDelay.start();

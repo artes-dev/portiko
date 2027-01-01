@@ -209,16 +209,20 @@ priv fn scan(root: str, flags: str, query: str) -> u8 needs { Linux, std.os.Libc
                 continue
             }
         }
+        // Prefixes occur once per folder. 0xff is never a UTF-8 name byte.
+        if indexing {
+            names.push_byte(255)
+            names.push_str(prefix)
+            if !prefix.is_empty() { names.push_byte(47) }
+            names.push_byte(0)
+            if names.len() > 4194304 { indexing = false }
+        }
         for i in 0..entries.len() {
             let e = entries[i]
             if !hidden && e.name.starts_with(".") { continue }
             let folder = e.kind == .Dir
             if recursive && folder { pending.push(std.path.join(prefix, e.name)) }
             if indexing {
-                if !prefix.is_empty() {
-                    names.push_str(prefix)
-                    names.push_str("/")
-                }
                 names.push_str(e.name)
                 names.push_byte(0)
                 if names.len() > 4194304 { indexing = false }

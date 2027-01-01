@@ -132,9 +132,9 @@ struct GridThumbnails : QObject {
                                       (sameSize(-1) || sameSize(1));
             if (!reuse)
                 reuse = std::make_shared<ThumbnailReuse>();
-            const bool disk = persistent && !network;
-            job->setFuture(QtConcurrent::run([file, format, edge, possibleCopy, disk, shared = reuse] {
-                return readThumbnail(file, format, edge, shared.get(), possibleCopy, disk);
+            const auto storage = persistent && !network ? ThumbnailStorage::Deferred : ThumbnailStorage::Memory;
+            job->setFuture(QtConcurrent::run([file, format, edge, possibleCopy, storage, shared = reuse] {
+                return readThumbnail(file, format, edge, shared.get(), possibleCopy, storage);
             }));
         }
     }

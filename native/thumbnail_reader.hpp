@@ -37,11 +37,13 @@ struct ThumbnailReuse {
     }
 };
 
+enum class ThumbnailStorage { Memory, Desktop, Deferred };
+
 // Only ask image codecs for the first frame. Limit input and decoded dimensions
 // independently since a small compressed file can describe a very large image.
 inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
                             ThumbnailReuse *previous = nullptr, bool possibleCopy = false,
-                            bool persistent = false) {
+                            ThumbnailStorage storage = ThumbnailStorage::Memory) {
     int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return {};
@@ -61,7 +63,7 @@ inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
         return image;
     };
     std::optional<DesktopThumbnail> disk;
-    if (persistent) {
+    if (storage != ThumbnailStorage::Memory) {
         disk.emplace(path, edge, st);
         if (auto cached = disk->read(); !cached.isNull())
             return fit(std::move(cached));
@@ -116,7 +118,9 @@ inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
     // Keep high bit-depth inputs within the same display cache budget.
     if (image.depth() > 32)
         image = std::move(image).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    if (disk)
+    if (storage == ThumbnailStorage::Deferred)
+        disk->enqueue(image, original);
+    else if (disk)
         disk->write(image, original);
     image = fit(std::move(image));
     if (previous && !image.isNull()) {

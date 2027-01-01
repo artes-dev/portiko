@@ -68,7 +68,7 @@ void listVirtual(int scroll) {
                 rows.append(line, 0, 0, 0, 4);
             }
             files.replace(std::move(rows));
-            folderCache().rememberPreview(key, sorted, output.size());
+            folderCache().rememberPreview(key, sorted);
             search.clear();
             refilter(filter->text());
             active()->verticalScrollBar()->setValue(scroll);

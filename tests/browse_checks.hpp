@@ -46,7 +46,7 @@ static void testDesktopCache(const QString &root) {
     DesktopThumbnail entry(photo, 96, st);
     expect(entry.file.contains("/normal/") && entry.uri.endsWith("photo%20%231-%C3%A9.png"),
            "Wrong desktop URI");
-    auto read = [&] { return readThumbnail(photo, "png", 96, nullptr, false, true); };
+    auto read = [&] { return readThumbnail(photo, "png", 96, nullptr, false, ThumbnailStorage::Desktop); };
     expect(read().size() == QSize(96, 48), "Incorrect grid thumbnail size");
     auto cached = entry.read();
     expect(cached.size() == QSize(128, 64) && cached.text("Private").isEmpty(),

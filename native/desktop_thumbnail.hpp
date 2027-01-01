@@ -1,5 +1,7 @@
 #pragma once
 #include <sys/stat.h>
+#include <atomic>
+#include <QThreadPool>
 
 // Freedesktop Thumbnail Managing Standard. Only used from decoder workers
 // after opening and validating the source. A cache failure is always a miss.
@@ -65,6 +67,29 @@ struct DesktopThumbnail {
         struct stat st{};
         return !::lstat(name.constData(), &st) && S_ISDIR(st.st_mode) && st.st_uid == ::geteuid() &&
                (st.st_mode & 0077) == 0;
+    }
+    // Decoders can publish immediately. Limit pending pixels and writers
+    // independently, dropping optional cache writes during rapid scrolling.
+    void enqueue(const QImage &image, QSize original) const {
+        if (!side || image.isNull())
+            return;
+        struct Writers : QThreadPool {
+            Writers() {
+                setMaxThreadCount(2);
+                setExpiryTimeout(1500);
+            }
+        };
+        static Writers writers;
+        static std::atomic<qsizetype> queued{0};
+        const auto size = image.sizeInBytes();
+        if (queued.fetch_add(size) + size > 4 * 1024 * 1024) {
+            queued -= size;
+            return;
+        }
+        writers.start([entry = *this, image, original, size] {
+            entry.write(image, original);
+            queued -= size;
+        });
     }
     void write(const QImage &image, QSize original) const {
         if (!side || image.isNull() || !QDir().mkpath(QFileInfo(root).path()) || !privateDirectory(root) ||

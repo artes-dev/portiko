@@ -165,6 +165,9 @@ class DirectoryRows {
         QVector<quint32> values;
 
       public:
+        qsizetype storageBytes() const {
+            return blocks.capacity() * sizeof(Block) + values.capacity() * sizeof(quint32);
+        }
         void append(qsizetype row, quint32 value) {
             const int index = row % blockSize;
             if (!index) {
@@ -247,6 +250,12 @@ class DirectoryRows {
     }
 
   public:
+    qsizetype storageBytes() const {
+        return records.storageBytes() + sizes.storageBytes() + modifications.storageBytes() +
+               creations.storageBytes() + wide.capacity() * sizeof(Wide) + masks.capacity() * sizeof(quint32) +
+               ascii.capacity() + names.capacity() * sizeof(QChar) +
+               (common ? common->prefix.capacity() + common->suffix.capacity() : 0);
+    }
     // Do this once at publication, after the scan has established the
     // final width. Variable-width names and Unicode keep direct slices.
     bool packNames() {

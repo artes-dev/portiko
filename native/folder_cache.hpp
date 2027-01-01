@@ -111,18 +111,19 @@ struct FolderCache {
                 erase(current);
         }
     }
-    void rememberPreview(const QString &key, const Filter &filter, qsizetype bytes) {
+    void rememberPreview(const QString &key, const Filter &filter) {
         forgetPreview(key);
-        publish(insert(key, -1), filter, bytes);
+        publish(insert(key, -1), filter);
     }
-    void publish(quint64 ticket, const Filter &filter, qsizetype bytes) {
+    void publish(quint64 ticket, const Filter &filter) {
         if (!ticket)
             return;
         drain();
         for (auto it = recent.begin(); it != recent.end(); ++it) {
             if (it->ticket != ticket)
                 continue;
-            const auto cost = 512 + 2 * bytes + 32 * filter.files.rowCount();
+            const qsizetype cost =
+                1024 + filter.files.rows.storageBytes() + filter.order.capacity() * sizeof(int);
             if (cost > budget) {
                 erase(it);
                 return;

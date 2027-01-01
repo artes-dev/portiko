@@ -10,6 +10,7 @@ struct SearchIndex {
     const bool hidden;
     QElapsedTimer age;
     QByteArray paths, basenames;
+    QVector<QPair<qsizetype, QByteArray>> folders;
     SearchIndex(QString path, bool dots) : root(std::move(path)), hidden(dots) { age.start(); }
     ~SearchIndex() {
         if (fd >= 0)
@@ -18,12 +19,6 @@ struct SearchIndex {
     bool valid() const {
         pollfd item{fd, POLLIN, 0};
         return fd >= 0 && age.elapsed() < 120000 && ::poll(&item, 1, 0) == 0;
-    }
-    static QByteArray lower(QByteArray value) {
-        for (auto &c : value)
-            if (c >= 'A' && c <= 'Z')
-                c += 'a' - 'A';
-        return value;
     }
     bool splitReply(QByteArray &data) {
         if (data.size() < 9)
@@ -34,17 +29,23 @@ struct SearchIndex {
         const auto end = data.size() - 9 - qsizetype(size);
         if (uchar(data[end]) != 255)
             return false;
-        const bool complete = size && size <= 4194304 && data[data.size() - 9] == '\0' && valid();
+        bool complete = size && size <= 4194304 && uchar(data.at(end + 1)) == 255 &&
+                        data.at(data.size() - 9) == '\0' && valid();
         if (complete) {
             paths = data.mid(end + 1, size);
-            basenames = lower(paths);
-            qsizetype start = 0;
-            for (qsizetype i = 0; i < basenames.size(); ++i) {
-                if (basenames.at(i) == '/')
-                    memset(basenames.data() + start, 0, i + 1 - start);
-                else if (basenames.at(i) != '\0')
-                    continue;
-                start = i + 1;
+            // QByteArray uses ASCII case folding, matching the worker.
+            basenames = paths.toLower();
+            for (qsizetype offset = 0; offset < paths.size();) {
+                auto start = paths.indexOf(char(255), offset);
+                if (start < 0)
+                    break;
+                offset = paths.indexOf('\0', start) + 1;
+                if (offset <= start + 1 || folders.size() >= 2048) {
+                    complete = false;
+                    break;
+                }
+                folders.append({offset, paths.mid(start + 1, offset - start - 2)});
+                memset(basenames.data() + start, 0, offset - start);
             }
         }
         data.truncate(end);
@@ -64,22 +65,27 @@ struct SearchIndex {
     // Match only basenames, just like scan.blood. Re-read metadata only
     // for actual hits, never trust a cached size or timestamp.
     std::optional<DirectoryRows> find(const QString &query, const std::atomic_bool &cancel) const {
-        const auto needle = lower(query.toUtf8());
+        const auto needle = query.toUtf8().toLower();
         if (needle.isEmpty() || needle.contains('\0') || !valid())
             return {};
-        QByteArrayMatcher matcher(needle);
+        qsizetype folder = 0;
         DirectoryRows rows;
         const auto base = QFile::encodeName(root) + '/';
         for (qsizetype offset = 0; offset < basenames.size();) {
-            const auto pos = matcher.indexIn(basenames, offset);
-            if (pos < 0)
+            const auto *found = static_cast<const char *>(::memmem(basenames.constData() + offset,
+                                                                   basenames.size() - offset,
+                                                                   needle.constData(), needle.size()));
+            if (!found)
                 break;
+            const auto pos = found - basenames.constData();
+            while (folder + 1 < folders.size() && folders[folder + 1].first <= pos)
+                ++folder;
             const auto start = pos == 0 ? 0 : paths.lastIndexOf('\0', pos - 1) + 1;
             const auto end = paths.indexOf('\0', pos);
             if (end < 0 || cancel.load() || rows.size() >= 49999)
                 return {};
-            auto name = QByteArrayView(paths).sliced(start, end - start);
-            if (!append(rows, base + name.toByteArray(), name))
+            auto name = folders[folder].second + paths.mid(start, end - start);
+            if (!append(rows, base + name, name))
                 return {};
             offset = end + 1;
         }
@@ -112,7 +118,7 @@ inline DirectoryRows preview(const QString &exe, const QString &root, const QStr
         return rows;
     }
     const auto base = QFile::encodeName(root == "/" ? root : root + "/");
-    const auto needle = SearchIndex::lower(query.toUtf8());
+    const auto needle = query.toUtf8().toLower();
     QSet<QByteArray> seen;
     for (auto path : p.readAllStandardOutput().split('\n')) {
         if (!path.startsWith(base) || path.contains('\0') || seen.contains(path))
@@ -121,7 +127,7 @@ inline DirectoryRows preview(const QString &exe, const QString &root, const QStr
         if (name.startsWith('/') || name.endsWith('/') || name.contains("//") ||
             name.split('/').contains("..") || name.split('/').contains(".") ||
             (!hidden && (name.startsWith('.') || name.contains("/."))) ||
-            !SearchIndex::lower(name.mid(name.lastIndexOf('/') + 1)).contains(needle))
+            !name.mid(name.lastIndexOf('/') + 1).toLower().contains(needle))
             continue;
         const auto folder = QFileInfo(QFile::decodeName(path)).absolutePath();
         if (QFileInfo(folder).canonicalFilePath() != folder)
