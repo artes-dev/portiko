@@ -101,6 +101,22 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Performance
 
+### Returning to folders and photos
+
+In [six paired rounds](docs/benchmarks/workflows/README.md) comparing two standard KDE builds, Portiko restored a 25,000-file folder in **0.50 ms** and loaded the first 16 thumbnails on a repeat launch in **5.72 ms**. The table measures time until the application has the rows or images ready. Display refresh adds latency.
+
+| Workload | Before | With caching |
+| --- | ---: | ---: |
+| Revisit 25,000 files | 14.68 ms | 0.50 ms |
+| Repeat a filename search with a different term | 5.88 ms | 2.40 ms |
+| Return to a WebDAV mount, first rows | 8.38 ms | 0.73 ms |
+| Return to a WebDAV mount, full refresh | 8.39 ms | 7.44 ms |
+| Open the photo grid on a repeat launch | 27.83 ms | 5.72 ms |
+
+Building the index raised first-search time from 5.75 to 12.15 ms. With an empty thumbnail cache, the first page took 32.11 ms instead of 27.51 ms and scrolling used 34.4% more CPU time. On the repeat launch, scrolling used 70.1% less CPU time. The network test used a local WebDAV server via rclone. [All timings, including startup and scrolling](docs/benchmarks/workflows/results.md) · [Cache settings and search behavior](docs/guide.md#revisiting-folders-and-searching)
+
+### Earlier KDE improvements
+
 In [20 paired trials](docs/benchmarks/kde/stream/README.md), opening a folder with 10,000 visible files from an existing window took **9.09 ms**, down from **15.40 ms** on the earlier KDE build. Typing a letter into the focused filter showed 100 matches and their count in **2.79 ms**, down from **4.78 ms**. A [separate test](docs/benchmarks/kde/focus/README.md#ctrlf-and-first-key-in-ms) included the Ctrl+F shortcut.
 
 Six of ten desktop tasks cut median time to display filenames and counts by at least 30%. Back improved 29.3%, showing hidden files improved 27.7%, and startup improved 4.9% with 100 files and 13.0% with 10,000.

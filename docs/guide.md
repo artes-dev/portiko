@@ -33,6 +33,16 @@
 | Shift+F10 | Context menu for the selection |
 | Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
 
+## Revisiting folders and searching
+
+Back, Forward and tab switches can restore a local folder immediately. Portiko shares up to 12 recent listings across its panes and limits their storage to 8 MiB. A listing expires after one minute. Linux filesystem notifications invalidate it sooner when a name, file or permission changes. If Portiko cannot watch the folder, it reads it again. **F5** always requests a fresh listing.
+
+Use **Ctrl+F** to filter the current view, then **Enter** to find matching filenames in subfolders. **Esc** returns to the folder. Search matches part of a filename and ignores ASCII case. It follows the hidden-files setting and skips traversal through directory symlinks. A search can return up to 50,000 items.
+
+- If KDE Baloo is enabled and `baloosearch6` is available, simple searches can show verified matches while the full search runs. The final listing includes files outside Baloo's database. Portiko leaves the system indexing settings alone.
+- During the first local search, the Blood worker collects filenames as it walks the tree. Later queries in the same pane can reuse them for up to two minutes and read current metadata for matching files. Leaving the folder, changing hidden-file visibility or receiving filesystem events invalidates the index.
+- The index stays in memory. If it exceeds 2,048 watched folders or 4 MiB of encoded names, if a folder is inaccessible, or if the system runs out of watches, Portiko finishes the search without saving the index. Searching a network location uses the regular worker.
+
 ## Drag and drop
 
 In Details or Grid, drag files or folders onto a folder. Release when the destination is highlighted and choose **Move Here**, **Copy Here** or **Cancel**. In split view (**F3**), drop on empty space in the other pane to use its current folder.
@@ -51,7 +61,11 @@ Double-click the name to open the item. If you use single-click opening, click t
 
 Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar or click the pixel value to pick a size from 32 to 256 px. You can also hold Ctrl and scroll. Portiko remembers your size. Toggle previews from the size menu or **Configure Portiko → Appearance → Show image thumbnails in Grid**.
 
-Visible images load in the background at their original aspect ratio. The grid sizes its in-memory cache to the viewport and display scale, with up to 4 MiB extra for scrolling. Switching to details or changing folders clears the cache. Portiko writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
+Visible images load in the background at their original aspect ratio. The grid sizes its in-memory cache to the viewport and display scale, with up to 4 MiB extra for scrolling. Switching to details or changing folders clears that memory cache. Portiko shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
+
+By default, local grid previews also use the [freedesktop thumbnail cache](https://specifications.freedesktop.org/thumbnail/latest-single/). The desktop can reuse these PNGs after Portiko exits. Each thumbnail includes the source URI and modification time. Portiko checks that it can still open the original before using a cached image. It skips this disk cache for KIO and detected network or FUSE mounts.
+
+To keep new previews in memory only, turn off **Configure Portiko → Appearance → Use the desktop thumbnail cache for local images**. This leaves existing files in `$XDG_CACHE_HOME/thumbnails` (usually `~/.cache/thumbnails`) alone because other applications share that directory.
 
 The standard desktop grid can reuse a decoded thumbnail for hard links and identical copies. When neighboring PNG or JPEG files have the same size and are at most 512 KiB, Portiko can compare their contents. It keeps at most one encoded image per grid for that comparison. It only shares the thumbnail when every byte, the image format and the requested thumbnail size match.
 
@@ -122,6 +136,8 @@ Right-click a place, pinned folder or drive to open it in a new tab, window or s
 ### Network folders and KIO
 
 Portiko supports KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
+
+For a mounted share, Portiko requests a small first batch before fetching more metadata in parallel. When you return within 30 seconds, you may see the previous results with **Refreshing…** while Portiko reads the share again. Portiko always checks the server on a revisit, subject to the mount's own caching. Press **F5** for a fresh listing if a change on another computer hasn't appeared. On mounted paths the automatic Git check waits for the listing to finish.
 
 Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
 
@@ -263,6 +279,8 @@ These runs used 38 Page Down presses in the image grid. The current script moves
 Shared libraries, theme, scale, window size and image contents affect these numbers. The largest change comes from sizing the thumbnail cache to the window and discarding it when you leave grid view.
 
 ## Desktop benchmarks
+
+The [workflow comparison](benchmarks/workflows/README.md) covers fresh launches, revisits, repeat searches, a 1,000-image grid, sustained scrolling and a local WebDAV server mounted with rclone. It includes steps to compare two commits with generated files.
 
 [Chart](benchmarks/desktop.svg) · [Medians and ranges](benchmarks/results.md) · [Raw timings](benchmarks/samples.csv) · [Environment](benchmarks/environment.json)
 

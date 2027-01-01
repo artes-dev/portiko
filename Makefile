@@ -49,6 +49,7 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/scroll
 	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/names
 	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/stream
+	python3 scripts/benchmark_workflow_report.py --check --guard docs/benchmarks/workflows/runs.json
 	python3 tests/benchmark_targets.py
 	python3 tests/integration.py
 	python3 tests/context.py
