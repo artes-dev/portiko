@@ -11,7 +11,21 @@ static void testMedia(const QString &base) {
     expect(photoInfo("broken").isEmpty(), "Invalid EXIF output accepted");
     const bool ffmpeg = !QStandardPaths::findExecutable("ffmpeg").isEmpty();
     const QString clip = "Clip #1.MP4";
+    const QString track = "Rain #1.FLAC";
     if (ffmpeg) {
+        expect(QProcess::execute("ffmpeg", {"-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                                            "anullsrc=r=48000:cl=stereo", "-t", "5", "-metadata",
+                                            "title=Rain", "-metadata", "artist=Field Sessions", "-metadata",
+                                            "album=Daybreak", dir.filePath(track)}) == 0,
+               "Cannot create audio fixture");
+        auto cover = QImage(96, 96, QImage::Format_RGB32);
+        cover.fill(Qt::green);
+        expect(cover.save(dir.filePath("art.png")), "Cannot save artwork");
+        expect(QProcess::execute("ffmpeg",
+                                 {"-nostdin", "-loglevel", "error", "-i", dir.filePath(track), "-i",
+                                  dir.filePath("art.png"), "-map", "0:a", "-map", "1:v", "-c", "copy",
+                                  "-disposition:v", "attached_pic", dir.filePath("covered.flac")}) == 0,
+               "Cannot attach album art");
         expect(
             QProcess::execute(
                 "ffmpeg",
@@ -50,22 +64,57 @@ static void testMedia(const QString &base) {
     expect(QTest::qWaitFor([&] { return has("Dimensions", "2048 × 1152 px") && !w.paper->isVisible(); }),
            "Image header inspection ignored the preview size limit");
     select("broken.mov");
-    expect(QTest::qWaitFor([&] { return w.video && w.video->failed && w.video->status->isVisible(); }) &&
+    expect(QTest::qWaitFor(
+               [&] { return w.playback && w.playback->failed && w.playback->status->isVisible(); }) &&
                w.mediaFields->isHidden(),
            "Corrupt video retained previous image data");
     select("file2.md");
-    expect(!w.video, "Video survived selection change");
+    expect(!w.playback, "Video survived selection change");
     if (!ffmpeg) {
         qWarning("ffmpeg absent, skipping playback tests");
         return;
     }
+    select(track);
+    expect(QTest::qWaitFor([&] {
+               return w.playback && w.playback->timeline->isEnabled() && has("Artist", "Field Sessions") &&
+                      has("Audio", "FLAC · stereo · 48 kHz");
+           }),
+           "Audio preview or metadata missing");
+    auto audio = w.playback;
+    expect(audio->paused && audio->canvas->audioLabel == "Rain" && audio->expand->isHidden() &&
+               audio->volume->isVisible() && has("Album", "Daybreak") && has("Duration", "00:05"),
+           "Incorrect audio controls or tags");
+    audio->mute->click();
+    expect(audio->mute->isChecked(), "Mute failed");
+    audio->volume->setValue(30);
+    expect(!audio->mute->isChecked(), "Volume did not unmute");
+    audio->play->click();
+    expect(QTest::qWaitFor([&] { return !audio->paused && audio->position > 0.15; }), "Audio did not play");
+    audio->canvas->click();
+    expect(QTest::qWaitFor([&] { return audio->paused; }), "Audio did not pause");
+    audio->timeline->setValue(5000);
+    expect(QTest::qWaitFor([&] { return audio->paused && std::abs(audio->position - 2.5) < 0.15; }),
+           "Audio seek failed");
+    audio->play->click();
+    QPointer<MediaPreview> previous(audio);
+    select("covered.flac");
+    expect(!previous, "Changing tracks did not stop playback");
+    expect(QTest::qWaitFor([&] {
+               if (!w.playback || !w.playback->canvas->isVisible() || w.playback->canvas->frame.isNull())
+                   return false;
+               auto frame = w.playback->canvas->frame;
+               return frame.pixelColor(frame.rect().center()).green() > 220;
+           }) &&
+               w.playback->expand->isHidden() && !has("Dimensions", "96 × 96 px"),
+           "Album art missing or treated as video");
     select(clip);
     expect(QTest::qWaitFor([&] {
-               return w.video && w.video->timeline->isEnabled() && !w.video->canvas->frame.isNull() &&
-                      has("Frame rate", "12 fps") && has("Title", "Motion test");
+               return w.playback && w.playback->timeline->isEnabled() &&
+                      !w.playback->canvas->frame.isNull() && has("Frame rate", "12 fps") &&
+                      has("Title", "Motion test");
            }),
            "Video did not load");
-    auto v = w.video;
+    auto v = w.playback;
     expect(v->paused && v->position == 0 && has("Duration", "00:05") && has("Dimensions", "320 × 180 px") &&
                v->mute->isHidden(),
            "Video should start paused with correct metadata");
@@ -87,7 +136,7 @@ static void testMedia(const QString &base) {
     expect(QTest::qWaitFor([&] { return v->paused && v->position > 1 && v->position < 1.5; }),
            "Drag to seek failed");
     w.inspect();
-    expect(w.video == v && v->position > 1, "Refreshing a selected video reset playback");
+    expect(w.playback == v && v->position > 1, "Refreshing a selected video reset playback");
     v->expand->click();
     expect(QTest::qWaitFor([&] {
                return v->fullscreen && v->fullscreen->isActiveWindow() && v->fullscreen->isFullScreen() &&
@@ -104,13 +153,13 @@ static void testMedia(const QString &base) {
     v->play->click();
     expect(QTest::qWaitFor([&] { return !v->ended && !v->paused && v->position < 1; }), "Replay failed");
     w.togglePane();
-    expect(!w.video && w.mediaFields->isHidden(), "Hiding the inspector kept playback running");
+    expect(!w.playback && w.mediaFields->isHidden(), "Hiding the inspector kept playback running");
     w.togglePane();
     select("portrait.mov");
     expect(QTest::qWaitFor([&] {
-               if (!w.video || !has("Dimensions", "180 × 320 px") || !w.video->canvas->isVisible())
+               if (!w.playback || !has("Dimensions", "180 × 320 px") || !w.playback->canvas->isVisible())
                    return false;
-               auto frame = w.video->canvas->grab().toImage();
+               auto frame = w.playback->canvas->grab().toImage();
                int x = frame.width() / 2;
                auto top = frame.pixelColor(x, frame.height() / 6);
                auto bottom = frame.pixelColor(x, frame.height() * 5 / 6);
@@ -123,8 +172,10 @@ static void testMedia(const QString &base) {
         w.inspect();
     }
     select("file2.md");
-    expect(QTest::qWaitFor([&] { return w.preview->isVisible() && w.mediaFields->isHidden() && !w.video; }),
-           "Stale video after a rapid selection change");
+    expect(
+        QTest::qWaitFor([&] { return w.preview->isVisible() && w.mediaFields->isHidden() && !w.playback; }),
+        "Stale video after a rapid selection change");
     w.close();
-    qInfo("Image metadata, video playback, seeking, full screen and media cleanup passed");
+    qInfo("Image metadata, audio playback, album art, video playback, seeking, full screen and media "
+          "cleanup passed");
 }

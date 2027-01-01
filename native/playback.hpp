@@ -3,7 +3,7 @@
 #include <mpv/client.h>
 #include <mpv/render.h>
 
-// Load the decoder and its dependencies on first video selection, never on
+// Load the decoder and its dependencies on first media selection, never on
 // directory listing, thumbnail generation or text/image inspection.
 struct Mpv {
     QLibrary lib{"mpv", 2};
@@ -51,7 +51,7 @@ struct Mpv {
         return instance;
     }
     using Handle = std::shared_ptr<mpv_handle>;
-    static Handle make() {
+    static Handle make(bool audioFile) {
         const auto &mpv = api();
         if (!mpv.available)
             return {};
@@ -89,6 +89,13 @@ struct Mpv {
             if (mpv.set_option_string(handle.get(), pair[0], pair[1]) < 0)
                 return {};
         mpv.set_option_string(handle.get(), "autoload-files", "no");
+#ifdef PORTIKO_TEST_NULL_AUDIO
+        // The headless test build uses mpv's clocked output instead of a physical sound card.
+        mpv.set_option_string(handle.get(), "ao", "null");
+#endif
+        // Only accept artwork inside this file, never scan the folder for covers.
+        if (audioFile && mpv.set_option_string(handle.get(), "cover-art-auto", "no") >= 0)
+            mpv.set_option_string(handle.get(), "audio-display", "embedded-first");
         if (mpv.initialize(handle.get()) < 0)
             return {};
         return handle;
@@ -102,13 +109,14 @@ inline QString playTime(double seconds) {
            digits(t % 60);
 }
 
-struct VideoCanvas : QAbstractButton {
+struct MediaCanvas : QAbstractButton {
     mpv_render_context *render = nullptr;
     QImage frame;
     QSize aspect;
+    QString audioLabel;
     int rotation = 0;
     bool dirty = false;
-    VideoCanvas() {
+    MediaCanvas() {
         setObjectName("videoCanvas");
         setAccessibleName("Play or pause video");
         setFocusPolicy(Qt::TabFocus);
@@ -118,6 +126,23 @@ struct VideoCanvas : QAbstractButton {
     }
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
+        if (!audioLabel.isEmpty()) {
+            const int side = qBound(40, height() / 3, 80);
+            auto center = rect().center() - QPoint(0, fontMetrics().height());
+            painter.setRenderHint(QPainter::Antialiasing);
+            auto color = palette().highlight().color();
+            color.setAlpha(isDown() ? 85 : 45);
+            painter.setBrush(color);
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(center, side / 2, side / 2);
+            ::icon("music", accent)
+                .paint(&painter, QRect(center.x() - side / 4, center.y() - side / 4, side / 2, side / 2));
+            painter.setPen(palette().windowText().color());
+            painter.drawText(QRect(0, center.y() + side / 2 + 8, width(), fontMetrics().height()),
+                             Qt::AlignCenter,
+                             fontMetrics().elidedText(audioLabel, Qt::ElideMiddle, width() - 12));
+            return;
+        }
         if (!render || !isEnabled()) {
             painter.fillRect(rect(), Qt::black);
             return;
@@ -167,8 +192,8 @@ struct VideoCanvas : QAbstractButton {
     }
 };
 
-struct VideoTimeline : QSlider {
-    VideoTimeline() : QSlider(Qt::Horizontal) {
+struct MediaTimeline : QSlider {
+    MediaTimeline() : QSlider(Qt::Horizontal) {
         setRange(0, 10000);
         setAccessibleName("Seek video");
         setObjectName("videoPosition");
@@ -204,9 +229,9 @@ struct VideoTimeline : QSlider {
 
 // One player belongs to one selected file. No decoder callbacks retain a
 // Window, and all interaction with widgets takes place on the GUI thread.
-struct VideoPreview : QWidget {
-    VideoCanvas *canvas = new VideoCanvas;
-    VideoTimeline *timeline = new VideoTimeline;
+struct MediaPreview : QWidget {
+    MediaCanvas *canvas = new MediaCanvas;
+    MediaTimeline *timeline = new MediaTimeline;
     QLabel *clock = label("00:00 / 00:00");
     QLabel *status = label("Loading video…");
     QToolButton *play = new QToolButton, *mute = new QToolButton, *expand = new QToolButton;
@@ -215,6 +240,7 @@ struct VideoPreview : QWidget {
     QDialog *fullscreen = nullptr;
     MediaFields *fields;
     const QString file;
+    const bool audioFile;
     const quint64 bytes, modified;
     Mpv::Handle player;
     QMap<QString, QString> metadata;
@@ -227,8 +253,15 @@ struct VideoPreview : QWidget {
         button->setToolTip(hint);
         button->setAccessibleName(hint);
     }
-    VideoPreview(QWidget *parent, MediaFields *info, const QString &path, const Entry &entry)
-        : QWidget(parent), fields(info), file(path), bytes(entry.size), modified(entry.modified) {
+    MediaPreview(QWidget *parent, MediaFields *info, const QString &path, const Entry &entry)
+        : QWidget(parent), fields(info), file(path), audioFile(audioFormats().contains(entry.ext())),
+          bytes(entry.size), modified(entry.modified) {
+        if (audioFile) {
+            canvas->setAccessibleName("Play or pause audio");
+            timeline->setAccessibleName("Seek audio");
+            status->setText("Loading audio…");
+            expand->hide();
+        }
         column(this)->addWidget(panel);
         auto layout = column(panel);
         layout->setSpacing(2);
@@ -248,7 +281,7 @@ struct VideoPreview : QWidget {
         mute->setCheckable(true);
         volume->setRange(0, 100);
         volume->setValue(100);
-        volume->setAccessibleName("Video volume");
+        volume->setAccessibleName("Volume");
         volume->setMinimumWidth(20);
         volume->setMaximumWidth(88);
         volume->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -287,15 +320,15 @@ struct VideoPreview : QWidget {
                 return;
             player = startup->result();
             if (!player) {
-                fail("Video preview unavailable. Install libmpv to enable playback.");
+                fail("Media preview unavailable. Install libmpv to enable playback.");
                 return;
             }
             start();
         });
-        startup->setFuture(QtConcurrent::run(Mpv::make));
+        startup->setFuture(QtConcurrent::run(Mpv::make, audioFile));
         QTimer::singleShot(12000, this, [this] {
             if (!play->isEnabled() && !failed)
-                fail(loaded ? "No playable video track found." : "Video preview timed out.");
+                fail(loaded ? "No playable media track found." : "Media preview timed out.");
         });
     }
 
@@ -340,10 +373,26 @@ struct VideoPreview : QWidget {
         }
         mpv.render_context_set_update_callback(canvas->render, wake, this);
         mpv.set_wakeup_callback(player.get(), wake, this);
-        for (auto name : {"duration", "time-pos", "pause", "eof-reached", "seekable", "width", "height",
-                          "video-format", "container-fps", "current-tracks/video/demux-rotation",
-                          "audio-codec-name", "audio-params/samplerate", "audio-params/hr-channels",
-                          "video-params/aspect", "metadata/by-key/title", "metadata/by-key/creation_time"})
+        for (auto name : {"duration",
+                          "time-pos",
+                          "pause",
+                          "eof-reached",
+                          "seekable",
+                          "width",
+                          "height",
+                          "video-format",
+                          "container-fps",
+                          "current-tracks/video/demux-rotation",
+                          "audio-codec-name",
+                          "audio-params/samplerate",
+                          "audio-params/hr-channels",
+                          "video-params/aspect",
+                          "metadata/by-key/title",
+                          "metadata/by-key/creation_time",
+                          "metadata/by-key/artist",
+                          "metadata/by-key/album",
+                          "metadata/by-key/date",
+                          "metadata/by-key/genre"})
             mpv.observe_property(player.get(), 0, name, MPV_FORMAT_STRING);
         command("loadfile", QFile::encodeName(file));
     }
@@ -388,10 +437,10 @@ struct VideoPreview : QWidget {
         }
         player.reset();
     }
-    ~VideoPreview() override { release(); }
+    ~MediaPreview() override { release(); }
 
     static void wake(void *context) {
-        auto self = static_cast<VideoPreview *>(context);
+        auto self = static_cast<MediaPreview *>(context);
         QMetaObject::invokeMethod(self, [self] { self->poll(); }, Qt::QueuedConnection);
     }
     void poll() {
@@ -405,7 +454,9 @@ struct VideoPreview : QWidget {
                 break;
             if (ev->event_id == MPV_EVENT_SHUTDOWN || ev->event_id == MPV_EVENT_END_FILE ||
                 (ev->event_id == MPV_EVENT_COMMAND_REPLY && ev->error < 0 && !loaded)) {
-                fail("Cannot preview this video. It may be damaged or use an unsupported codec.");
+                fail(audioFile
+                         ? "Cannot play this audio. Check the file, codec and audio output."
+                         : "Cannot preview this video. It may be damaged or use an unsupported codec.");
                 return;
             }
             if (ev->event_id == MPV_EVENT_FILE_LOADED) {
@@ -448,8 +499,14 @@ struct VideoPreview : QWidget {
     void updateInfo() {
         duration = metadata.value("duration").toDouble();
         int w = metadata.value("width").toInt(), h = metadata.value("height").toInt();
-        if (w <= 0 || h <= 0)
+        const auto audio = metadata.value("audio-codec-name").toUpper();
+        const auto title = metadata.value("metadata/by-key/title");
+        if (audioFile ? audio.isEmpty() : (w <= 0 || h <= 0))
             return;
+        if (audioFile && (w <= 0 || h <= 0))
+            canvas->audioLabel = title.isEmpty() ? QFileInfo(file).completeBaseName() : title;
+        else
+            canvas->audioLabel.clear();
         // Aspect accounts for non-square pixels. The file details below
         // still report the real pixel count, with the camera rotation applied.
         const auto ratio = metadata.value("video-params/aspect").toDouble();
@@ -464,27 +521,42 @@ struct VideoPreview : QWidget {
         canvas->setEnabled(true);
         canvas->show();
         play->setEnabled(true);
-        expand->setEnabled(true);
+        expand->setEnabled(!audioFile);
         timeline->setEnabled(duration > 0 && metadata.value("seekable") == "yes");
-        MediaInfo result{{"Dimensions", pixelSize({w, h})}};
+        MediaInfo result;
+        if (audioFile) {
+            auto tag = [&](QString label, QString key) {
+                auto value = metadata.value("metadata/by-key/" + key);
+                if (!value.isEmpty())
+                    result.append({label, value});
+            };
+            tag("Title", "title");
+            tag("Artist", "artist");
+            tag("Album", "album");
+            tag("Date", "date");
+            tag("Genre", "genre");
+        } else {
+            result.append({"Dimensions", pixelSize({w, h})});
+        }
         if (duration > 0)
             result.append({"Duration", playTime(duration)});
-        auto video = metadata.value("video-format").toUpper();
-        if (video == "H264")
-            video = "H.264";
-        else if (video == "HEVC")
-            video = "HEVC (H.265)";
-        if (!video.isEmpty())
-            result.append({"Video codec", video});
-        auto fps = metadata.value("container-fps").toDouble();
-        if (fps > 0)
-            result.append({"Frame rate", QString::number(fps, 'g', 5) + " fps"});
+        if (!audioFile) {
+            auto video = metadata.value("video-format").toUpper();
+            if (video == "H264")
+                video = "H.264";
+            else if (video == "HEVC")
+                video = "HEVC (H.265)";
+            if (!video.isEmpty())
+                result.append({"Video codec", video});
+            auto fps = metadata.value("container-fps").toDouble();
+            if (fps > 0)
+                result.append({"Frame rate", QString::number(fps, 'g', 5) + " fps"});
+        }
         if (duration > 0 && bytes > 0) {
             double kbps = bytes * 8.0 / duration / 1000;
             result.append({"Bit rate", kbps >= 1000 ? QString::number(kbps / 1000, 'f', 2) + " Mb/s"
                                                     : QString::number(qRound(kbps)) + " kb/s"});
         }
-        auto audio = metadata.value("audio-codec-name").toUpper();
         audioControls(!audio.isEmpty());
         if (audio.isEmpty())
             result.emplaceBack("Audio", "None");
@@ -498,8 +570,7 @@ struct VideoPreview : QWidget {
                 track << QString::number(rate / 1000) + " kHz";
             result.append({"Audio", track.join(" · ")});
         }
-        const auto title = metadata.value("metadata/by-key/title");
-        if (!title.isEmpty())
+        if (!audioFile && !title.isEmpty())
             result.append({"Title", title});
         auto date = QDateTime::fromString(metadata.value("metadata/by-key/creation_time"), Qt::ISODate);
         if (date.isValid())

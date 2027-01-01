@@ -1,3 +1,4 @@
+#define PORTIKO_TEST_NULL_AUDIO
 #include "../native/desktop.cpp"
 #include <QTest>
 #include <QAbstractItemModelTester>

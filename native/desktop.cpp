@@ -92,7 +92,7 @@ static QToolButton *tool(QString symbol, QString name, QString shortcut, Fn acti
     return b;
 }
 #include "media.hpp"
-#include "video.hpp"
+#include "playback.hpp"
 #include "extension_dialogs.hpp"
 #include "extension_manager.hpp"
 #include "trash_dialog.hpp"
@@ -372,8 +372,8 @@ struct Window : QWidget {
         connect(&previewDelay, &QTimer::timeout, this, [this] { inspect(); });
         connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
             ++previewId;
-            if (video && !inspectedIndex().isValid())
-                stopVideo();
+            if (playback && !inspectedIndex().isValid())
+                stopPlayback();
             counts();
             previewDelay.start();
         });

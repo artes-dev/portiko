@@ -32,6 +32,12 @@ static const QSet<QString> &videoFormats() {
                                        "wmv", "flv", "3gp", "m2ts", "mts", "vob",  "mxf", "qt"};
     return formats;
 }
+static const QSet<QString> &audioFormats() {
+    static const QSet<QString> formats{"mp3", "wav", "wave", "flac", "ogg",  "oga",  "opus", "m4a",
+                                       "m4b", "aac", "alac", "aif",  "aiff", "aifc", "wma",  "ape",
+                                       "wv",  "ac3", "mka",  "amr",  "au",   "caf",  "mp2",  "weba"};
+    return formats;
+}
 // Valid until the next model reset. Copy names before handing them to Qt
 // model clients, delayed callbacks or worker jobs.
 struct Entry {
@@ -79,7 +85,8 @@ struct Entry {
                 t.insert(ext, {"image", "#d9a0ff", "#8652b6"});
             for (const auto &ext : videoFormats())
                 t.insert(ext, {"video", "#eb9ac3", "#b1467c"});
-            add("wav mp3 flac opus ogg", "music", "#96c3ff", "#2867a9");
+            for (const auto &ext : audioFormats())
+                t.insert(ext, {"music", "#96c3ff", "#2867a9"});
             add("zip 7z xz tar gz bz2 rar zst", "archive", "#fac849", "#e17a08");
             add("py js c h cpp ts rs go sh html css json cc kt java rb toml yaml yml xml md hpp", "code",
                 "#c196ff", "#6747d2");

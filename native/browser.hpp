@@ -542,7 +542,7 @@ void stopPaneWork() {
     previewDelay.stop();
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());
-    stopVideo();
+    stopPlayback();
     cancel(photoWorker);
     cancel(pdfWorker);
     cancel(scanner);

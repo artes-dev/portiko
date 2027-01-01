@@ -4,11 +4,11 @@ QLabel *fileName = nullptr, *typeValue = nullptr, *sizeValue = nullptr, *modifie
 QWidget *propertiesBox = nullptr, *pageControls = nullptr, *tagBar = nullptr;
 QScrollArea *inspectionScroll = nullptr;
 Paper *paper = nullptr;
-VideoPreview *video = nullptr;
+MediaPreview *playback = nullptr;
 MediaFields *mediaFields = nullptr;
 QProcess *photoWorker = nullptr;
-void stopVideo() {
-    delete std::exchange(video, nullptr);
+void stopPlayback() {
+    delete std::exchange(playback, nullptr);
 }
 
 QPushButton *where, *previousPage, *nextPage, *editTags;
@@ -21,7 +21,7 @@ void showInspector(bool visible) {
     if (visible && !preview)
         setupInspector();
     if (!visible)
-        stopVideo();
+        stopPlayback();
     pane->setVisible(visible);
     peek->setChecked(visible);
     adaptPlaces();
@@ -334,16 +334,16 @@ void inspect() {
     cancel(photoWorker);
     if (!preview)
         return;
-    if (video && !pane->isHidden()) {
+    if (playback && !pane->isHidden()) {
         const auto index = inspectedIndex();
         if (index.isValid()) {
             const auto item = files.rows.at(sorted.mapToSource(index).row());
-            if (!video->failed && item.kind == 0 && item.size == video->bytes &&
-                item.modified == video->modified)
-                return; // A directory refresh should not restart an unchanged video.
+            if (!playback->failed && item.kind == 0 && item.size == playback->bytes &&
+                item.modified == playback->modified)
+                return; // A directory refresh should not restart the same file.
         }
     }
-    stopVideo();
+    stopPlayback();
     mediaFields->present({});
     const QString previousFile = inspectedFile;
     const int previousPageIndex = pageIndex;
@@ -397,11 +397,11 @@ void inspect() {
     details->setText("No preview available");
     if (e.kind != 0)
         return;
-    if (videoFormats().contains(e.ext())) {
+    if (videoFormats().contains(e.ext()) || audioFormats().contains(e.ext())) {
         details->hide();
         auto body = inspectionScroll->widget();
-        video = new VideoPreview(body, mediaFields, inspectedFile, e);
-        static_cast<QVBoxLayout *>(body->layout())->insertWidget(0, video, 1);
+        playback = new MediaPreview(body, mediaFields, inspectedFile, e);
+        static_cast<QVBoxLayout *>(body->layout())->insertWidget(0, playback, 1);
         return;
     }
     if (e.ext() == "pdf") {
