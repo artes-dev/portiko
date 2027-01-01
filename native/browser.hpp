@@ -477,7 +477,8 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
             return;
         }
         Locations::mount(
-            this, remote, [this, gen, keep, scroll](QString mounted, QString error, bool unavailable) {
+            this, KdePlaces::mountUrl(remote),
+            [this, gen, keep, scroll](QString mounted, QString error, bool unavailable) {
                 if (gen != generation)
                     return;
                 connecting = false;

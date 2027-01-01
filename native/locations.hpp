@@ -50,19 +50,26 @@ inline QString parent(const QString &address) {
     url.setPath(slash > 0 ? path.left(slash) : QString("/"), QUrl::StrictMode);
     return url.toString(QUrl::FullyEncoded);
 }
-inline void mount(QObject *context, const QString &url, std::function<void(QString, QString, bool)> done) {
+inline void mount(QObject *context, const QUrl &url, std::function<void(QString, QString, bool)> done) {
     auto request = QDBusMessage::createMethodCall("org.kde.KIOFuse", "/org/kde/KIOFuse",
                                                   "org.kde.KIOFuse.VFS", "mountUrl");
-    request << url;
+    request << url.toString(QUrl::FullyEncoded);
     auto call =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(request, 120000), context);
-    QObject::connect(call, &QDBusPendingCallWatcher::finished, context, [call, done] {
+    const bool privateUrl = !url.password().isEmpty();
+    QObject::connect(call, &QDBusPendingCallWatcher::finished, context, [call, done, privateUrl] {
         call->deleteLater();
         QDBusPendingReply<QString> reply = *call;
         if (reply.isError()) {
             const auto error = reply.error();
             bool missing =
                 error.type() == QDBusError::ServiceUnknown || error.type() == QDBusError::Disconnected;
+            // KIO Fuse can echo the entire requested URL in its error.
+            if (privateUrl && !missing)
+                return done({},
+                            "KDE could not open this SMB share with its saved sign-in. "
+                            "Check the bookmark in Dolphin and your access to the share.",
+                            false);
             done({},
                  missing ? "KIO Fuse is unavailable. Install kio-fuse and kio-extras and check the desktop "
                            "session."

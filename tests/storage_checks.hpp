@@ -48,8 +48,16 @@ struct StorageService : QDBusVirtualObject {
             return bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath("/test/request"))));
         }
         if (m.member() == "mountUrl") {
-            lastUrl = m.arguments().first().toString();
-            auto url = QUrl(lastUrl);
+            const auto url = QUrl(m.arguments().first().toString());
+            lastUrl = url.toString(QUrl::FullyEncoded | QUrl::RemovePassword);
+            if (url.host() == "server.invalid" && url.scheme() == "smb") {
+                expect(url.password() == "secret@100%", "Missing saved SMB sign-in in KIO request");
+                if (url.path().endsWith("/denied"))
+                    return bus.send(m.createErrorReply("org.kde.KIOFuse.VFS.Error.CannotMount",
+                                                       "Mount failed: " + url.toString()));
+            } else {
+                expect(url.password().isEmpty(), "Unexpected credentials in KIO request");
+            }
             if (url.host() == "denied.invalid")
                 return bus.send(
                     m.createErrorReply("org.kde.KIOFuse.VFS.Error.CannotMount", "Access denied"));
@@ -153,7 +161,7 @@ static void testStorage(const QString &base) {
         const auto xbel = QString(R"(<?xml version="1.0"?>
 <!DOCTYPE xbel>
 <xbel>
-    <bookmark href="smb://user:secret@server.invalid:5445/subfolder"><title>%2</title></bookmark>
+    <bookmark href="smb://user:secret%40100%25@server.invalid:5445/subfolder"><title>%2</title></bookmark>
     <bookmark href="%1/"><title>Duplicate</title></bookmark>
     <bookmark href="smb://host/hidden"><info><metadata owner="http://www.kde.org">
         <IsHidden>true</IsHidden></metadata></info></bookmark>
@@ -171,6 +179,14 @@ static void testStorage(const QString &base) {
                "Cannot save KDE Places fixture");
     };
     savePlaces("Windows");
+    expect(KdePlaces::mountUrl(shareUrl + "/child").password() == "secret@100%",
+           "Child folder did not inherit the share's sign-in");
+    for (const auto &other : QStringList{shareUrl + "2", shareUrl + "/../different",
+                                          "smb://user@server.invalid:5446/subfolder",
+                                          "smb://other@server.invalid:5445/subfolder",
+                                          "smb://user@other.invalid:5445/subfolder",
+                                          "sftp://user@server.invalid:5445/subfolder"})
+        expect(KdePlaces::mountUrl(other).password().isEmpty(), "SMB sign-in escaped its bookmark");
     Window w(url);
     w.show();
     auto ready = [&] {
@@ -253,6 +269,11 @@ static void testStorage(const QString &base) {
                windows->accessibleDescription() == shareUrl && windows->toolTip() == shareUrl &&
                !windows->property("placeId").toString().contains("secret"),
            "KDE network places missing, unfiltered or retaining credentials at startup");
+    w.navigate(shareUrl + "/denied");
+    ready();
+    expect(w.path.isEmpty() && w.notice->toolTip().contains("saved sign-in") &&
+               !w.notice->toolTip().contains("secret") && !w.currentFolder().contains("secret"),
+           "Failed SMB connection exposed the saved password or left a writable location");
     const auto previousUrl = service.lastUrl;
     savePlaces("Work &amp; home");
     expect(QTest::qWaitFor([&] { return shareButton("Drives", "Work & home"); }, 2000),
@@ -314,13 +335,18 @@ static void testStorage(const QString &base) {
     }), "Right-clicking a file hid Paste Here");
     puts("Paste to a network sidebar entry and Ctrl+V in an open SMB folder passed");
     w.favorite();
-    expect(shareButton("Pinned", "Windows"), "Pinning a KDE share lost its name");
+    expect(shareButton("Pinned", "Windows") && w.pinned().contains(shareUrl) &&
+               !w.pinned().join(' ').contains("secret"),
+           "Pinning a KDE share lost its name or saved a password");
+    w.copyLocation({});
+    expect(QApplication::clipboard()->text() == shareUrl, "Copied SMB address contained a password");
     w.favorite();
     expect(shareButton("Drives", "Windows"), "Unpinning a KDE share lost the drive");
     w.navigate(QUrl::fromLocalFile(base + "/subfolder").toString());
     ready();
     expect(QFile::remove(placesPath) && QTest::qWaitFor([&] { return w.networkPlaces.isEmpty(); }, 2000),
            "Deleted KDE network places still present");
+    expect(KdePlaces::mountUrl(shareUrl).password().isEmpty(), "Removed bookmark still supplies a password");
     savePlaces("Restored");
     expect(QTest::qWaitFor([&] { return shareButton("Drives", "Restored"); }, 2000),
            "Did not pick up newly created KDE places file");

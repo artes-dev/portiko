@@ -139,7 +139,9 @@ Portiko supports KIO, drive mounting and remote Trash. See [optional desktop ser
 
 **Drives** updates automatically when you mount or unmount a share. It also shows visible network bookmarks from KDE Places, including SMB, SFTP and WebDAV folders saved in Dolphin. Adding, renaming or removing a bookmark in Dolphin updates open Portiko windows. Pin a share in Portiko to move it to **Pinned**. Unpin it to return it to **Drives**.
 
-Portiko reads KDE Places locally and connects when you open a bookmark. It strips embedded passwords from bookmark addresses and lets KDE handle sign-in. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
+Portiko reads KDE Places locally and connects when you open a bookmark or paste into it. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
+
+If an SMB bookmark in KDE Places already includes a password, Portiko passes it directly to KIO Fuse when connecting to that share or a folder inside it. The server, port and username must match. Portiko keeps the password out of the sidebar, copied addresses, history and error messages. It leaves the original KDE bookmark unchanged.
 
 To copy from Downloads to a Windows share, select files or folders and press **Ctrl+C**. Right-click the share under **Drives** and choose **Paste into Folder** to stay in Downloads. You can also open the share and press **Ctrl+V** or right-click empty space and choose **Paste**. Right-clicking a file offers **Paste Here**, which targets the folder containing that file.
 
@@ -156,7 +158,7 @@ portiko 'webdavs://server.example.org/documents/'
 portiko 'zip:/home/user/Downloads/example.zip/'
 ```
 
-Let KDE prompt for credentials. Portiko rejects passwords embedded in URLs. Bookmarks and restored tabs save the URL, so avoid putting tokens in it. Use **Ctrl+D** to pin the folder. **Esc** stops waiting for a connection and **F5** retries or refreshes it.
+For new connections, let KDE prompt for credentials. Portiko rejects passwords in addresses you enter. Bookmarks and restored tabs save the URL, so avoid putting tokens in it. Use **Ctrl+D** to pin the folder. **Esc** stops waiting for a connection and **F5** retries or refreshes it.
 
 **Copy Location** copies the KIO URL. If you open a URL that points to a file through KIO Fuse, Portiko opens the parent folder and selects the file. Press **Enter** to open it.
 

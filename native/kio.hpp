@@ -59,7 +59,7 @@ void transferToShare(QStringList names, QString dest, bool move) {
     // active tab can both change while KIO is connecting.
     mutation = true;
     say("Connecting…");
-    Locations::mount(this, dest, [=, this](QString mounted, QString error, bool unavailable) {
+    auto connected = [=, this](QString mounted, QString error, bool unavailable) {
         if (!mounted.isEmpty())
             return runOperation(verb, names, {}, mounted);
         auto failed = [this](QString message) {
@@ -82,7 +82,8 @@ void transferToShare(QStringList names, QString dest, bool move) {
                 transferDone(names, dest, move);
             },
             failed, client);
-    });
+    };
+    Locations::mount(this, KdePlaces::mountUrl(dest), connected);
 }
 bool virtualArchive() const {
     const auto scheme = QUrl(remote).scheme();
