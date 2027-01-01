@@ -102,15 +102,26 @@ struct DocumentView : QWidget {
         showPreview->setChecked(!raw);
     }
 
-    void clear() {
+    // QProcess can emit finished while Qt destroys child widgets. Disconnect
+    // before any callback can update a label that has already been freed.
+    ~DocumentView() override { stopRenderer(true); }
+
+    void stopRenderer(bool closing = false) {
         if (auto p = std::exchange(worker, nullptr)) {
             p->disconnect(this);
             connect(p, &QProcess::finished, p, &QObject::deleteLater);
             if (p->state() == QProcess::NotRunning)
                 p->deleteLater();
-            else
+            else {
                 p->kill();
+                if (closing)
+                    p->waitForFinished(1000);
+            }
         }
+    }
+
+    void clear() {
+        stopRenderer();
         source->clear();
         fragment.clear();
         rendered->clear();
