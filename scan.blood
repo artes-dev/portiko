@@ -1,26 +1,37 @@
 namespace bloodfile
 
-// statx relative to an open directory. Reuse a single NUL-terminated scratch
-// buffer, and avoid a network round trip to revalidate cached metadata.
-priv fn metadata(dir: std.os.DirFd, name: str, mut buf: std.bytes.Bytes) -> std.os.StatxBuf needs { std.os.Libc } {
-    buf.clear()
-    buf.push_str(name)
-    buf.push_byte(0)
+priv const CHUNK_BYTES: u64 = 16384
+priv const BATCH_CHUNKS: u64 = 16
+
+// Both paths pass NUL-terminated names relative to the same open directory.
+// Avoid following symlinks or forcing network metadata revalidation.
+priv fn metadata_in(dir: std.os.DirFd, buf: std.bytes.Bytes, off: u64, len: u64) -> std.os.StatxBuf needs { std.os.Libc } {
     let st = std.os.zero_statx()
-    dir.statx_in(buf, 0, name.len(), std.os.AT_SYMLINK_NOFOLLOW | std.os.AT_STATX_DONT_SYNC, 4095, mut st) catch {
+    dir.statx_in(buf, off, len, std.os.AT_SYMLINK_NOFOLLOW | std.os.AT_STATX_DONT_SYNC, 4095, mut st) catch {
         std.os.Errno { .. } => { return std.os.zero_statx() }
     }
     st
 }
 
-priv fn encode_entry(dir: std.os.DirFd, e: std.sys.DirEntry, prefix: str, mut scratch: std.bytes.Bytes, mut out: std.bytes.Bytes) needs { std.os.Libc } {
-    let st = metadata(dir, e.name, mut scratch)
-    // Wire format: type, size, mtime, birth time, relative UTF-8 name + NUL.
-    let kind: u8 = if e.kind == .Dir { 1 } else if e.kind == .Symlink { 2 } else if e.kind == .File { 0 } else { 3 }
+priv fn metadata(dir: std.os.DirFd, name: str, mut buf: std.bytes.Bytes) -> std.os.StatxBuf needs { std.os.Libc } {
+    buf.clear()
+    buf.push_str(name)
+    buf.push_byte(0)
+    metadata_in(dir, buf, 0, name.len())
+}
+
+// Wire format: type, size, mtime, birth time, relative UTF-8 name + NUL.
+priv fn write_metadata(kind: u8, st: std.os.StatxBuf, mut out: std.bytes.Bytes) {
     out.push_byte(kind)
     out.push_u64_le(st.size)
     out.push_u64_le(if st.mtime_sec > 0 { st.mtime_sec.to_u64() } else { 0 })
     out.push_u64_le(if st.btime_sec > 0 { st.btime_sec.to_u64() } else { 0 })
+}
+
+priv fn encode_entry(dir: std.os.DirFd, e: std.sys.DirEntry, prefix: str, mut scratch: std.bytes.Bytes, mut out: std.bytes.Bytes) needs { std.os.Libc } {
+    let st = metadata(dir, e.name, mut scratch)
+    let kind: u8 = if e.kind == .Dir { 1 } else if e.kind == .Symlink { 2 } else if e.kind == .File { 0 } else { 3 }
+    write_metadata(kind, st, mut out)
     if !prefix.is_empty() {
         out.push_str(prefix)
         out.push_str("/")
@@ -29,33 +40,138 @@ priv fn encode_entry(dir: std.os.DirFd, e: std.sys.DirEntry, prefix: str, mut sc
     out.push_byte(0)
 }
 
-// Keep directory order and bound the amount of metadata in flight. Only the
-// caller writes stdout, and joins finish before the directory handle closes.
-priv fn scan_large(dir: std.os.DirFd, entries: [std.sys.DirEntry], hidden: bool) needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
-    let start: u64 = 0
-    while start < entries.len() {
-        let end = std.num.min(start + 16384, entries.len())
-        let blocks = std.tasks.for_n_bounded((end - start + 1023) / 1024, 4) { part =>
-            let bytes = std.bytes.Bytes.with_capacity(65536)
-            let buf = std.bytes.Bytes.with_capacity(256)
-            let lo = start + part * 1024
-            for i in lo..std.num.min(lo + 1024, end) {
-                let e = entries[i]
-                if !hidden && e.name.starts_with(".") { continue }
-                encode_entry(dir, e, "", mut buf, mut bytes)
+priv fn raw_kind(dir: std.os.DirFd, buf: std.bytes.Bytes, e: std.os.RawDirent, st: std.os.StatxBuf) -> u8 needs { std.os.Libc } {
+    let dtype = e.dtype
+    // DT_UNKNOWN on some filesystems. Reuse statx when it returned the type.
+    if dtype == 0 {
+        let mode = st.mode
+        if (st.mask & std.os.STATX_TYPE) == 0 {
+            let fallback = dir.fstatat_bytes(buf.view_range(e.name_off, e.name_off + e.name_len), std.os.AT_SYMLINK_NOFOLLOW) catch {
+                std.os.Errno { .. } => { return 3 }
             }
-            move bytes
+            mode = std.sys.stat_mode(fallback)
         }
-        for block in blocks {
-            std.sys.Stdio.write_out(block.view_of())?
-        }
-        start = end
+        dtype = (mode >> 12).to_u8()
     }
+    if dtype == 4 { 1 } else if dtype == 10 { 2 } else if dtype == 8 { 0 } else { 3 }
+}
+
+priv fn encode_raw(dir: std.os.DirFd, buf: std.bytes.Bytes, e: std.os.RawDirent, hidden: bool, mut out: std.bytes.Bytes) -> bool needs { std.os.Libc } {
+    // On Linux use the filename for dotfile visibility, as in recursive search.
+    if !hidden && buf.byte(e.name_off) == 46 { return false }
+    let end = e.name_off + e.name_len
+    if !std.bytes.is_valid_utf8_range(buf.view_of(), e.name_off, end) { return false }
+    // DirCursor guarantees a terminator. Use the kernel name in place for
+    // statx and copy it just once, directly into the outgoing record.
+    let st = metadata_in(dir, buf, e.name_off, e.name_len)
+    write_metadata(raw_kind(dir, buf, e, st), st, mut out)
+    out.push_bytes(buf.view_range(e.name_off, end + 1))
+    true
+}
+
+priv fn encode_chunk(dir: std.os.DirFd, buf: std.bytes.Bytes, hidden: bool) -> (i32, std.bytes.Bytes) needs { std.os.Libc } {
+    let out = std.bytes.Bytes.with_capacity(buf.len() + 8192)
+    let cursor = std.os.DirCursor.over(buf.len(), 0)
+    loop {
+        let next = cursor.next_in_chunk(buf) catch {
+            std.os.Errno { code } => { return (code, move out) }
+        }
+        let e = match next { .Some(e) => e, .None => break }
+        let _ = encode_raw(dir, buf, e, hidden, mut out)
+    }
+    (0, move out)
+}
+
+priv struct ScanBatch {
+    chunks: Vec<std.bytes.Bytes>
+    code: i32
+}
+
+priv fn read_batch(dir: std.os.DirFd, limit: u64) -> ScanBatch needs { std.os.Libc } {
+    let cursor = std.os.DirCursor.new()
+    let chunks: Vec<std.bytes.Bytes> = []
+    for _ in 0..limit {
+        let chunk = std.bytes.Bytes.zeroed(CHUNK_BYTES)
+        let more = cursor.read_chunk(dir, mut chunk, CHUNK_BYTES) catch {
+            std.os.Errno { code } => { return ScanBatch { chunks: [], code } }
+        }
+        if !more { break }
+        chunk.truncate(cursor.chunk_bytes())
+        chunks.push(move chunk)
+    }
+    ScanBatch { chunks: move chunks, code: 0 }
+}
+
+priv fn scan_batch(dir: std.os.DirFd, chunks: [std.bytes.Bytes], workers: u64, hidden: bool) -> Vec<(i32, std.bytes.Bytes)> needs { std.os.Libc, std.tasks.Tasks } {
+    std.tasks.for_n_bounded(chunks.len(), workers) { part =>
+        encode_chunk(dir, chunks[part], hidden)
+    }
+}
+
+priv fn list_folder(root: str, hidden: bool) -> u8 needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let dir = std.os.DirFd.open_dir(root) catch {
+        std.os.Errno { code } => { return error("Cannot open $root (errno $code)") }
+    }
+    defer dir.close_quiet()
+    // Send the first 256 visible records without waiting for the rest of
+    // the directory. Finish this chunk before passing the fd to the reader.
+    let cursor = std.os.DirCursor.new()
+    let buf = std.bytes.Bytes.zeroed(CHUNK_BYTES)
+    let out = std.bytes.Bytes.with_capacity(32768)
+    let count: u64 = 0
+    loop {
+        let next = cursor.next(dir, mut buf, CHUNK_BYTES) catch {
+            std.os.Errno { code } => { return error("Cannot read $root (errno $code)") }
+        }
+        let e = match next { .Some(e) => e, .None => break }
+        if encode_raw(dir, buf, e, hidden, mut out) {
+            count += 1
+            if count == 256 {
+                std.sys.Stdio.write_out(out.view_of())?
+                out.clear()
+            }
+        }
+        if count >= 256 && cursor.at() == cursor.chunk_bytes() { break }
+    }
+    if !out.is_empty() { std.sys.Stdio.write_out(out.view_of())? }
+    if count < 256 { return 0 }
+    let workers = std.num.min(8, std.os.cpu_count())
+
+    // Only the reader advances the Linux directory offset. Overlap one
+    // bounded batch of read-ahead with statx calls on the preceding batch.
+    // Start with fewer chunks to get the first workers moving sooner.
+    let limit: u64 = workers
+    let batch = read_batch(dir, limit)
+    loop {
+        if batch.code != 0 { return error("Cannot read $root (errno ${batch.code})") }
+        if batch.chunks.is_empty() { break }
+        let (blocks, next) = if batch.chunks.len() < limit {
+            // No more input. Small batches cost less without a thread pool.
+            let n = if batch.chunks.len() < 4 { 1u64 } else { workers }
+            (scan_batch(dir, batch.chunks.view_of(), n, hidden), ScanBatch { chunks: [], code: 0 })
+        } else {
+            scope {
+                let pending = fork { read_batch(dir, BATCH_CHUNKS) }
+                let results = scan_batch(dir, batch.chunks.view_of(), workers, hidden)
+                (move results, std.tasks.Task.join_ok(move pending))
+            }
+        }
+        // for_n_bounded preserves input order. Only this thread writes stdout.
+        for block in blocks {
+            let (code, bytes) = block
+            if code != 0 { return error("Cannot read $root (errno $code)") }
+            std.sys.Stdio.write_out(bytes.view_of())?
+        }
+        limit = BATCH_CHUNKS
+        batch = move next
+    }
+    0
 }
 
 priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
     let hidden = flags.contains("h")
-    let recursive = flags.contains("r") && !query.is_empty()
+    if query.is_empty() { return list_folder(root, hidden)? }
+    let recursive = flags.contains("r")
     let needle = std.text.ascii_lower_str(query)
     let pending: Vec<str> = [""]
     let scratch = std.bytes.Bytes.with_capacity(256)
@@ -80,23 +196,17 @@ priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.s
                 continue
             }
         }
-        let parallel = needle.is_empty() && entries.len() >= 4096
         for i in 0..entries.len() {
             let e = entries[i]
             if !hidden && e.name.starts_with(".") { continue }
             let folder = e.kind == .Dir
             if recursive && folder { pending.push(std.path.join(prefix, e.name)) }
-            if !needle.is_empty() && !std.text.ascii_lower_str(e.name).contains(needle) { continue }
+            if !std.text.ascii_lower_str(e.name).contains(needle) { continue }
             encode_entry(dir, e, prefix, mut scratch, mut out)
             count += 1
             if out.len() >= 120000 || count == 256 {
                 std.sys.Stdio.write_out(out.view_of())?
                 out.clear()
-                // Keep the first paint independent of slow metadata later in the folder.
-                if parallel && count == 256 {
-                    scan_large(dir, entries.view_of()[i + 1..entries.len()], hidden)?
-                    return 0
-                }
             }
             if recursive && count >= 50000 {
                 std.sys.Stdio.write_out(out.view_of())?

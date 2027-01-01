@@ -40,6 +40,10 @@ struct VideoSurface : QOpenGLWidget {
         doneCurrent();
         if (status < 0)
             return false;
+        // paintGL cannot wait for a future presentation time on the GUI
+        // thread. Ask mpv to signal at the target time instead of rendering
+        // early and tying up Qt in the previous frame's buffer swap.
+        mpv.set_option_string(player, "video-timing-offset", "0");
         mpv.set_option_string(player, "hwdec", display.data ? "auto" : "auto-copy");
         return true;
     }

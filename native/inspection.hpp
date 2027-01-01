@@ -32,7 +32,7 @@ void showInspector(bool visible) {
 void setupInspector() {
     pic = label("");
     details = label("");
-    fileName = label("", "fieldTitle");
+    fileName = label<InspectorText>("", "fieldTitle");
     typeValue = label("");
     sizeValue = label("");
     modifiedValue = label("");

@@ -1,6 +1,7 @@
 #include <QtWidgets>
 #include <clocale>
 #include <fcntl.h>
+#include <unistd.h>
 #include <optional>
 #include <sys/xattr.h>
 #include <QtConcurrent>
@@ -12,7 +13,7 @@
 #include "thumbnails.hpp"
 #include "inspector.hpp"
 #include "locations.hpp"
-#include "devices.hpp"
+#include "sidebar_place.hpp"
 #include "activation.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
@@ -30,8 +31,8 @@ static QByteArray json(QJsonObject o) {
 static QJsonArray array(QStringList a) {
     return QJsonArray::fromStringList(a);
 }
-static QLabel *label(QString text, QString id = "") {
-    auto l = new QLabel(text);
+template <class Label = QLabel> static QLabel *label(QString text, QString id = "") {
+    auto l = new Label(text);
     l->setTextFormat(Qt::PlainText);
     l->setObjectName(id);
     if (id == "title" || id == "section" || id == "previewTitle" || id == "fieldTitle") {
@@ -105,6 +106,22 @@ struct Tab {
     QVector<Location> history;
     int pos = -1;
 };
+// The first scan can overlap window construction. Subsequent local scans
+// can start while the previous location's controls are being reset.
+static QProcess *startListing(const QString &path, QObject *parent) {
+    auto process = new QProcess(parent);
+#if defined(F_SETPIPE_SZ)
+    // Before the event loop starts, no one is draining the startup pipe.
+    // Let the worker finish a typical large listing during widget creation.
+    // A restricted kernel can reject the request and retain its default.
+    if (parent == qApp)
+        process->setChildProcessModifier([] { (void)::fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1024 * 1024); });
+#endif
+    process->start(QCoreApplication::applicationFilePath(), {"--scan", path, "h", ""});
+    process->closeWriteChannel();
+    return process;
+}
+
 struct Window : QWidget {
     QSettings prefs;
     QTimer saveView;
@@ -139,11 +156,11 @@ struct Window : QWidget {
     QWidget *tabStrip = new QWidget;
     QVBoxLayout *places;
     QFileSystemWatcher watcher;
-    QTimer reload, previewDelay, crumbRefresh;
+    QTimer reload, previewDelay, crumbRefresh, gitDelay;
     QTimer renameDelay;
     QPersistentModelIndex pressedName;
     bool nameWasSelected = false;
-    QProcess *scanner = nullptr, *gitStatus = nullptr;
+    QProcess *scanner = nullptr, *gitStatus = nullptr, *startupScan = nullptr;
     int generation = 0, previewId = 0, openRequest = 0;
     bool hidden = false, singleClick = false, mutation = false;
     QStringList selectedAfter;
@@ -159,7 +176,10 @@ struct Window : QWidget {
     QSplitter *panels = new QSplitter;
     QScrollArea *placeScroll = new QScrollArea;
     SystemTheme *systemTheme = nullptr;
-    Window(QString start, Window *host = nullptr) : QWidget(host), owner(host) {
+    Window(QString start, Window *host = nullptr, QProcess *early = nullptr)
+        : QWidget(host), startupScan(early), owner(host) {
+        if (startupScan)
+            startupScan->setParent(this);
         if (!owner) {
             systemTheme = new SystemTheme(
                 [this] {
@@ -235,6 +255,9 @@ struct Window : QWidget {
         views->addWidget(list);
         views->addWidget(grid);
         list->setModel(&sorted);
+        // The header already invalidates the cells affected by stretching
+        // the name column. Avoid a second full paint on every splitter move.
+        list->viewport()->setAttribute(Qt::WA_StaticContents);
         grid->setModel(&sorted);
         grid->setSelectionModel(list->selectionModel());
         list->verticalHeader()->hide();
@@ -358,8 +381,12 @@ struct Window : QWidget {
         connect(tabs, &QTabBar::tabCloseRequested, this, &Window::closeTab);
         reload.setSingleShot(true);
         reload.setInterval(160);
+        gitDelay.setSingleShot(true);
+        gitDelay.setInterval(24);
+        connect(&gitDelay, &QTimer::timeout, this, [this] { refreshGit(); });
         connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
-            if (state == Qt::ApplicationActive && !path.isEmpty() && !gitStatus && !mutation)
+            if (state == Qt::ApplicationActive && !path.isEmpty() && !gitStatus && !gitDelay.isActive() &&
+                !mutation)
                 refreshGit();
         });
         connect(&watcher, &QFileSystemWatcher::directoryChanged, this, [this] { reload.start(); });
@@ -368,7 +395,7 @@ struct Window : QWidget {
                 load(true);
         });
         previewDelay.setSingleShot(true);
-        previewDelay.setInterval(80);
+        previewDelay.setInterval(18);
         connect(&previewDelay, &QTimer::timeout, this, [this] { inspect(); });
         connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
             ++previewId;
@@ -393,6 +420,12 @@ struct Window : QWidget {
         applyPreferences();
         sidebar();
         startSession(start);
+        // A restored tab may have taken precedence over the launch path.
+        if (startupScan) {
+            startupScan->kill();
+            startupScan->deleteLater();
+            startupScan = nullptr;
+        }
         if (!owner)
             QTimer::singleShot(300, this, [this] { watchDrives(); });
     }
@@ -426,7 +459,15 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     QString start = QString::fromUtf8(folder);
     if (!start.isEmpty() && !Locations::isUrl(start))
         start = QFileInfo(start).absoluteFilePath();
-    Window window(start);
+    // Overlap local enumeration with creation of the widgets. The worker
+    // still streams through the usual cancellable QProcess and the same
+    // generation checks. Remote URLs, restore and custom starts resolve later.
+    auto early = !start.isEmpty() && QDir::isAbsolutePath(start) ? startListing(start, &app) : nullptr;
+    Window window(start, nullptr, early);
+    // Consume a completed scan before the first layout. Never wait on a
+    // slow mount just to make the window visible.
+    if (window.scanner)
+        window.scanner->waitForFinished(0);
     window.show();
     if (window.scanner)
         window.scanner->waitForFinished(0);

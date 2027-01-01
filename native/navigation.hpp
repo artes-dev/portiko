@@ -41,6 +41,18 @@ void setupNavigation(QVBoxLayout *layout) {
     clearFilter->setText("Clear Filter");
     clearFilter->setVisible(false);
     connect(clearFilter, &QAction::triggered, filter, &QLineEdit::clear);
+    // KDE resolves the clear icon lazily. Give Qt a chance to put it in
+    // the theme cache between focusing the filter and typing the first key.
+    connect(qApp, &QApplication::focusChanged, filter, [this](QWidget *, QWidget *now) {
+        if (now != filter)
+            return;
+        QTimer::singleShot(0, filter, [this] {
+            if (!filter->hasFocus() || !filter->text().isEmpty())
+                return;
+            const int edge = filter->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, filter);
+            clearFilter->icon().pixmap(QSize(edge, edge), filter->devicePixelRatioF());
+        });
+    });
     filter->setToolTip("Filter files (Ctrl+F)\nPress Enter to search subfolders or Esc to clear.");
     tools->addWidget(filter, 3);
     tools->addWidget(listBtn = tool("list", "Details", "Ctrl+1", [this] { view(false); }));

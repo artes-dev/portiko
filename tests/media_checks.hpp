@@ -1,8 +1,34 @@
+#include <QSignalSpy>
+
 static QImage videoFrame(MediaCanvas *canvas) {
     return canvas->gpu ? canvas->gpu->grabFramebuffer() : canvas->frame;
 }
 
+static void testInspectorText() {
+    InspectorText value;
+    value.setTextFormat(Qt::PlainText);
+    value.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    value.setWordWrap(true);
+    value.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    for (bool bold : {false, true}) {
+        auto font = QApplication::font();
+        font.setBold(bold);
+        if (bold)
+            font.setPointSize(17);
+        value.setFont(font);
+        for (auto text : {"3840 × 2160 px", "cover.jpg", "日本語", "مرحبا بالعالم", "first\nsecond",
+                          "A long file name with spaces that can wrap onto several lines.png"}) {
+            value.setText(text);
+            const int ideal = value.sizeHint().width();
+            for (int width : {520, ideal, ideal + 1, 37, ideal - 1, 241, 520})
+                expect(value.heightForWidth(width) == value.QLabel::heightForWidth(width),
+                       "Inspector label height diverged from Qt after resizing");
+        }
+    }
+}
+
 static void testMedia(const QString &base) {
+    testInspectorText();
     expect(!Acceleration::memoryStalled({}) &&
                !Acceleration::memoryStalled("some avg10=90.12\nfull avg10=9.99 avg60=15.00") &&
                Acceleration::memoryStalled("some avg10=88.00\nfull avg10=10.00 avg60=2.50") &&
@@ -20,8 +46,23 @@ static void testMedia(const QString &base) {
     expect(photoInfo("broken").isEmpty(), "Invalid EXIF output accepted");
     const bool ffmpeg = !QStandardPaths::findExecutable("ffmpeg").isEmpty();
     const QString clip = "Clip #1.MP4";
+    const QString interleaved = "B frames.mp4";
+    bool h264 = false;
     const QString track = "Rain #1.FLAC";
     if (ffmpeg) {
+        // A seek across the colour boundary has to display the right frame
+        // even when the decoder reorders pictures from a long GOP.
+        QProcess encoders;
+        encoders.start("ffmpeg", {"-nostdin", "-hide_banner", "-encoders"});
+        h264 = encoders.waitForFinished(4000) && encoders.readAllStandardOutput().contains(" libx264 ");
+        if (h264)
+            expect(QProcess::execute(
+                       "ffmpeg",
+                       {"-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
+                        "color=red:s=640x360:r=24:d=4,drawbox=color=blue:t=fill:enable='gte(t,2)'",
+                        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "1", "-g", "96",
+                        "-bf", "3", "-sc_threshold", "0", dir.filePath(interleaved)}) == 0,
+                   "Cannot create H.264 seek fixture");
         expect(QProcess::execute("ffmpeg", {"-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
                                             "anullsrc=r=48000:cl=stereo", "-t", "5", "-metadata",
                                             "title=Rain", "-metadata", "artist=Field Sessions", "-metadata",
@@ -133,9 +174,26 @@ static void testMedia(const QString &base) {
            "Video should start paused with correct metadata");
     expect(!Acceleration::graphics() || v->canvas->gpu, "OpenGL video unavailable");
     auto initial = videoFrame(v->canvas).copy();
+    QSignalSpy conversions(&v->converted, &QFutureWatcherBase::finished);
     QTest::mouseClick(v->canvas, Qt::LeftButton);
     expect(QTest::qWaitFor([&] { return !v->paused && v->position >= 0.3 && initial != videoFrame(v->canvas); }),
            "Video frames did not advance");
+    if (!v->canvas->gpu) {
+        const auto previous = conversions.count();
+        const auto minimum = v->canvas->minimumSize(), maximum = v->canvas->maximumSize();
+        v->canvas->setFixedSize(420, 236);
+        expect(QTest::qWaitFor([&] {
+            return conversions.count() >= previous + 2 && v->canvas->frame.size() == v->canvas->outputSize();
+        }), "Resized preview did not receive converted frames");
+        const auto &frame = v->canvas->frame;
+        expect(frame.pixelColor(frame.width() / 8, frame.height() / 2).red() > 200 &&
+                   frame.pixelColor(7 * frame.width() / 8, frame.height() / 2).blue() > 200,
+               "Raster worker lost the video edges");
+        v->canvas->setMinimumSize(minimum);
+        v->canvas->setMaximumSize(maximum);
+    } else {
+        expect(conversions.isEmpty(), "OpenGL also started a raster conversion");
+    }
     v->play->click();
     expect(QTest::qWaitFor([&] { return v->paused; }), "Pause failed");
     QTest::mouseClick(v->timeline, Qt::LeftButton, Qt::NoModifier, v->timeline->rect().center());
@@ -171,9 +229,33 @@ static void testMedia(const QString &base) {
     expect(QTest::qWaitFor([&] { return v->ended && v->paused; }), "Did not pause at end");
     v->play->click();
     expect(QTest::qWaitFor([&] { return !v->ended && !v->paused && v->position < 1; }), "Replay failed");
+    if (!v->canvas->gpu) {
+        // Hold the dedicated worker briefly so even a tiny test clip has
+        // an outstanding conversion when the inspector destroys the player.
+        v->conversions.start([] { QThread::msleep(300); });
+        expect(QTest::qWaitFor([&] { return v->canvas->converting; }), "No outstanding conversion on close");
+    }
     w.togglePane();
     expect(!w.playback && w.mediaFields->isHidden(), "Hiding the inspector kept playback running");
     w.togglePane();
+    if (h264) {
+        select(interleaved);
+        auto shows = [&](bool blue) {
+            auto player = w.playback;
+            if (!player || !player->timeline->isEnabled() || !player->paused)
+                return false;
+            auto frame = videoFrame(player->canvas);
+            if (frame.isNull())
+                return false;
+            auto color = frame.pixelColor(frame.rect().center());
+            return blue ? color.blue() > 200 && color.red() < 50 : color.red() > 200 && color.blue() < 50;
+        };
+        expect(QTest::qWaitFor([&] { return shows(false); }), "Missing initial H.264 frame");
+        w.playback->timeline->setValue(7500);
+        expect(QTest::qWaitFor([&] { return shows(true); }), "Forward seek kept a stale H.264 frame");
+        w.playback->timeline->setValue(2500);
+        expect(QTest::qWaitFor([&] { return shows(false); }), "Backward seek kept a stale H.264 frame");
+    }
     select("portrait.mov");
     expect(QTest::qWaitFor([&] {
                if (!w.playback || !has("Dimensions", "180 × 320 px") || !w.playback->canvas->isVisible())

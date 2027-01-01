@@ -1,72 +1,7 @@
 #pragma once
-#include <numeric>
-#include <QStringConverter>
-#if defined(__GLIBC__)
-#include <malloc.h>
-#endif
+#include "listing.hpp"
 
-// Large clears can leave many non-contiguous allocations in glibc arenas.
-// Coalesce bursts (e.g. navigation) and release free pages after painting.
-static void reclaimAfterBrowse() {
-#if defined(__GLIBC__)
-    static QTimer *timer = [] {
-        auto t = new QTimer(qApp);
-        t->setSingleShot(true);
-        QObject::connect(t, &QTimer::timeout, t, [] { malloc_trim(0); });
-        return t;
-    }();
-    timer->start(350);
-#endif
-}
-
-static QString bytes(qint64 n) {
-    return QLocale().formattedDataSize(n, n > 1023 ? 1 : 0, QLocale::DataSizeIecFormat);
-}
-static const QSet<QString> &imageFormats() {
-    static const auto formats = QSet<QString>{"jpg",  "jpeg", "png",  "webp", "gif",  "bmp", "ico",
-                                              "avif", "heic", "heif", "tif",  "tiff", "jxl", "svg"};
-    return formats;
-}
-static const QSet<QString> &videoFormats() {
-    static const QSet<QString> formats{"mp4", "m4v", "mov", "mkv",  "avi", "webm", "mpg", "mpeg", "ogv",
-                                       "wmv", "flv", "3gp", "m2ts", "mts", "vob",  "mxf", "qt"};
-    return formats;
-}
-static const QSet<QString> &audioFormats() {
-    static const QSet<QString> formats{"mp3", "wav", "wave", "flac", "ogg",  "oga",  "opus", "m4a",
-                                       "m4b", "aac", "alac", "aif",  "aiff", "aifc", "wma",  "ape",
-                                       "wv",  "ac3", "mka",  "amr",  "au",   "caf",  "mp2",  "weba"};
-    return formats;
-}
-// Valid until the next model reset. Copy names before handing them to Qt
-// model clients, delayed callbacks or worker jobs.
-struct Entry {
-    QStringView name;
-    quint64 size, modified, created;
-    int kind;
-    QString renameSuffix() const {
-        const auto dot = name.lastIndexOf('.');
-        return kind != 1 && dot > 0 ? name.mid(dot).toString() : QString{};
-    }
-    QString ext() const {
-        int dot = name.lastIndexOf('.');
-        return dot > name.lastIndexOf('/') + 1 ? name.mid(dot + 1).toString().toLower() : QString();
-    }
-    QString type() const {
-        if (kind == 1)
-            return "Folder";
-        if (kind == 2)
-            return "Link";
-        if (kind == 3)
-            return "Device";
-        if (kind == 4)
-            return "KIO item";
-        auto e = ext();
-        if (name.endsWith(".tar." + e, Qt::CaseInsensitive))
-            return "TAR." + e.left(8).toUpper();
-        return e.isEmpty() ? "File" : e.left(14).toUpper();
-    }
-    QIcon symbol() const {
+inline QIcon Entry::symbol() const {
         if (kind == 1)
             return icon("dir", blue);
         if (kind == 2)
@@ -98,40 +33,6 @@ struct Entry {
         auto it = types.constFind(e);
         return it == types.end() ? icon("file") : icon(it->iconName, lightTheme ? it->light : it->dark);
     }
-};
-// Store filenames back-to-back, avoiding one heap allocation per row.
-// Offsets survive growth, moves and copies of the two backing arrays.
-class DirectoryRows {
-    struct Record {
-        quint64 size, modified, created;
-        qsizetype start;
-        int kind;
-    };
-    QVector<Record> records;
-    QString names;
-    bool hidden = false;
-
-  public:
-    void reserve(qsizetype bytes) {
-        records.reserve(bytes / 48);
-        names.reserve(bytes / 2);
-    }
-    void append(QByteArrayView utf8, quint64 size, quint64 modified, quint64 created, int kind) {
-        const auto start = names.size();
-        records.append({size, modified, created, start, kind});
-        QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
-        names += decoder(utf8);
-        hidden |= start < names.size() && names.at(start) == '.';
-    }
-    bool hasHidden() const { return hidden; }
-    bool isEmpty() const { return records.isEmpty(); }
-    qsizetype size() const { return records.size(); }
-    Entry at(qsizetype row) const {
-        const auto &r = records.at(row);
-        const auto end = row + 1 < size() ? records.at(row + 1).start : names.size();
-        return {QStringView(names).sliced(r.start, end - r.start), r.size, r.modified, r.created, r.kind};
-    }
-};
 
 struct Files : QAbstractTableModel {
     DirectoryRows rows;
@@ -139,6 +40,21 @@ struct Files : QAbstractTableModel {
     QJsonObject changes;
     QString base;
     bool tooltips = true;
+    // Adjacent rows often share sizes and timestamps. Limit reuse to the
+    // current event loop pass so timezone and locale changes take effect.
+    mutable quint64 lastDate = 0, lastSize = 0;
+    mutable QString dateLabel, sizeLabel;
+    mutable bool clearQueued = false;
+    void reuseLabels() const {
+        if (clearQueued)
+            return;
+        clearQueued = true;
+        QTimer::singleShot(0, this, [this] {
+            dateLabel.clear();
+            sizeLabel.clear();
+            clearQueued = false;
+        });
+    }
     int rowCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : rows.size(); }
     int columnCount(const QModelIndex &p = {}) const override { return p.isValid() ? 0 : 6; }
     QVariant headerData(int i, Qt::Orientation o, int role) const override {
@@ -161,16 +77,29 @@ struct Files : QAbstractTableModel {
             case 0:
                 return e.name.toString();
             case 1:
-                return changes.value(e.name).toString();
+                return e.gitMark(changes);
             case 2:
                 return e.type();
             case 3:
-                return e.kind == 1 || e.kind == 4 ? QString("—") : bytes(e.size);
+                if (e.kind == 1 || e.kind == 4)
+                    return QStringLiteral("—");
+                if (e.size != lastSize || sizeLabel.isEmpty()) {
+                    reuseLabels();
+                    lastSize = e.size;
+                    sizeLabel = bytes(e.size);
+                }
+                return sizeLabel;
             case 4:
             case 5: {
                 const auto timestamp = c == 4 ? e.modified : e.created;
-                return timestamp ? QLocale().toString(QDateTime::fromSecsSinceEpoch(timestamp), QLocale::ShortFormat)
-                                 : QString("—");
+                if (!timestamp)
+                    return QStringLiteral("—");
+                if (timestamp != lastDate || dateLabel.isEmpty()) {
+                    reuseLabels();
+                    lastDate = timestamp;
+                    dateLabel = QLocale().toString(QDateTime::fromSecsSinceEpoch(timestamp), QLocale::ShortFormat);
+                }
+                return dateLabel;
             }
             }
         }
@@ -182,7 +111,7 @@ struct Files : QAbstractTableModel {
             return int(Qt::AlignRight | Qt::AlignVCenter);
         if (role == Qt::ForegroundRole) {
             if (c == 1) {
-                auto t = changes.value(e.name).toString();
+                auto t = e.gitMark(changes);
                 if (t == "M")
                     return QColor(lightTheme ? "#93490b" : "#f4be78");
                 if (t == "D")
@@ -231,6 +160,7 @@ struct Files : QAbstractTableModel {
         return m;
     }
     void replace(DirectoryRows next) {
+        next.packNames();
         if (rows.size() >= 8192 || next.size() >= 8192)
             reclaimAfterBrowse();
         beginResetModel();
@@ -252,7 +182,11 @@ struct Filter : QAbstractProxyModel {
     Files &files;
     bool foldersFirst = true, hiddenLast = false, natural = false;
     std::optional<QCollator> collator;
-    QVector<int> order, visible, inverse;
+    QVector<int> order, visible;
+    mutable QVector<int> inverse;
+    // Share the common dotfile-free projection with filter clear and hide.
+    // Keep the additional indexes bounded for very large folders.
+    QVector<int> plain;
     QString query;
     bool showHidden = false;
     int column = 0;
@@ -291,7 +225,16 @@ struct Filter : QAbstractProxyModel {
         return i.model() == this ? files.index(visible.value(i.row(), -1), i.column()) : QModelIndex{};
     }
     QModelIndex mapFromSource(const QModelIndex &i) const override {
-        return i.model() == &files ? index(inverse.value(i.row(), -1), i.column()) : QModelIndex{};
+        if (i.model() != &files || visible.isEmpty())
+            return {};
+        // Painting and scrolling map only from the view to the source. Build
+        // the reverse index on demand for selection and persistent indexes.
+        if (inverse.isEmpty()) {
+            inverse.fill(-1, order.size());
+            for (int row = 0; row < visible.size(); ++row)
+                inverse[visible.at(row)] = row;
+        }
+        return index(inverse.value(i.row(), -1), i.column());
     }
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
         return files.headerData(section, orientation, role);
@@ -318,6 +261,33 @@ struct Filter : QAbstractProxyModel {
         changePersistentIndexList(previous, mapped);
         emit layoutChanged({}, VerticalSortHint);
     }
+    // When the dotfiles form one contiguous range, Qt can shift existing
+    // indexes and selections without resetting either view or its headers.
+    bool toggleDotfiles(bool hidden) {
+        if (!query.isEmpty() || showHidden == hidden)
+            return false;
+        if (!files.rows.hasHidden()) {
+            showHidden = hidden;
+            return true;
+        }
+        if (plain.isEmpty() || plain.size() >= order.size())
+            return false;
+        const int count = order.size() - plain.size();
+        const int first = std::mismatch(plain.cbegin(), plain.cend(), order.cbegin()).first - plain.cbegin();
+        if (!std::equal(plain.cbegin() + first, plain.cend(), order.cbegin() + first + count))
+            return false;
+        if (hidden)
+            beginInsertRows({}, first, first + count - 1);
+        else
+            beginRemoveRows({}, first, first + count - 1);
+        showHidden = hidden;
+        project();
+        if (hidden)
+            endInsertRows();
+        else
+            endRemoveRows();
+        return true;
+    }
     void filter(const QString &text, bool hidden) {
         if (text == query && hidden == showHidden)
             return;
@@ -330,27 +300,30 @@ struct Filter : QAbstractProxyModel {
 
   private:
     void project() {
-        if (query.isEmpty() && (showHidden || !files.rows.hasHidden())) {
-            visible = order; // Implicitly shared until a filter excludes rows.
-            inverse.resize(order.size());
-            for (int i = 0; i < order.size(); ++i)
-                inverse[order.at(i)] = i;
+        inverse.clear();
+        if (query.isEmpty() && !showHidden && !plain.isEmpty()) {
+            visible = plain;
             return;
         }
+        if (query.isEmpty() && (showHidden || !files.rows.hasHidden())) {
+            visible = order; // Implicitly shared until a filter excludes rows.
+            return;
+        }
+        if (visible.isSharedWith(plain) || visible.isSharedWith(order))
+            visible = {};
         visible.clear();
         visible.reserve(order.size());
-        inverse.fill(-1, order.size());
+        const NameMatch matches(files.rows, query);
         for (int row : std::as_const(order)) {
-            const auto &name = files.rows.at(row).name;
-            if ((!showHidden && name.startsWith('.')) ||
-                (query.size() == 1 ? !name.contains(query.at(0), Qt::CaseInsensitive)
-                                   : !query.isEmpty() && !name.contains(query, Qt::CaseInsensitive)))
+            if (!matches.accepts(row, showHidden))
                 continue;
-            inverse[row] = visible.size();
             visible.append(row);
         }
+        if (query.isEmpty() && !showHidden && order.size() <= 65536)
+            plain = visible;
     }
     void reorder() {
+        plain = {};
         if (natural && !collator) {
             collator.emplace();
             // The C locale has no numeric collation, even on ICU-enabled Qt.
@@ -361,10 +334,15 @@ struct Filter : QAbstractProxyModel {
         }
         if (visible.isSharedWith(order))
             visible = QVector<int>();
+        if (column == 0 && !natural &&
+            files.rows.orderNames(order, direction == Qt::DescendingOrder, foldersFirst, hiddenLast, false)) {
+            project();
+            return;
+        }
         std::stable_sort(order.begin(), order.end(), [this](int a, int b) {
             const auto &x = files.rows.at(a), &y = files.rows.at(b);
-            if (hiddenLast && x.name.startsWith('.') != y.name.startsWith('.'))
-                return y.name.startsWith('.');
+            if (hiddenLast && x.dotfile() != y.dotfile())
+                return y.dotfile();
             if (foldersFirst && (x.kind == 1) != (y.kind == 1))
                 return x.kind == 1;
             return direction == Qt::AscendingOrder ? less(x, y) : less(y, x);
@@ -374,8 +352,7 @@ struct Filter : QAbstractProxyModel {
     bool less(const Entry &x, const Entry &y) const {
         switch (column) {
         case 1:
-            if (auto order =
-                    files.changes.value(x.name).toString().compare(files.changes.value(y.name).toString()))
+            if (auto order = x.gitMark(files.changes).compare(y.gitMark(files.changes)))
                 return order < 0;
             break;
         case 2:
@@ -396,22 +373,9 @@ struct Filter : QAbstractProxyModel {
             break;
         }
         if (natural)
-            return collator->compare(x.name, y.name) < 0;
+            return x.withUtf16([&](QStringView left) {
+                return y.withUtf16([&](QStringView right) { return collator->compare(left, right) < 0; });
+            });
         return x.name.compare(y.name, Qt::CaseInsensitive) < 0;
     }
 };
-
-static DirectoryRows unpack(const QByteArray &raw) {
-    DirectoryRows out;
-    out.reserve(raw.size());
-    for (qsizetype pos = 0; pos + 25 < raw.size();) {
-        const char *p = raw.constData() + pos;
-        qsizetype end = raw.indexOf('\0', pos + 25);
-        if (end < 0)
-            break;
-        out.append({p + 25, end - pos - 25}, qFromLittleEndian<quint64>(p + 1),
-                   qFromLittleEndian<quint64>(p + 9), qFromLittleEndian<quint64>(p + 17), int(*p));
-        pos = end + 1;
-    }
-    return out;
-}

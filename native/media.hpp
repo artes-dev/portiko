@@ -6,6 +6,18 @@ inline QString pixelSize(QSize size) {
     return QString("%1 × %2 px").arg(size.width()).arg(size.height());
 }
 
+// QLabel caches its preferred size, but a selectable label otherwise lays
+// out its document again at each new width while dragging the splitter.
+struct InspectorText : QLabel {
+    using QLabel::QLabel;
+    int heightForWidth(int width) const override {
+        const auto hint = sizeHint();
+        if (width > hint.width() && hint.height() == fontMetrics().height())
+            return hint.height();
+        return QLabel::heightForWidth(width);
+    }
+};
+
 // Keep metadata selectable and plain text, including camera-supplied strings.
 struct MediaFields : QWidget {
     QGridLayout *grid = new QGridLayout(this);
@@ -29,7 +41,7 @@ struct MediaFields : QWidget {
             if (text.isEmpty())
                 continue;
             int n = grid->count() / 2;
-            auto value = label(text.simplified().left(160));
+            auto value = label<InspectorText>(text.simplified().left(160));
             value->setTextInteractionFlags(Qt::TextSelectableByMouse);
             value->setWordWrap(true);
             value->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);

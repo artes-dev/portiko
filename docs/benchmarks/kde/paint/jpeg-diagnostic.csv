@@ -1,0 +1,19 @@
+round,path,wall_ms,cpu_ms,matched_reference
+0,Qt,331.1420,330.2130,1
+0,TurboJPEG and scale,305.9667,305.1470,1
+0,TurboJPEG decode only,296.7009,295.8890,0
+1,TurboJPEG decode only,297.3316,296.4440,0
+1,TurboJPEG and scale,304.7571,303.9150,1
+1,Qt,338.0682,337.0740,1
+2,Qt,337.8277,334.9230,1
+2,TurboJPEG and scale,305.9804,305.2330,1
+2,TurboJPEG decode only,297.0958,296.4970,0
+3,TurboJPEG decode only,295.8379,295.1710,0
+3,TurboJPEG and scale,306.2090,305.3600,1
+3,Qt,329.3496,328.4900,1
+4,Qt,328.6331,327.7600,1
+4,TurboJPEG and scale,307.8838,307.0130,1
+4,TurboJPEG decode only,299.5266,298.9010,0
+5,TurboJPEG decode only,300.7491,299.6720,0
+5,TurboJPEG and scale,308.4977,307.5590,1
+5,Qt,327.6956,326.5600,1

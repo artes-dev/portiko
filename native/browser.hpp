@@ -16,6 +16,15 @@ void view(bool icons) {
         rememberView("grid", icons);
     active()->setFocus();
 }
+// Qt may defer the table layout until after the toolbar and status bar
+// have painted. Finish it before restoring scroll or selection so those
+// changes and the new rows can share one backing-store update.
+void layoutDetails() {
+    if (active() == list && list->isVisible()) {
+        list->doItemsLayout();
+        list->viewport()->update();
+    }
+}
 void refilter(const QString &text) {
     ++previewId;
     auto selection = list->selectionModel();
@@ -24,6 +33,7 @@ void refilter(const QString &text) {
     for (auto &row : selected)
         row = sorted.mapToSource(row);
     sorted.filter(text, hidden);
+    layoutDetails();
     QItemSelection remaining;
     for (auto row : selected) {
         if (const auto idx = sorted.mapFromSource(row); idx.isValid())
@@ -43,7 +53,15 @@ void updateHidden() {
     }
     const int scroll = active()->verticalScrollBar()->value();
     ++generation;
-    refilter(filter->text());
+    if (sorted.toggleDotfiles(hidden)) {
+        ++previewId;
+        if (files.rows.hasHidden())
+            layoutDetails();
+        counts();
+        previewDelay.start();
+    } else {
+        refilter(filter->text());
+    }
     active()->verticalScrollBar()->setValue(scroll);
     if (notice->text() == "No items here" || notice->text().isEmpty())
         say(sorted.rowCount() ? "" : "No items here");
@@ -261,8 +279,14 @@ void travel(int n) {
     if (t.pos + n < 0 || t.pos + n >= t.history.size())
         return;
     t.history[t.pos].scroll = active()->verticalScrollBar()->value();
+    auto opposite = n < 0 ? forward : back;
+    const bool wasDisabled = !opposite->isEnabled();
     t.pos += n;
     activate();
+    // Resolve the newly enabled history icon while the local worker is
+    // scanning. The first paint can then use the desktop theme's cache.
+    if (scanner && wasDisabled && opposite->isEnabled() && opposite->isVisible())
+        opposite->icon().pixmap(opposite->iconSize(), opposite->devicePixelRatioF());
     // Allow a fast scan one millisecond to avoid painting an empty view.
     // Slower folders finish asynchronously as usual.
     if (scanner)
@@ -272,12 +296,16 @@ void up() {
     navigate(remote.isEmpty() ? QDir::cleanPath(path + "/..") : Locations::parent(remote));
 }
 void activate() {
-    for (int i = 0; i < tabs->count(); ++i)
-        tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
     auto &t = tab();
     const auto folder = t.history[t.pos].path;
     remote = Locations::isUrl(folder) ? folder : QString();
     path = remote.isEmpty() ? folder : QString();
+    if (!startupScan && !path.isEmpty() && QDir::isAbsolutePath(path))
+        startupScan = startListing(path, this);
+    if (tabs->count() > 1) {
+        for (int i = 0; i < tabs->count(); ++i)
+            tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
+    }
     tabs->setTabText(tabs->currentIndex(), labelOf(folder).replace("&", "&&"));
     tabs->setTabToolTip(tabs->currentIndex(), folder.toHtmlEscaped());
     back->setEnabled(t.pos > 0);
@@ -342,9 +370,13 @@ void counts() {
 }
 QProcess *job(QStringList args, QByteArray data, Reply success, std::function<void(QString)> failure = {},
               QString program = {}) {
-    auto p = new QProcess(this);
-    p->setProgram(program.isEmpty() ? bin : program);
-    p->setArguments(args);
+    const bool started = startupScan && program.isEmpty() && startupScan->arguments() == args &&
+                         startupScan->state() != QProcess::NotRunning;
+    auto p = started ? std::exchange(startupScan, nullptr) : new QProcess(this);
+    if (!started) {
+        p->setProgram(program.isEmpty() ? bin : program);
+        p->setArguments(args);
+    }
     auto finish = [=, this](bool ok) {
         if (p->property("done").toBool())
             return;
@@ -373,6 +405,8 @@ QProcess *job(QStringList args, QByteArray data, Reply success, std::function<vo
         if (e == QProcess::FailedToStart)
             finish(false);
     });
+    if (started)
+        return p;
     p->start();
     if (!data.isEmpty())
         p->write(data);
@@ -390,6 +424,7 @@ void load(bool keep = false, int scroll = 0) {
     ++generation;
     connecting = false;
     reload.stop();
+    gitDelay.stop();
     cancel(scanner);
     cancel(gitStatus);
     auto gen = generation;
@@ -397,7 +432,8 @@ void load(bool keep = false, int scroll = 0) {
         scroll = active()->verticalScrollBar()->value();
     if (!keep) {
         ++previewId;
-        files.replace({});
+        if (!files.rows.isEmpty())
+            files.replace({});
         inspect();
         files.git({});
         branch->hide();
@@ -408,7 +444,10 @@ void load(bool keep = false, int scroll = 0) {
         watcher.removePaths(watcher.directories());
     files.base = path;
     newButton->setEnabled(!readOnlyLocation());
-    say("Reading…");
+    if (keep || !remote.isEmpty())
+        say("Reading…");
+    else if (!notice->text().isEmpty())
+        say("");
     // A plain listing includes dotfiles so changing visibility is a local projection.
     // Recursive search still prunes hidden subtrees in the worker.
     const QString query = search.isEmpty() ? filter->text() : QString();
@@ -458,13 +497,15 @@ void scanFolder(bool keep, int scroll, int gen) {
             selectedAfter.clear();
             bool restoring = !names.isEmpty();
             files.replace(unpack(data));
+            layoutDetails();
             counts();
             if (restoring)
                 selectNames(names, reveal);
             if (!reveal)
                 active()->verticalScrollBar()->setValue(scroll);
             previewDelay.start();
-            if (notice->text() == "Reading…")
+            if (notice->text() == "Reading…" ||
+                (notice->text().isEmpty() && (!sorted.rowCount() || !search.isEmpty())))
                 say(sorted.rowCount() == 0 ? "No items here"
                                            : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
             if (gen == generation && remote.isEmpty())
@@ -498,16 +539,30 @@ void scanFolder(bool keep, int scroll, int gen) {
                 info->setText("Unable to load");
         });
     if (!keep) {
-        connect(scanner, &QProcess::readyReadStandardOutput, this, [this, p = scanner, gen] {
-            if (gen == generation && files.rows.isEmpty() && p->bytesAvailable() > 6500) {
-                files.replace(unpack(p->peek(16384)));
-                counts();
-            }
+        // A quick local read should publish one sorted model. For slower
+        // scans, retain the incremental preview even if the pipe goes quiet.
+        QTimer::singleShot(32, scanner, [this, p = scanner, gen] {
+            if (gen != generation || p != scanner)
+                return;
+            if (notice->text().isEmpty())
+                say("Reading…");
+            auto preview = [this, p, gen] {
+                if (gen == generation && p == scanner && files.rows.isEmpty() && p->bytesAvailable() > 6500) {
+                    files.replace(unpack(p->peek(16384)));
+                    counts();
+                }
+            };
+            connect(p, &QProcess::readyReadStandardOutput, this, preview);
+            preview();
         });
     }
-    refreshGit();
+    // Prioritize listing the new directory and coalesce rapid navigation.
+    // An explicit refresh still runs immediately.
+    if (remote.isEmpty() && !path.isEmpty())
+        gitDelay.start();
 }
 void refreshGit() {
+    gitDelay.stop();
     cancel(gitStatus);
     if (!remote.isEmpty() || path.isEmpty())
         return;
@@ -516,10 +571,12 @@ void refreshGit() {
         [this](QByteArray data) {
             gitStatus = nullptr;
             auto obj = QJsonDocument::fromJson(data).object();
+            const bool hadBranch = !branchName.isEmpty();
             branchName = obj["branch"].toString();
             files.git(obj["changes"].toObject());
             bool on = !branchName.isEmpty() && search.isEmpty();
-            updateColumns();
+            if (hadBranch || on)
+                updateColumns();
             branch->setVisible(on);
             branch->setToolTip(obj["summary"].toString().toHtmlEscaped());
             branch->setText("  " +
@@ -540,6 +597,7 @@ void stopPaneWork() {
     ++generation;
     ++previewId;
     reload.stop();
+    gitDelay.stop();
     previewDelay.stop();
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());

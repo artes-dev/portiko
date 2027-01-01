@@ -1,7 +1,14 @@
 // Benchmarks the real widgets with generated media and private settings.
 // Workers must still run the normal Blood CLI, just like tests/preferences.cpp.
 #define PORTIKO_TEST_NULL_AUDIO
+#ifdef PORTIKO_PAINT_DIAGNOSTIC
+// The control compiles this same probe against both checkouts.
+#include "native/desktop.cpp"
+#include "video_paint.hpp"
+#else
 #include "../native/desktop.cpp"
+using ProbeApplication = QApplication;
+#endif
 #include <ctime>
 #include <unistd.h>
 
@@ -58,7 +65,7 @@ int main(int argc, char **argv) {
     for (const auto key : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"})
         qputenv(key, home.path().toUtf8());
     timer.start();
-    QApplication app(argc, argv);
+    ProbeApplication app(argc, argv);
     std::setlocale(LC_NUMERIC, "C");
     app.setApplicationName("Bloodfile");
     app.setOrganizationName("Bloodfile");
@@ -98,6 +105,16 @@ int main(int argc, char **argv) {
                 "first paint");
         result["ready_ms"] = elapsed() - start;
         settle(100);
+#ifdef PORTIKO_PAINT_DIAGNOSTIC
+        if (qEnvironmentVariableIsSet("PORTIKO_PROBE_FULLSCREEN")) {
+            player->expand->click();
+            waitFor([&] { return player->fullscreen && player->fullscreen->isFullScreen(); }, "full screen");
+            settle(250);
+        }
+        app.record(player->canvas, result);
+        if (surface)
+            app.startEvents();
+#endif
         const auto cpu = cpuTime(), wall = elapsed();
         paints.count = 0;
         player->play->click();
@@ -105,6 +122,13 @@ int main(int argc, char **argv) {
         result["wall_ms"] = elapsed() - wall;
         result["cpu_ms"] = cpuTime() - cpu;
         result["paints"] = paints.count;
+#ifdef PORTIKO_PAINT_DIAGNOSTIC
+        app.finish(result);
+        if (player->fullscreen) {
+            player->expand->click();
+            settle(120);
+        }
+#endif
         result["renderer"] = surface ? "OpenGL" : "raster";
         auto property = reinterpret_cast<decltype(&mpv_get_property)>(
             QLibrary::resolve(Mpv::api().lib.fileName(), "mpv_get_property"));

@@ -1,0 +1,17 @@
+{
+  "date": "2027-01-01",
+  "commit": "38d6c57e0f99cd77d45c3375069ccb0e4aff9780",
+  "portiko": "Portiko 0.2.1",
+  "baseline": "91651eeae9ed9f4302dd54a549daeaa76aa480bd",
+  "qt": "6.12.1",
+  "os": "CachyOS",
+  "kernel": "7.4.0-6-cachyos",
+  "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+  "ram_gib": 125,
+  "filesystem": "btrfs",
+  "runs": 12,
+  "small": 100,
+  "large": 10000,
+  "hidden": 200,
+  "matches": 100
+}

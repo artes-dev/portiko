@@ -14,8 +14,8 @@ TASKS = {"video": ("off", "auto", "video"), "grid": ("off", "on"), "image": ("of
 FFMPEG = ["ffmpeg", "-nostdin", "-hide_banner", "-nostats"]
 
 
-def run(args, **kwargs):
-    return subprocess.run(args, text=True, check=True, timeout=60, cwd=ROOT,
+def run(args, cwd=ROOT, **kwargs):
+    return subprocess.run(args, text=True, check=True, timeout=60, cwd=cwd,
                           stdout=subprocess.PIPE, **kwargs).stdout.strip()
 
 
@@ -38,9 +38,9 @@ def memory_pressure():
         return None
 
 
-def widget(task, mode, folder, cache):
+def widget(task, mode, folder, cache, cwd=ROOT):
     env = dict(os.environ, PORTIKO_GPU=mode, MESA_SHADER_CACHE_DIR=str(cache))
-    data = json.loads(run(["build/render-benchmark", "--bench", task, folder], env=env))
+    data = json.loads(run(["build/render-benchmark", "--bench", task, folder], env=env, cwd=cwd))
     if task == "video" and (data["wall_ms"] < 4800 or data["paints"] < 2):
         raise RuntimeError(f"Incomplete playback: {data}")
     return data

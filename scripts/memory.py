@@ -1,6 +1,7 @@
 """Compare steady-state Portiko window memory on Linux, inside a private Xvfb."""
 
 import argparse
+import csv
 import os
 from pathlib import Path
 import shutil
@@ -87,6 +88,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binaries", nargs="+", type=Path, help="Portiko executables with adjacent Qt libraries")
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--output", type=Path, help="Write individual samples to CSV in KiB")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("Specify at least one run")
@@ -109,6 +111,14 @@ def main():
             for exe in list(results)[::(-1)**i]:
                 print(f"Run {i+1}/{args.runs}: {exe}", flush=True)
                 results[exe].append(measure(exe, root))
+    if args.output:
+        with args.output.open("w", newline="") as out:
+            writer = csv.writer(out, lineterminator="\n")
+            writer.writerow(["round", "order", "binary", "task", "pss_kib", "uss_kib", "rss_kib"])
+            for i in range(args.runs):
+                for order, exe in enumerate(list(results)[::(-1)**i], 1):
+                    for task, values in results[exe][i].items():
+                        writer.writerow([i + 1, order, list(results).index(exe) + 1, task, *values])
     for exe, runs in results.items():
         print(f"\n{exe}  (median MiB)\n{'Task':22}     PSS      USS      RSS")
         for task in runs[0]:
