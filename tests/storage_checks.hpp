@@ -156,6 +156,17 @@ static void testStorage(const QString &base) {
     ready();
     expect(w.path == base && w.location->text() == url && w.sorted.rowCount() == 3,
            "KIO startup did not scan the mounted folder");
+    expect(w.thumbnails->network && folderCache().preview(url) && !folderCache().lookup(url),
+           "KIO listing entered the local cache or skipped the remote preview");
+    Mounts::Table mounts;
+    mounts.parse("1 2 0:1 / / rw - ext4 root rw\n"
+                 "2 3 0:2 / /mnt/a\\040b rw - fuse.sshfs sshfs rw\n"
+                 "3 4 0:3 / /mnt/a\\040b/local rw - ext4 disk rw\n"
+                 "4 5 0:4 / /mnt/cloud rw - fuse.rclone cloud rw\n"
+                 "5 6 0:5 / /mnt/share rw - cifs share rw\n");
+    expect(mounts.slow("/mnt/a b/images") && !mounts.slow("/mnt/a b/local") &&
+               mounts.slow("/mnt/cloud") && mounts.slow("/mnt/share") && !mounts.slow("/mnt/share2"),
+           "Wrong mount classification");
     w.favorite();
     expect(w.pinned().contains(url) && !w.pinned().contains(base), "Saved temporary FUSE path");
     w.copyLocation({"file #1%"});
@@ -163,9 +174,14 @@ static void testStorage(const QString &base) {
     w.open(w.sorted.index(0, 0));
     ready();
     expect(w.path == base + "/subfolder" && w.currentFolder() == url + "subfolder", "KIO child URL lost");
+    QFile added(base + "/added");
+    expect(added.open(QIODevice::WriteOnly), "Cannot simulate remote change");
+    added.close();
     w.up();
     ready();
-    expect(w.currentFolder() == url, "KIO parent failed");
+    expect(w.currentFolder() == url && w.sorted.rowCount() == 4 &&
+               folderCache().preview(url)->rows.size() == 5, "KIO revisit did not revalidate");
+    expect(added.remove(), "Cannot remove remote change");
     w.travel(-1);
     ready();
     expect(w.currentFolder() == url + "subfolder", "KIO Back failed");

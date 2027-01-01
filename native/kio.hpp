@@ -53,9 +53,12 @@ bool virtualArchive() const {
 void listVirtual(int scroll) {
     connecting = false;
     files.base.clear();
+    const QString key = "virtual:" + remote;
+    if (files.rows.isEmpty())
+        showRemotePreview(key, scroll);
     scanner = job(
         {"ls", remote}, {},
-        [this, scroll](QByteArray output) {
+        [this, scroll, key](QByteArray output) {
             scanner = nullptr;
             DirectoryRows rows;
             for (const auto &line : output.split('\n')) {
@@ -65,13 +68,16 @@ void listVirtual(int scroll) {
                 rows.append(line, 0, 0, 0, 4);
             }
             files.replace(std::move(rows));
+            folderCache().rememberPreview(key, sorted, output.size());
             search.clear();
             refilter(filter->text());
             active()->verticalScrollBar()->setValue(scroll);
             say("KIO · Read-only browsing");
         },
-        [this](QString error) {
+        [this, key](QString error) {
             scanner = nullptr;
+            folderCache().forgetPreview(key);
+            files.replace({});
             info->setText("Unable to connect");
             say(error);
         },

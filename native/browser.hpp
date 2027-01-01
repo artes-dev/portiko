@@ -449,6 +449,7 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());
     files.base = path;
+    thumbnails->network = !remote.isEmpty() || Mounts::slow(path);
     newButton->setEnabled(!readOnlyLocation());
     if (keep || !remote.isEmpty())
         say("Reading…");
@@ -517,19 +518,33 @@ void publishListing(DirectoryRows rows, int scroll) {
     if (!reveal)
         active()->verticalScrollBar()->setValue(scroll);
     previewDelay.start();
-    if (notice->text() == "Reading…" ||
+    if (notice->text() == "Reading…" || notice->text() == "Refreshing…" ||
         (notice->text().isEmpty() && (!sorted.rowCount() || !search.isEmpty())))
         say(sorted.rowCount() == 0 ? "No items here"
                                    : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
-    if (remote.isEmpty())
+    if (!thumbnails->network)
         watcher.addPath(path);
 }
+void showRemotePreview(const QString &key, int scroll) {
+    if (auto snapshot = folderCache().preview(key)) {
+        snapshot->restore(sorted);
+        files.replace(snapshot->rows);
+        layoutDetails();
+        counts();
+        active()->verticalScrollBar()->setValue(scroll);
+        say("Refreshing…");
+    }
+}
 void scanFolder(bool keep, int scroll, int gen) {
-    const quint64 ticket = !search.isEmpty() || !remote.isEmpty() ? 0 :
+    const bool network = thumbnails->network;
+    const auto key = currentFolder();
+    if (network && !keep && search.isEmpty())
+        showRemotePreview(key, scroll);
+    const quint64 ticket = !search.isEmpty() || network ? 0 :
         startupScan ? startupScan->property("watchTicket").toULongLong() : folderCache().begin(path);
-    QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
+    QString flags = search.isEmpty() ? (network ? "hn" : "h") : hidden ? "hr" : "r";
     std::shared_ptr<SearchIndex> building;
-    if (!search.isEmpty() && remote.isEmpty() && !Mounts::slow(path)) {
+    if (!search.isEmpty() && !network) {
         if (!keep && tryIndex(gen, scroll))
             return;
         searchIndex.reset();
@@ -549,9 +564,18 @@ void scanFolder(bool keep, int scroll, int gen) {
                 searchIndex = building;
             publishListing(unpack(data), scroll);
             folderCache().publish(ticket, sorted, data.size());
+            if (network && search.isEmpty())
+                folderCache().rememberPreview(key, sorted, data.size());
+            // Keep remote Git metadata traffic out of the critical path.
+            if (network && remote.isEmpty())
+                gitDelay.start();
         },
-        [this, gen](QString msg) {
+        [this, gen, network, key](QString msg) {
             scanner = nullptr;
+            if (network) {
+                folderCache().forgetPreview(key);
+                files.replace({});
+            }
             if (!remote.isEmpty()) {
                 auto failed = path;
                 msg.replace(path, remote);
@@ -586,7 +610,7 @@ void scanFolder(bool keep, int scroll, int gen) {
             if (notice->text().isEmpty())
                 say("Reading…");
             auto preview = [this, p, gen] {
-                if (gen == generation && p == scanner && files.rows.isEmpty() && p->bytesAvailable() > 6500) {
+                if (gen == generation && p == scanner && files.rows.isEmpty() && p->bytesAvailable() > (thumbnails->network ? 25 : 6500)) {
                     files.replace(unpack(p->peek(16384)));
                     counts();
                 }
@@ -597,7 +621,7 @@ void scanFolder(bool keep, int scroll, int gen) {
     }
     // Prioritize listing the new directory and coalesce rapid navigation.
     // An explicit refresh still runs immediately.
-    if (remote.isEmpty() && !path.isEmpty())
+    if (!network && !path.isEmpty())
         gitDelay.start();
 }
 void refreshGit() {

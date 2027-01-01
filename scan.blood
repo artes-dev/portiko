@@ -87,12 +87,12 @@ priv struct ScanBatch {
     code: i32
 }
 
-priv fn read_batch(dir: std.os.DirFd, limit: u64) -> ScanBatch needs { std.os.Libc } {
+priv fn read_batch(dir: std.os.DirFd, limit: u64, chunk_bytes: u64) -> ScanBatch needs { std.os.Libc } {
     let cursor = std.os.DirCursor.new()
     let chunks: Vec<std.bytes.Bytes> = []
     for _ in 0..limit {
-        let chunk = std.bytes.Bytes.zeroed(CHUNK_BYTES)
-        let more = cursor.read_chunk(dir, mut chunk, CHUNK_BYTES) catch {
+        let chunk = std.bytes.Bytes.zeroed(chunk_bytes)
+        let more = cursor.read_chunk(dir, mut chunk, chunk_bytes) catch {
             std.os.Errno { code } => { return ScanBatch { chunks: [], code } }
         }
         if !more { break }
@@ -108,50 +108,53 @@ priv fn scan_batch(dir: std.os.DirFd, chunks: [std.bytes.Bytes], workers: u64, h
     }
 }
 
-priv fn list_folder(root: str, hidden: bool) -> u8 needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+priv fn list_folder(root: str, hidden: bool, network: bool) -> u8 needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
     let dir = std.os.DirFd.open_dir(root) catch {
         std.os.Errno { code } => { return error("Cannot open $root (errno $code)") }
     }
     defer dir.close_quiet()
-    // Send the first 256 visible records without waiting for the rest of
-    // the directory. Finish this chunk before passing the fd to the reader.
+    // Remote statx calls can take a full round trip. Publish a short first
+    // page and start bounded parallelism well before 256 serial requests.
+    let first = if network { 8u64 } else { 256u64 }
+    let first_bytes = if network { 512u64 } else { CHUNK_BYTES }
+    let chunk_bytes = if network { 2048u64 } else { CHUNK_BYTES }
     let cursor = std.os.DirCursor.new()
-    let buf = std.bytes.Bytes.zeroed(CHUNK_BYTES)
+    let buf = std.bytes.Bytes.zeroed(first_bytes)
     let out = std.bytes.Bytes.with_capacity(32768)
     let count: u64 = 0
     loop {
-        let next = cursor.next(dir, mut buf, CHUNK_BYTES) catch {
+        let next = cursor.next(dir, mut buf, first_bytes) catch {
             std.os.Errno { code } => { return error("Cannot read $root (errno $code)") }
         }
         let e = match next { .Some(e) => e, .None => break }
         if encode_raw(dir, buf, e, hidden, mut out) {
             count += 1
-            if count == 256 {
+            if count == first {
                 std.sys.Stdio.write_out(out.view_of())?
                 out.clear()
             }
         }
-        if count >= 256 && cursor.at() == cursor.chunk_bytes() { break }
+        if count >= first && cursor.at() == cursor.chunk_bytes() { break }
     }
     if !out.is_empty() { std.sys.Stdio.write_out(out.view_of())? }
-    if count < 256 { return 0 }
-    let workers = std.num.min(8, std.os.cpu_count())
+    if count < first { return 0 }
+    let workers = std.num.min(if network { 4u64 } else { 8u64 }, std.os.cpu_count())
 
     // Only the reader advances the Linux directory offset. Overlap one
     // bounded batch of read-ahead with statx calls on the preceding batch.
     // Start with fewer chunks to get the first workers moving sooner.
     let limit: u64 = workers
-    let batch = read_batch(dir, limit)
+    let batch = read_batch(dir, limit, chunk_bytes)
     loop {
         if batch.code != 0 { return error("Cannot read $root (errno ${batch.code})") }
         if batch.chunks.is_empty() { break }
         let (blocks, next) = if batch.chunks.len() < limit {
             // No more input. Small batches cost less without a thread pool.
-            let n = if batch.chunks.len() < 4 { 1u64 } else { workers }
+            let n = if !network && batch.chunks.len() < 4 { 1u64 } else { workers }
             (scan_batch(dir, batch.chunks.view_of(), n, hidden), ScanBatch { chunks: [], code: 0 })
         } else {
             scope {
-                let pending = fork { read_batch(dir, BATCH_CHUNKS) }
+                let pending = fork { read_batch(dir, BATCH_CHUNKS, chunk_bytes) }
                 let results = scan_batch(dir, batch.chunks.view_of(), workers, hidden)
                 (move results, std.tasks.Task.join_ok(move pending))
             }
@@ -170,7 +173,7 @@ priv fn list_folder(root: str, hidden: bool) -> u8 needs { std.os.Libc, std.sys.
 
 priv fn scan(root: str, flags: str, query: str) -> u8 needs { Linux, std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
     let hidden = flags.contains("h")
-    if query.is_empty() { return list_folder(root, hidden)? }
+    if query.is_empty() { return list_folder(root, hidden, flags.contains("n"))? }
     let recursive = flags.contains("r")
     let needle = std.text.ascii_lower_str(query)
     // The first recursive pass can also build a bounded, private index.

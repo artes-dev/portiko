@@ -176,6 +176,7 @@ class WorkerTest(unittest.TestCase):
             expected[name] = (0, (self.path / name).write_bytes(b"end"))
         names = scan("h")
         self.assertEqual(names, expected)
+        self.assertEqual(list(scan("hn").items()), list(names.items()))
         with os.scandir(self.path) as entries:
             self.assertEqual(list(names), [e.name for e in entries if e.name != invalid])
         del expected[".hidden"]

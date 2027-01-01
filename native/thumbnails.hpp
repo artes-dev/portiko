@@ -18,7 +18,7 @@ struct GridThumbnails : QObject {
     QSet<int> requested;
     quint64 generation = 0;
     int running = 0;
-    bool enabled = true, persistent = true, repaintQueued = false;
+    bool enabled = true, persistent = true, network = false, repaintQueued = false;
     const int jpegWorkers = qBound(2, QThread::idealThreadCount() / 2, 4);
 
     GridThumbnails(QListView *view, Filter &model) : QObject(view), view(view), model(model) {
@@ -86,7 +86,7 @@ struct GridThumbnails : QObject {
         });
     }
     void pump() {
-        while (running < jpegWorkers && !waiting.empty()) {
+        while (running < (network ? 2 : jpegWorkers) && !waiting.empty()) {
             int row = waiting.head();
             const auto index = visibleIndex(row);
             if (model.files.base.isEmpty() || !index.isValid()) {
@@ -132,7 +132,7 @@ struct GridThumbnails : QObject {
                                       (sameSize(-1) || sameSize(1));
             if (!reuse)
                 reuse = std::make_shared<ThumbnailReuse>();
-            const bool disk = persistent && !Mounts::slow(model.files.base);
+            const bool disk = persistent && !network;
             job->setFuture(QtConcurrent::run([file, format, edge, possibleCopy, disk, shared = reuse] {
                 return readThumbnail(file, format, edge, shared.get(), possibleCopy, disk);
             }));

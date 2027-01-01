@@ -112,7 +112,9 @@ struct Tab {
 // can start while the previous location's controls are being reset.
 static QProcess *startListing(const QString &path, QObject *parent) {
     auto process = new QProcess(parent);
-    process->setProperty("watchTicket", folderCache().begin(path));
+    const bool network = Mounts::slow(path);
+    if (!network)
+        process->setProperty("watchTicket", folderCache().begin(path));
 #if defined(F_SETPIPE_SZ)
     // Before the event loop starts, no one is draining the startup pipe.
     // Let the worker finish a typical large listing during widget creation.
@@ -120,7 +122,7 @@ static QProcess *startListing(const QString &path, QObject *parent) {
     if (parent == qApp)
         process->setChildProcessModifier([] { (void)::fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1024 * 1024); });
 #endif
-    process->start(QCoreApplication::applicationFilePath(), {"--scan", path, "h", ""});
+    process->start(QCoreApplication::applicationFilePath(), {"--scan", path, network ? "hn" : "h", ""});
     process->closeWriteChannel();
     return process;
 }
@@ -389,7 +391,7 @@ struct Window : QWidget {
         connect(&gitDelay, &QTimer::timeout, this, [this] { refreshGit(); });
         connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
             if (state == Qt::ApplicationActive && !path.isEmpty() && !gitStatus && !gitDelay.isActive() &&
-                !mutation)
+                !mutation && !scanner && !Mounts::slow(path))
                 refreshGit();
         });
         connect(&watcher, &QFileSystemWatcher::directoryChanged, this, [this] { reload.start(); });
