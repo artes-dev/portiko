@@ -30,7 +30,10 @@ if [[ -f Makefile ]]; then source_install=true; fi
 if $deps; then
     root=()
     if ((EUID != 0)); then root=(sudo); fi
-    packages=(git xdg-utils desktop-file-utils)
+    packages=(git xdg-utils desktop-file-utils xdg-desktop-portal)
+    if [[ :${XDG_CURRENT_DESKTOP:-}: == *:KDE:* ]]; then
+        packages+=(xdg-desktop-portal-kde)
+    fi
     $source_install && packages+=(curl ca-certificates tar gzip)
     if command -v pacman >/dev/null; then
         packages+=(python python-pillow glib2 qt6-base qt6-svg gcc-libs poppler)

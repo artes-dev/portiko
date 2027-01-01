@@ -67,7 +67,9 @@ Adjust row density, icon size, location bar, title, sort order and detail column
 
 **Startup and Tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
 
-Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file for Open with, copy and move, duplicate, symbolic links, rename, Trash and properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
+Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file to copy, move, duplicate, create a symbolic link, rename, move to Trash or view properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
+
+To open a file with a different app, right-click it and select **Open With…**. On Plasma, the desktop’s **Choose Application** window lists suggested apps. Use **Show All Installed Applications** for more choices. **Open** still uses your default app.
 
 ## Inspector
 

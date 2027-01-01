@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include <fcntl.h>
 #include <optional>
 #include <sys/xattr.h>
 #include <QtConcurrent>

@@ -109,6 +109,8 @@ Install Ark for archive actions and a terminal emulator for the terminal shortcu
 
 ### Optional desktop services
 
+**Open With…** uses your desktop’s application chooser. It needs `xdg-desktop-portal` and a matching backend such as `xdg-desktop-portal-kde` on Plasma. The installer includes both when you run `./install.sh --install-deps` in a Plasma session.
+
 For the [network and drive features](docs/guide.md#network-folders-and-kio) in the source build, install **KIO Fuse**, the relevant **KIO workers**, **kioclient** and **UDisks2** on the host. On CachyOS or Arch, use `sudo pacman -S --needed kio-fuse kio-extras kde-cli-tools udisks2`. On Debian or Ubuntu, use `sudo apt install kio-fuse kio-extras kde-cli-tools udisks2`. Use a desktop session with a D-Bus session bus and an authorization agent for protected mounts. Local browsing and existing Linux mounts work without these services.
 
 ### Local files

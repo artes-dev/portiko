@@ -1,12 +1,26 @@
 // This process uses dbus-run-session with a private bus for BOTH connections.
-// It never sends a mount request to the system service.
+// It never mounts a real volume or opens a file in a real application.
 struct StorageService : QDBusVirtualObject {
-    QString root, uuid = "test-uuid", lastUrl;
+    QString root, uuid = "test-uuid", lastUrl, chooserFile;
     int mounts = 0;
     bool inserted = false;
     const QString block = Devices::objectRoot + "/block_devices/pk_test";
     QString introspect(const QString &) const override { return {}; }
     bool handleMessage(const QDBusMessage &m, const QDBusConnection &bus) override {
+        if (m.path() == "/org/freedesktop/portal/desktop") {
+            if (m.interface() == "org.freedesktop.DBus.Properties" && m.member() == "Get" &&
+                m.arguments() == QVariantList{"org.freedesktop.portal.OpenURI", "version"})
+                return bus.send(m.createReply(QVariant::fromValue(QDBusVariant(3u))));
+            if (m.interface() != "org.freedesktop.portal.OpenURI")
+                return false;
+            expect(m.member() == "OpenFile" && m.signature() == "sha{sv}", "Wrong portal method");
+            const auto fd = m.arguments().at(1).value<QDBusUnixFileDescriptor>();
+            const auto options = qdbus_cast<QVariantMap>(m.arguments().at(2));
+            expect(fd.isValid() && options.value("ask").toBool(),
+                   "Open With must request a chooser even if the file has a default application");
+            chooserFile = QFileInfo(QString("/proc/self/fd/%1").arg(fd.fileDescriptor())).symLinkTarget();
+            return bus.send(m.createReply(QVariant::fromValue(QDBusObjectPath("/test/request"))));
+        }
         if (m.member() == "mountUrl") {
             lastUrl = m.arguments().first().toString();
             auto url = QUrl(lastUrl);
@@ -60,7 +74,8 @@ static void testStorage(const QString &base) {
     qDBusRegisterMetaType<QList<QByteArray>>();
     auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "fixture");
     expect(bus.registerVirtualObject("/", &service, QDBusConnection::SubPath) &&
-               bus.registerService("org.kde.KIOFuse") && bus.registerService(Devices::service),
+               bus.registerService("org.kde.KIOFuse") && bus.registerService(Devices::service) &&
+               bus.registerService("org.freedesktop.portal.Desktop"),
            "Cannot start simulated desktop services");
     const QString url = "sftp://user@demo.invalid/";
     expect(Locations::normalize("sftp://user:secret@demo.invalid/").isEmpty() &&
@@ -133,6 +148,23 @@ static void testStorage(const QString &base) {
                service.mounts == 1,
            "Mount did not open the selected device or refresh the sidebar");
     ready();
+    const QString name = "open #1%.txt";
+    QFile file(QDir(base).filePath(name));
+    expect(file.open(QIODevice::WriteOnly), "Cannot create application chooser fixture");
+    file.close();
+    w.load(true);
+    ready();
+    expect(w.selectNames({name}), "Cannot select application chooser fixture");
+    QMenu menu;
+    w.fileContext(menu, w.selection());
+    auto actions = menu.actions();
+    auto chooser = std::find_if(actions.begin(), actions.end(),
+                                [](auto action) { return action->text() == "Open With…"; });
+    expect(chooser != actions.end(), "Missing Open With context action");
+    (*chooser)->trigger();
+    expect(QTest::qWaitFor([&] { return service.chooserFile == file.fileName(); }, 2500),
+           "Open With did not send the selected file to the desktop chooser");
     w.close();
+    puts("Native Open With chooser passed");
     puts("KIO URL navigation, stale replies, read-only Trash, hotplug and UDisks mounting passed");
 }

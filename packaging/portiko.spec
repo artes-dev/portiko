@@ -8,7 +8,7 @@ ExclusiveArch: x86_64
 Requires: glibc >= 2.36
 Requires: /usr/bin/python3, /usr/bin/git, /usr/bin/gio
 Requires: bash, coreutils, gzip, tar, xdg-utils
-Suggests: kio-fuse, kio-extras, kde-cli-tools, udisks2
+Suggests: kio-fuse, kio-extras, kde-cli-tools, udisks2, xdg-desktop-portal
 %if "%{flavor}" == "suse"
 Requires: libQt6Widgets6 >= 6.4
 Requires: libQt6Svg6, qt6-wayland, poppler-tools, python3dist(pillow)

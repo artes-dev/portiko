@@ -49,52 +49,47 @@ void terminal(QString folder = {}) {
     problem("No terminal available. Choose a terminal executable in Settings.");
 }
 void openWith(const QString &file) {
-    const auto gio = QStandardPaths::findExecutable("gio");
-    const auto choose = [this, file, gio](QByteArray associations) {
-        QStringList labels;
-        QStringList apps;
-        // Use registered desktop IDs, never an Exec string from a file in the viewed folder.
-        for (const auto &line : associations.split('\n')) {
-            auto id = QString::fromUtf8(line.trimmed());
-            if (!id.endsWith(".desktop") || id.contains('/') || id.contains(':'))
-                continue;
-            auto entry = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id);
-            if (entry.isEmpty() || apps.contains(entry))
-                continue;
-            QSettings info(entry, QSettings::IniFormat);
-            if (info.value("Desktop Entry/Hidden", false).toBool())
-                continue;
-            auto name = info.value("Desktop Entry/Name", id).toString();
-            apps << entry;
-            labels << (labels.contains(name) ? name + " (" + id + ")" : name);
-        }
-        if (!apps.isEmpty()) {
-            labels << "Choose executable…";
-            bool ok = false;
-            auto picked = QInputDialog::getItem(this, "Open With", "Application", labels, 0, false, &ok);
-            if (!ok)
-                return;
-            auto idx = labels.indexOf(picked);
-            if (idx >= 0 && idx < apps.size()) {
-                job({"launch", apps[idx], file}, {}, [](auto) {}, {}, gio);
-                return;
-            }
-        }
-        auto exe = QFileDialog::getOpenFileName(this, "Choose an application executable", "/usr/bin");
-        if (exe.isEmpty())
-            return;
-        if (!QFileInfo(exe).isFile() || !QFileInfo(exe).isExecutable())
-            problem("Choose an executable file.");
-        else
-            launch(exe, {file}, QFileInfo(file).absolutePath());
-    };
-    if (gio.isEmpty()) {
-        choose({});
-        return;
-    }
-    auto mime = QMimeDatabase().mimeTypeForFile(file, QMimeDatabase::MatchExtension);
-    // Query on demand. Opening the context menu itself never waits on MIME discovery.
-    job({"mime", mime.name()}, {}, choose, [choose](QString) { choose({}); }, gio);
+    QString parent;
+    if (QGuiApplication::platformName() == "xcb")
+        parent = QStringLiteral("x11:%1").arg(window()->winId(), 0, 16);
+
+    // Both portal activation and path resolution on a remote mount can take time.
+    auto watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        const auto error = watcher->result();
+        if (!error.isEmpty())
+            problem(error);
+    });
+    watcher->setFuture(QtConcurrent::run([file, parent]() -> QString {
+        const QString service = "org.freedesktop.portal.Desktop";
+        const QString object = "/org/freedesktop/portal/desktop";
+        const QString api = "org.freedesktop.portal.OpenURI";
+        auto bus = QDBusConnection::sessionBus();
+
+        // Earlier portals can ignore "ask" and silently open the default app.
+        auto version =
+            QDBusMessage::createMethodCall(service, object, "org.freedesktop.DBus.Properties", "Get");
+        version << api << QStringLiteral("version");
+        QDBusReply<QDBusVariant> reply = bus.call(version);
+        if (!reply.isValid() || reply.value().variant().toUInt() < 3)
+            return "The desktop application chooser is unavailable. Check xdg-desktop-portal and your "
+                   "desktop backend (xdg-desktop-portal-kde on Plasma).";
+
+        // Pass the actual file, including names with URL metacharacters. O_PATH
+        // avoids reading the contents or blocking on a named pipe.
+        QDBusUnixFileDescriptor fd;
+        fd.giveFileDescriptor(::open(QFile::encodeName(file).constData(), O_PATH | O_CLOEXEC));
+        if (!fd.isValid())
+            return "Cannot access " + file;
+        auto request = QDBusMessage::createMethodCall(service, object, api, "OpenFile");
+        request << parent << QVariant::fromValue(fd) << QVariantMap{{"ask", true}};
+        QDBusReply<QDBusObjectPath> handle = bus.call(request);
+        if (!handle.isValid())
+            return "Cannot open the desktop application chooser. " + handle.error().message();
+        // The desktop owns the chooser, including cancellation and launching.
+        return {};
+    }));
 }
 void properties(const QStringList &names) {
     if (path.isEmpty()) {
@@ -237,7 +232,8 @@ void fileContext(QMenu &m, const QStringList &names) {
                         pinned().contains(publicLocation(first)) ? "Unpin folder" : "Pin to Places", this,
                         [this, first] { favorite(first); });
         } else {
-            m.addAction("Open With…", this, [this, first] { openWith(first); });
+            m.addAction(QIcon::fromTheme("document-open"), "Open With…", this,
+                        [this, first] { openWith(first); });
             m.addAction(icon("panel"), pane->isHidden() ? "Show Inspector\tSpace" : "Hide Inspector\tSpace",
                         this, [this] { togglePane(); });
         }
