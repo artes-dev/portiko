@@ -3,7 +3,7 @@ Package {
     version: "0.2.1"
     entry: "bloodfile.main"
     ffi: Ffi {
-        symbols: ["bf_desktop", "bf_rename"]
+        symbols: ["bf_desktop", "bf_rename", "bf_watch_search"]
         linux: Link { c_sources: ["native/linux.c"], libs: ["dl"] }
     }
 }

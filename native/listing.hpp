@@ -492,6 +492,8 @@ inline DirectoryRows unpack(const QByteArray &raw) {
     out.reserve(raw.size());
     for (qsizetype pos = 0; pos + 25 < raw.size();) {
         const char *p = raw.constData() + pos;
+        if (uchar(*p) == 255) // Optional index after the final recursive search record.
+            break;
         qsizetype end = raw.indexOf('\0', pos + 25);
         if (end < 0)
             break;

@@ -22,7 +22,7 @@ static void edit(Window &window, std::function<void(QWidget *)> change, bool sav
 
 static void loaded(Window &window) {
     expect(QTest::qWaitFor([&] {
-        return !window.scanner && !window.gitStatus && !window.gitDelay.isActive();
+        return !window.scanner && !window.searching && !window.gitStatus && !window.gitDelay.isActive();
     }, 5000), "Scan timed out");
 }
 
@@ -585,6 +585,7 @@ int main(int argc, char **argv) {
     }
     testDesktopCache(root.path());
     testRevisit();
+    testSearchIndex();
     QSettings().clear();
     Window w(dir.path());
     w.show();

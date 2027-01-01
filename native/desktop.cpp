@@ -11,6 +11,7 @@
 #include "chrome.hpp"
 #include "model.hpp"
 #include "folder_cache.hpp"
+#include "search_index.hpp"
 #include "thumbnails.hpp"
 #include "inspector.hpp"
 #include "locations.hpp"
@@ -365,7 +366,7 @@ struct Window : QWidget {
         connect(filter, &QLineEdit::textChanged, this, [this](QString v) {
             if (!search.isEmpty()) {
                 search.clear();
-                load();
+                load(false, 0, remote.isEmpty() ? folderCache().lookup(path) : std::nullopt);
             }
             refilter(v);
         });
@@ -434,6 +435,7 @@ struct Window : QWidget {
 #include "navigation.hpp"
 #include "grid.hpp"
 #include "inspection.hpp"
+#include "search.hpp"
 #include "browser.hpp"
 #include "sidebar.hpp"
 #include "split.hpp"

@@ -8,6 +8,16 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <pthread.h>
+#include <sys/inotify.h>
+
+// Only an indexed search receives an inotify instance on stdin. Watch
+// the exact directory descriptor the worker is about to enumerate.
+int bf_watch_search(int fd) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    return inotify_add_watch(STDIN_FILENO, path, IN_ONLYDIR | IN_CREATE | IN_DELETE | IN_ATTRIB |
+                             IN_MOVED_FROM | IN_MOVED_TO | IN_MOVE_SELF | IN_DELETE_SELF);
+}
 
 int bf_rename(int fd, const char *from, const char *to) {
     return renameat2(fd, from, fd, to, RENAME_NOREPLACE);

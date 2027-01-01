@@ -168,11 +168,17 @@ priv fn list_folder(root: str, hidden: bool) -> u8 needs { std.os.Libc, std.sys.
     0
 }
 
-priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+priv fn scan(root: str, flags: str, query: str) -> u8 needs { Linux, std.os.Libc, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
     let hidden = flags.contains("h")
     if query.is_empty() { return list_folder(root, hidden)? }
     let recursive = flags.contains("r")
     let needle = std.text.ascii_lower_str(query)
+    // The first recursive pass can also build a bounded, private index.
+    // If watches or space run out, finish the ordinary search as usual.
+    let requested = recursive && flags.contains("i")
+    let indexing = requested
+    let watched: u64 = 0
+    let names = std.bytes.Bytes.new()
     let pending: Vec<str> = [""]
     let scratch = std.bytes.Bytes.with_capacity(256)
     let out = std.bytes.Bytes.with_capacity(131072)
@@ -189,6 +195,10 @@ priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.s
             }
         }
         defer dir.close_quiet()
+        if indexing {
+            watched += 1
+            if watched > 2048 || Linux.watch_search(dir.raw_fd()) < 0 { indexing = false }
+        }
         let entries = dir.list_dir() catch {
             std.os.Errno { code } => {
                 if prefix.is_empty() { return error("Cannot read $root (errno $code)") }
@@ -201,6 +211,15 @@ priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.s
             if !hidden && e.name.starts_with(".") { continue }
             let folder = e.kind == .Dir
             if recursive && folder { pending.push(std.path.join(prefix, e.name)) }
+            if indexing {
+                if !prefix.is_empty() {
+                    names.push_str(prefix)
+                    names.push_str("/")
+                }
+                names.push_str(e.name)
+                names.push_byte(0)
+                if names.len() > 4194304 { indexing = false }
+            }
             if !std.text.ascii_lower_str(e.name).contains(needle) { continue }
             encode_entry(dir, e, prefix, mut scratch, mut out)
             count += 1
@@ -210,12 +229,26 @@ priv fn scan(root: str, flags: str, query: str) -> u8 needs { std.os.Libc, std.s
             }
             if recursive && count >= 50000 {
                 std.sys.Stdio.write_out(out.view_of())?
+                if requested { write_index(names, false)? }
                 std.sys.Stdio.eprintln("Search limited to 50,000 hits")
                 return 0
             }
         }
     }
     std.sys.Stdio.write_out(out.view_of())?
+    if requested { write_index(names, indexing && skipped == 0)? }
     if skipped > 0 { std.sys.Stdio.eprintln("Skipped $skipped inaccessible folders") }
     0
+}
+
+// 255 cannot start a listing record. The trailing size lets the caller
+// split the reply without inspecting every result or buffering twice.
+priv fn write_index(names: std.bytes.Bytes, complete: bool) -> () needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let end = std.bytes.Bytes.with_capacity(9)
+    end.push_byte(255)
+    std.sys.Stdio.write_out(end.view_of())?
+    end.clear()
+    if complete { std.sys.Stdio.write_out(names.view_of())? }
+    end.push_u64_le(if complete { names.len() } else { 0 })
+    std.sys.Stdio.write_out(end.view_of())?
 }

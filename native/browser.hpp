@@ -370,13 +370,15 @@ void counts() {
     info->setToolTip(info->text());
 }
 QProcess *job(QStringList args, QByteArray data, Reply success, std::function<void(QString)> failure = {},
-              QString program = {}) {
+              QString program = {}, int searchWatch = -1) {
     const bool started = startupScan && program.isEmpty() && startupScan->arguments() == args &&
                          startupScan->state() != QProcess::NotRunning;
     auto p = started ? std::exchange(startupScan, nullptr) : new QProcess(this);
     if (!started) {
         p->setProgram(program.isEmpty() ? bin : program);
         p->setArguments(args);
+        if (searchWatch >= 0)
+            p->setChildProcessModifier([searchWatch] { ::dup2(searchWatch, STDIN_FILENO); });
     }
     auto finish = [=, this](bool ok) {
         if (p->property("done").toBool())
@@ -427,8 +429,11 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
     reload.stop();
     gitDelay.stop();
     cancel(scanner);
+    cancelSearch();
     cancel(gitStatus);
     auto gen = generation;
+    if (keep || (searchIndex && (searchIndex->root != path || !remote.isEmpty())))
+        searchIndex.reset();
     if (keep)
         scroll = active()->verticalScrollBar()->value();
     if (!keep) {
@@ -494,7 +499,7 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
     scanFolder(keep, scroll, gen);
 }
 void revealAfterNavigation(const QString &name) {
-    if (scanner || connecting)
+    if (scanner || connecting || searching)
         selectedAfter = {name};
     else
         selectNames({name}, true);
@@ -522,11 +527,26 @@ void publishListing(DirectoryRows rows, int scroll) {
 void scanFolder(bool keep, int scroll, int gen) {
     const quint64 ticket = !search.isEmpty() || !remote.isEmpty() ? 0 :
         startupScan ? startupScan->property("watchTicket").toULongLong() : folderCache().begin(path);
-    const QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
+    QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
+    std::shared_ptr<SearchIndex> building;
+    if (!search.isEmpty() && remote.isEmpty() && !Mounts::slow(path)) {
+        if (!keep && tryIndex(gen, scroll))
+            return;
+        searchIndex.reset();
+        building = std::make_shared<SearchIndex>(path, hidden);
+        if (building->fd >= 0)
+            flags += 'i';
+        else
+            building.reset();
+        if (!keep)
+            previewSearch(gen);
+    }
     scanner = job(
         {"--scan", path, flags, search}, {},
         [=, this](QByteArray data) {
             scanner = nullptr;
+            if (building && building->splitReply(data))
+                searchIndex = building;
             publishListing(unpack(data), scroll);
             folderCache().publish(ticket, sorted, data.size());
         },
@@ -556,7 +576,7 @@ void scanFolder(bool keep, int scroll, int gen) {
             say(msg);
             if (files.rows.isEmpty())
                 info->setText("Unable to load");
-        });
+        }, {}, building ? building->fd : -1);
     if (!keep) {
         // A quick local read should publish one sorted model. For slower
         // scans, retain the incremental preview even if the pipe goes quiet.
@@ -620,10 +640,12 @@ void stopPaneWork() {
     previewDelay.stop();
     if (!watcher.directories().isEmpty())
         watcher.removePaths(watcher.directories());
+    searchIndex.reset();
     stopPlayback();
     cancel(photoWorker);
     cancel(pdfWorker);
     cancel(scanner);
+    cancelSearch();
     cancel(gitStatus);
 }
 void closeEvent(QCloseEvent *event) override {

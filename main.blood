@@ -2,6 +2,7 @@ namespace bloodfile
 
 priv extern service Linux {
     fn desktop(folder: std.ffi.CStr) -> i32 = "bf_desktop"
+    fn watch_search(fd: i32) -> i32 = "bf_watch_search"
     fn rename(fd: i32, src: std.ffi.CStr, dst: std.ffi.CStr) -> i32 = "bf_rename"
 }
 
