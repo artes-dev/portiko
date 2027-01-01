@@ -143,7 +143,7 @@ void setupInspector() {
                 } else {
                     const auto name = QFileInfo(inspectedFile).fileName();
                     navigate(dir);
-                    selectedAfter = {name};
+                    revealAfterNavigation(name);
                 }
             }
         },

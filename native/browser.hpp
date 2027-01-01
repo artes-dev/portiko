@@ -300,7 +300,8 @@ void activate() {
     const auto folder = t.history[t.pos].path;
     remote = Locations::isUrl(folder) ? folder : QString();
     path = remote.isEmpty() ? folder : QString();
-    if (!startupScan && !path.isEmpty() && QDir::isAbsolutePath(path))
+    auto snapshot = !startupScan && !path.isEmpty() ? folderCache().lookup(path) : std::nullopt;
+    if (!startupScan && !snapshot && !path.isEmpty() && QDir::isAbsolutePath(path))
         startupScan = startListing(path, this);
     if (tabs->count() > 1) {
         for (int i = 0; i < tabs->count(); ++i)
@@ -316,7 +317,7 @@ void activate() {
         filter->clear();
     }
     selectedAfter.clear();
-    load(false, t.history[t.pos].scroll);
+    load(false, t.history[t.pos].scroll, snapshot);
     updateAddress();
     highlight();
     clearFilter->setVisible(false);
@@ -420,7 +421,7 @@ void cancel(QProcess *&p) {
         p = nullptr;
     }
 }
-void load(bool keep = false, int scroll = 0) {
+void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Snapshot> &snapshot = {}) {
     ++generation;
     connecting = false;
     reload.stop();
@@ -455,6 +456,12 @@ void load(bool keep = false, int scroll = 0) {
         refilter(query);
     else
         sorted.filter(query, hidden);
+    if (snapshot) {
+        snapshot->restore(sorted);
+        publishListing(snapshot->rows, scroll);
+        gitDelay.start();
+        return;
+    }
     if (!remote.isEmpty() && path.isEmpty()) {
         connecting = true;
         counts();
@@ -486,30 +493,42 @@ void load(bool keep = false, int scroll = 0) {
     }
     scanFolder(keep, scroll, gen);
 }
+void revealAfterNavigation(const QString &name) {
+    if (scanner || connecting)
+        selectedAfter = {name};
+    else
+        selectNames({name}, true);
+}
+void publishListing(DirectoryRows rows, int scroll) {
+    const bool reveal = !selectedAfter.isEmpty();
+    auto names = reveal ? selectedAfter : selection();
+    selectedAfter.clear();
+    bool restoring = !names.isEmpty();
+    files.replace(std::move(rows));
+    layoutDetails();
+    counts();
+    if (restoring)
+        selectNames(names, reveal);
+    if (!reveal)
+        active()->verticalScrollBar()->setValue(scroll);
+    previewDelay.start();
+    if (notice->text() == "Reading…" ||
+        (notice->text().isEmpty() && (!sorted.rowCount() || !search.isEmpty())))
+        say(sorted.rowCount() == 0 ? "No items here"
+                                   : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
+    if (remote.isEmpty())
+        watcher.addPath(path);
+}
 void scanFolder(bool keep, int scroll, int gen) {
+    const quint64 ticket = !search.isEmpty() || !remote.isEmpty() ? 0 :
+        startupScan ? startupScan->property("watchTicket").toULongLong() : folderCache().begin(path);
     const QString flags = search.isEmpty() ? "h" : hidden ? "hr" : "r";
     scanner = job(
         {"--scan", path, flags, search}, {},
         [=, this](QByteArray data) {
             scanner = nullptr;
-            const bool reveal = !selectedAfter.isEmpty();
-            auto names = reveal ? selectedAfter : selection();
-            selectedAfter.clear();
-            bool restoring = !names.isEmpty();
-            files.replace(unpack(data));
-            layoutDetails();
-            counts();
-            if (restoring)
-                selectNames(names, reveal);
-            if (!reveal)
-                active()->verticalScrollBar()->setValue(scroll);
-            previewDelay.start();
-            if (notice->text() == "Reading…" ||
-                (notice->text().isEmpty() && (!sorted.rowCount() || !search.isEmpty())))
-                say(sorted.rowCount() == 0 ? "No items here"
-                                           : (search.isEmpty() ? "" : "Esc   Exit recursive search"));
-            if (gen == generation && remote.isEmpty())
-                watcher.addPath(path);
+            publishListing(unpack(data), scroll);
+            folderCache().publish(ticket, sorted, data.size());
         },
         [this, gen](QString msg) {
             scanner = nullptr;

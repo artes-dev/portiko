@@ -182,7 +182,7 @@ struct Filter : QAbstractProxyModel {
     Files &files;
     bool foldersFirst = true, hiddenLast = false, natural = false;
     std::optional<QCollator> collator;
-    QVector<int> order, visible;
+    QVector<int> order, visible, restoredOrder;
     mutable QVector<int> inverse;
     // Share the common dotfile-free projection with filter clear and hide.
     // Keep the additional indexes bounded for very large folders.
@@ -196,6 +196,14 @@ struct Filter : QAbstractProxyModel {
         setSourceModel(&files);
         connect(&files, &Files::modelAboutToBeReset, this, [this] { beginResetModel(); });
         connect(&files, &Files::modelReset, this, [this] {
+            if (!restoredOrder.isEmpty() && restoredOrder.size() == files.rowCount()) {
+                order = std::exchange(restoredOrder, {});
+                plain = {};
+                project();
+                endResetModel();
+                return;
+            }
+            restoredOrder = {};
             if (order.capacity() > 8192 && files.rowCount() < order.capacity() / 4) {
                 order = QVector<int>();
                 visible = QVector<int>();

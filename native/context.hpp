@@ -240,7 +240,7 @@ void fileContext(QMenu &m, const QStringList &names) {
         if (!direct)
             m.addAction("Open Containing Folder", this, [this, first] {
                 navigate(QFileInfo(first).absolutePath());
-                selectedAfter = {QFileInfo(first).fileName()};
+                revealAfterNavigation(QFileInfo(first).fileName());
             });
         if (entry.kind == 2)
             m.addAction("Show Link Target", this, [this, first] {
@@ -251,7 +251,7 @@ void fileContext(QMenu &m, const QStringList &names) {
                 }
                 QFileInfo info(target);
                 navigate(info.absolutePath());
-                selectedAfter = {info.fileName()};
+                revealAfterNavigation(info.fileName());
             });
     }
     m.addSeparator();

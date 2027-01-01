@@ -1,4 +1,5 @@
 #pragma once
+#include "mounts.hpp"
 #include "devices.hpp"
 #include <optional>
 
@@ -27,25 +28,18 @@ template <class Label> inline QList<Place> driveEntries(const QByteArray &snapsh
     QList<Place> local, remote;
     Place root("Drives", "File System", "drive", "/");
     QHash<QString, int> users;
-    auto decode = [](QByteArray field) {
-        return QString::fromUtf8(field.replace("\\040", " ")
-                                     .replace("\\011", "\t")
-                                     .replace("\\012", "\n")
-                                     .replace("\\134", "\\"));
-    };
     for (auto line : snapshot.split('\n')) {
         auto fields = line.split(' ');
         int sep = fields.indexOf("-");
         if (sep < 6 || sep + 2 >= fields.size())
             continue;
         auto fs = fields[sep + 1];
-        auto device = decode(fields[sep + 2]);
+        auto device = Mounts::decode(fields[sep + 2]);
         bool block = device.startsWith("/dev/");
         if (block)
             ++users[device];
-        bool net = fs == "fuse.rclone" || fs == "fuse.sshfs" || fs.startsWith("nfs") || fs == "cifs" ||
-                   fs == "smb3" || fs == "davfs" || fs == "fuse.davfs" || fs == "fuse.s3fs";
-        auto folder = decode(fields[4]);
+        bool net = Mounts::network(fs);
+        auto folder = Mounts::decode(fields[4]);
         bool volume = block && (folder.startsWith("/mnt/") || folder.startsWith("/media/") ||
                                 folder.startsWith("/run/media/"));
         if (folder != "/" && !volume && !net)

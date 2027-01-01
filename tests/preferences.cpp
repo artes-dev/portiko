@@ -26,6 +26,7 @@ static void loaded(Window &window) {
     }, 5000), "Scan timed out");
 }
 
+#include "browse_checks.hpp"
 #include "sidebar_checks.hpp"
 #include "storage_checks.hpp"
 #include "design_checks.hpp"
@@ -582,6 +583,8 @@ int main(int argc, char **argv) {
         testStorage(dir.path());
         return 0;
     }
+    testRevisit();
+    QSettings().clear();
     Window w(dir.path());
     w.show();
     loaded(w);

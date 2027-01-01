@@ -10,6 +10,7 @@
 #include "style.hpp"
 #include "chrome.hpp"
 #include "model.hpp"
+#include "folder_cache.hpp"
 #include "thumbnails.hpp"
 #include "inspector.hpp"
 #include "locations.hpp"
@@ -110,6 +111,7 @@ struct Tab {
 // can start while the previous location's controls are being reset.
 static QProcess *startListing(const QString &path, QObject *parent) {
     auto process = new QProcess(parent);
+    process->setProperty("watchTicket", folderCache().begin(path));
 #if defined(F_SETPIPE_SZ)
     // Before the event loop starts, no one is draining the startup pipe.
     // Let the worker finish a typical large listing during widget creation.
