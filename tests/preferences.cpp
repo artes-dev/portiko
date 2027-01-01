@@ -29,6 +29,7 @@ static void loaded(Window &window) {
 #include "extension_checks.hpp"
 #include "bundled_checks.hpp"
 #include "rename_checks.hpp"
+#include "media_checks.hpp"
 
 static void testListingMemory() {
     Files files;
@@ -172,7 +173,8 @@ static void testGrid(const QString &base) {
 int main(int argc, char **argv) {
     // The window launches itself with worker flags. Delegate those to the real Blood executable.
     const bool storage = argc == 2 && QByteArray(argv[1]) == "--test-storage";
-    if (argc > 1 && !storage) {
+    const bool media = argc == 2 && QByteArray(argv[1]) == "--test-media";
+    if (argc > 1 && !storage && !media) {
         execv("build/bloodfile", argv);
         return 1;
     }
@@ -194,6 +196,11 @@ int main(int argc, char **argv) {
         expect(f.open(QIODevice::WriteOnly), "Cannot make test files");
         f.write("# Title\n\n");
         f.write(QByteArray("A paragraph.\n\n").repeated(90));
+    }
+    if (media) {
+        std::setlocale(LC_NUMERIC, "C");
+        testMedia(dir.path());
+        return 0;
     }
     if (storage) {
         testStorage(dir.path());

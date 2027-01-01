@@ -1,0 +1,509 @@
+#pragma once
+
+#include <mpv/client.h>
+#include <mpv/render.h>
+
+// Load the decoder and its dependencies on first video selection, never on
+// directory listing, thumbnail generation or text/image inspection.
+struct Mpv {
+    QLibrary lib{"mpv", 2};
+    bool available = false;
+#define MPV_FUNCTION(name) decltype(&mpv_##name) name = nullptr
+    MPV_FUNCTION(create);
+    MPV_FUNCTION(initialize);
+    MPV_FUNCTION(terminate_destroy);
+    MPV_FUNCTION(set_option_string);
+    MPV_FUNCTION(command_async);
+    MPV_FUNCTION(observe_property);
+    MPV_FUNCTION(wait_event);
+    MPV_FUNCTION(set_wakeup_callback);
+    MPV_FUNCTION(render_context_create);
+    MPV_FUNCTION(render_context_set_update_callback);
+    MPV_FUNCTION(render_context_update);
+    MPV_FUNCTION(render_context_render);
+    MPV_FUNCTION(render_context_free);
+#undef MPV_FUNCTION
+    Mpv() {
+        lib.setLoadHints(QLibrary::PreventUnloadHint);
+        if (!lib.load())
+            return;
+#define LOAD(name)                                                                                         \
+    if (!(name = reinterpret_cast<decltype(name)>(lib.resolve("mpv_" #name))))                             \
+    return
+        LOAD(create);
+        LOAD(initialize);
+        LOAD(terminate_destroy);
+        LOAD(set_option_string);
+        LOAD(command_async);
+        LOAD(observe_property);
+        LOAD(wait_event);
+        LOAD(set_wakeup_callback);
+        LOAD(render_context_create);
+        LOAD(render_context_set_update_callback);
+        LOAD(render_context_update);
+        LOAD(render_context_render);
+        LOAD(render_context_free);
+#undef LOAD
+        available = true;
+    }
+    static const Mpv &api() {
+        static const Mpv instance;
+        return instance;
+    }
+    using Handle = std::shared_ptr<mpv_handle>;
+    static Handle make() {
+        const auto &mpv = api();
+        if (!mpv.available)
+            return {};
+        Handle handle(mpv.create(), [destroy = mpv.terminate_destroy](mpv_handle *p) {
+            if (!p)
+                return;
+            // Closing a decoder can wait for outstanding I/O.
+            if (qApp && !QCoreApplication::closingDown() && QThread::currentThread() == qApp->thread())
+                QThreadPool::globalInstance()->start([destroy, p] { destroy(p); });
+            else
+                destroy(p);
+        });
+        if (!handle)
+            return {};
+        // A preview is a single local file. Do not run scripts, resolve
+        // playlists, search for sidecars or follow external media references.
+        const char *options[][2] = {{"vo", "libmpv"},
+                                    {"pause", "yes"},
+                                    {"video-rotate", "no"},
+                                    {"keep-open", "yes"},
+                                    {"load-scripts", "no"},
+                                    {"ytdl", "no"},
+                                    {"access-references", "no"},
+                                    {"demuxer", "lavf"},
+                                    {"demuxer-lavf-o", "protocol_whitelist=fd"},
+                                    {"sub-auto", "no"},
+                                    {"audio-file-auto", "no"},
+                                    {"audio-display", "no"},
+                                    {"osd-level", "0"},
+                                    {"cache", "no"},
+                                    {"demuxer-max-bytes", "8MiB"},
+                                    {"demuxer-max-back-bytes", "1MiB"},
+                                    {"vd-lavc-threads", "2"}};
+        for (const auto &pair : options)
+            if (mpv.set_option_string(handle.get(), pair[0], pair[1]) < 0)
+                return {};
+        mpv.set_option_string(handle.get(), "autoload-files", "no");
+        if (mpv.initialize(handle.get()) < 0)
+            return {};
+        return handle;
+    }
+};
+
+inline QString playTime(double seconds) {
+    const int t = int(qBound(0.0, seconds, double(INT_MAX)));
+    const auto digits = [](int n) { return QString::number(n).rightJustified(2, '0'); };
+    return (t >= 3600 ? QString::number(t / 3600) + ":" : QString()) + digits(t / 60 % 60) + ":" +
+           digits(t % 60);
+}
+
+struct VideoCanvas : QAbstractButton {
+    mpv_render_context *render = nullptr;
+    QImage frame;
+    QSize aspect;
+    int rotation = 0;
+    bool dirty = false;
+    VideoCanvas() {
+        setObjectName("videoCanvas");
+        setAccessibleName("Play or pause video");
+        setFocusPolicy(Qt::TabFocus);
+        setCursor(Qt::PointingHandCursor);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+        setMinimumHeight(120);
+    }
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        if (!render || !isEnabled()) {
+            painter.fillRect(rect(), Qt::black);
+            return;
+        }
+        // Have mpv scale into a reusable, display-sized buffer. Avoid a
+        // full-resolution copy of each decoded frame in the file browser.
+        auto target = rect();
+        if (!aspect.isEmpty()) {
+            target.setSize(aspect.scaled(size(), Qt::KeepAspectRatio));
+            target.moveCenter(rect().center());
+        }
+        if (window()->isFullScreen())
+            painter.fillRect(rect(), Qt::black);
+        // Render unrotated frames and apply the camera orientation here.
+        // Older libmpv software renderers can crop rotated frames incorrectly.
+        if (rotation) {
+            const auto center = QRectF(target).center();
+            painter.translate(center);
+            painter.rotate(rotation);
+            if (rotation % 180)
+                target = target.transposed();
+            target.moveTopLeft(QPoint(-target.width() / 2, -target.height() / 2));
+        }
+        auto size = target.size() * devicePixelRatioF();
+        if (frame.size() != size) {
+            frame = QImage(size, QImage::Format_RGB32);
+            frame.fill(Qt::black);
+            dirty = true;
+        }
+        if (dirty && !frame.isNull()) {
+            dirty = false;
+            int dims[] = {size.width(), size.height()};
+            size_t stride = frame.bytesPerLine();
+            int blocking = 0;
+            char format[] = "bgr0";
+            mpv_render_param params[] = {{MPV_RENDER_PARAM_SW_SIZE, dims},
+                                         {MPV_RENDER_PARAM_SW_FORMAT, format},
+                                         {MPV_RENDER_PARAM_SW_STRIDE, &stride},
+                                         {MPV_RENDER_PARAM_SW_POINTER, frame.bits()},
+                                         {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blocking},
+                                         {MPV_RENDER_PARAM_INVALID, nullptr}};
+            Mpv::api().render_context_render(render, params);
+        }
+        painter.drawImage(target, frame);
+        if (isDown())
+            painter.fillRect(target, QColor(0, 0, 0, 36));
+    }
+};
+
+struct VideoTimeline : QSlider {
+    VideoTimeline() : QSlider(Qt::Horizontal) {
+        setRange(0, 10000);
+        setAccessibleName("Seek video");
+        setObjectName("videoPosition");
+        setTracking(false);
+        setCursor(Qt::PointingHandCursor);
+    }
+    void pointAt(QMouseEvent *event) {
+        QStyleOptionSlider opt;
+        initStyleOption(&opt);
+        const int handle = style()->pixelMetric(QStyle::PM_SliderLength, &opt, this);
+        setSliderPosition(QStyle::sliderValueFromPosition(
+            minimum(), maximum(), event->position().x() - handle / 2, width() - handle, opt.upsideDown));
+    }
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton)
+            return QSlider::mousePressEvent(event);
+        setSliderDown(true);
+        pointAt(event);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (isSliderDown())
+            pointAt(event);
+        else
+            QSlider::mouseMoveEvent(event);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !isSliderDown())
+            return QSlider::mouseReleaseEvent(event);
+        pointAt(event);
+        setSliderDown(false);
+    }
+};
+
+// One player belongs to one selected file. No decoder callbacks retain a
+// Window, and all interaction with widgets takes place on the GUI thread.
+struct VideoPreview : QWidget {
+    VideoCanvas *canvas = new VideoCanvas;
+    VideoTimeline *timeline = new VideoTimeline;
+    QLabel *clock = label("00:00 / 00:00");
+    QLabel *status = label("Loading video…");
+    QToolButton *play = new QToolButton, *mute = new QToolButton, *expand = new QToolButton;
+    QSlider *volume = new QSlider(Qt::Horizontal);
+    QWidget *panel = new QWidget;
+    QDialog *fullscreen = nullptr;
+    MediaFields *fields;
+    const QString file;
+    const quint64 bytes, modified;
+    Mpv::Handle player;
+    QMap<QString, QString> metadata;
+    double duration = 0, position = 0;
+    bool paused = true, ended = false, loaded = false, failed = false;
+
+    static void control(QToolButton *button, QStyle::StandardPixmap glyph, const QString &hint) {
+        button->setAutoRaise(true);
+        button->setIcon(button->style()->standardIcon(glyph));
+        button->setToolTip(hint);
+        button->setAccessibleName(hint);
+    }
+    VideoPreview(QWidget *parent, MediaFields *info, const QString &path, const Entry &entry)
+        : QWidget(parent), fields(info), file(path), bytes(entry.size), modified(entry.modified) {
+        column(this)->addWidget(panel);
+        auto layout = column(panel);
+        layout->setSpacing(2);
+        status->setWordWrap(true);
+        status->setAlignment(Qt::AlignCenter);
+        layout->addWidget(status, 1);
+        layout->addWidget(canvas, 1);
+        layout->addWidget(timeline);
+        canvas->hide();
+        canvas->setEnabled(false);
+        control(play, QStyle::SP_MediaPlay, "Play");
+        control(mute, QStyle::SP_MediaVolume, "Mute");
+        fullscreenIcon();
+        play->setEnabled(false);
+        expand->setEnabled(false);
+        timeline->setEnabled(false);
+        mute->setCheckable(true);
+        volume->setRange(0, 100);
+        volume->setValue(100);
+        volume->setAccessibleName("Video volume");
+        volume->setMinimumWidth(20);
+        volume->setMaximumWidth(88);
+        volume->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        clock->setAlignment(Qt::AlignCenter);
+        auto controls = row(nullptr, 3);
+        controls->addWidget(play);
+        controls->addWidget(clock);
+        controls->addStretch();
+        controls->addWidget(mute);
+        controls->addWidget(volume, 1);
+        controls->addWidget(expand);
+        layout->addLayout(controls);
+        audioControls(false);
+        connect(play, &QToolButton::clicked, this, [this] { toggle(); });
+        connect(canvas, &QAbstractButton::clicked, this, [this] { toggle(); });
+        connect(timeline, &QSlider::sliderMoved, this,
+                [this](int value) { updateClock(duration * value / 10000); });
+        connect(timeline, &QSlider::valueChanged, this, [this](int value) {
+            command("seek", QByteArray::number(value / 100.0), "absolute-percent+exact");
+        });
+        connect(mute, &QToolButton::toggled, this, [this](bool on) {
+            command("set", "mute", on ? "yes" : "no");
+            control(mute, on ? QStyle::SP_MediaVolumeMuted : QStyle::SP_MediaVolume,
+                    on ? "Unmute" : "Mute");
+        });
+        connect(volume, &QSlider::valueChanged, this, [this](int value) {
+            command("set", "volume", QByteArray::number(value));
+            if (value)
+                mute->setChecked(false);
+        });
+        connect(expand, &QToolButton::clicked, this, [this] { toggleFullscreen(); });
+        auto startup = new QFutureWatcher<Mpv::Handle>(this);
+        connect(startup, &QFutureWatcherBase::finished, this, [this, startup] {
+            startup->deleteLater();
+            if (failed)
+                return;
+            player = startup->result();
+            if (!player) {
+                fail("Video preview unavailable. Install libmpv to enable playback.");
+                return;
+            }
+            start();
+        });
+        startup->setFuture(QtConcurrent::run(Mpv::make));
+        QTimer::singleShot(12000, this, [this] {
+            if (!play->isEnabled() && !failed)
+                fail(loaded ? "No playable video track found." : "Video preview timed out.");
+        });
+    }
+
+    void audioControls(bool enabled) {
+        mute->setVisible(enabled);
+        volume->setVisible(enabled);
+    }
+    void fullscreenIcon() {
+        control(expand, fullscreen ? QStyle::SP_TitleBarNormalButton : QStyle::SP_TitleBarMaxButton,
+                fullscreen ? "Exit full screen" : "Full screen");
+        expand->setIcon(QIcon::fromTheme(fullscreen ? "view-restore" : "view-fullscreen", expand->icon()));
+    }
+    void toggleFullscreen() {
+        if (fullscreen) {
+            fullscreen->close();
+            return;
+        }
+        fullscreen = new QDialog(this);
+        fullscreen->setWindowTitle(QFileInfo(file).fileName());
+        fullscreen->setAttribute(Qt::WA_DeleteOnClose);
+        column(fullscreen)->addWidget(panel);
+        fullscreenIcon();
+        connect(fullscreen, &QDialog::finished, this, [this] {
+            fullscreen = nullptr;
+            layout()->addWidget(panel);
+            panel->show();
+            fullscreenIcon();
+        });
+        auto space = new QShortcut(Qt::Key_Space, fullscreen);
+        connect(space, &QShortcut::activated, this, [this] { toggle(); });
+        panel->show();
+        fullscreen->showFullScreen();
+        canvas->setFocus();
+    }
+    void start() {
+        char api[] = MPV_RENDER_API_TYPE_SW;
+        mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, api}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+        const auto &mpv = Mpv::api();
+        if (mpv.render_context_create(&canvas->render, player.get(), params) < 0) {
+            fail("Cannot initialize video output.");
+            return;
+        }
+        mpv.render_context_set_update_callback(canvas->render, wake, this);
+        mpv.set_wakeup_callback(player.get(), wake, this);
+        for (auto name : {"duration", "time-pos", "pause", "eof-reached", "seekable", "width", "height",
+                          "video-format", "container-fps", "current-tracks/video/demux-rotation",
+                          "audio-codec-name", "audio-params/samplerate", "audio-params/hr-channels",
+                          "video-params/aspect", "metadata/by-key/title", "metadata/by-key/creation_time"})
+            mpv.observe_property(player.get(), 0, name, MPV_FORMAT_STRING);
+        command("loadfile", QFile::encodeName(file));
+    }
+    void command(QByteArray name, QByteArray value = {}, QByteArray option = {}) {
+        if (!player || failed)
+            return;
+        const char *args[] = {name.constData(), value.isNull() ? nullptr : value.constData(),
+                              option.isNull() ? nullptr : option.constData(), nullptr};
+        Mpv::api().command_async(player.get(), 0, args);
+    }
+    void toggle() {
+        if (!loaded || failed)
+            return;
+        if (ended) {
+            command("seek", "0", "absolute+exact");
+            command("set", "pause", "no");
+        } else
+            command("cycle", "pause");
+    }
+    void updateClock(double seconds) { clock->setText(playTime(seconds) + " / " + playTime(duration)); }
+    void fail(const QString &reason) {
+        failed = true;
+        status->setText(reason);
+        status->show();
+        canvas->hide();
+        play->hide();
+        timeline->hide();
+        audioControls(false);
+        clock->hide();
+        expand->setVisible(fullscreen != nullptr);
+        release();
+    }
+    void release() {
+        if (!player)
+            return;
+        const auto &mpv = Mpv::api();
+        mpv.set_wakeup_callback(player.get(), nullptr, nullptr);
+        if (canvas->render) {
+            mpv.render_context_set_update_callback(canvas->render, nullptr, nullptr);
+            mpv.render_context_free(canvas->render);
+            canvas->render = nullptr;
+        }
+        player.reset();
+    }
+    ~VideoPreview() override { release(); }
+
+    static void wake(void *context) {
+        auto self = static_cast<VideoPreview *>(context);
+        QMetaObject::invokeMethod(self, [self] { self->poll(); }, Qt::QueuedConnection);
+    }
+    void poll() {
+        if (!player || failed)
+            return;
+        const auto &mpv = Mpv::api();
+        bool changed = false;
+        while (true) {
+            auto ev = mpv.wait_event(player.get(), 0);
+            if (ev->event_id == MPV_EVENT_NONE)
+                break;
+            if (ev->event_id == MPV_EVENT_SHUTDOWN || ev->event_id == MPV_EVENT_END_FILE ||
+                (ev->event_id == MPV_EVENT_COMMAND_REPLY && ev->error < 0 && !loaded)) {
+                fail("Cannot preview this video. It may be damaged or use an unsupported codec.");
+                return;
+            }
+            if (ev->event_id == MPV_EVENT_FILE_LOADED) {
+                loaded = true;
+                changed = true;
+            }
+            if (ev->event_id != MPV_EVENT_PROPERTY_CHANGE)
+                continue;
+            auto p = static_cast<mpv_event_property *>(ev->data);
+            if (p->format != MPV_FORMAT_STRING)
+                continue;
+            const auto key = QString::fromLatin1(p->name);
+            const auto value = QString::fromUtf8(*static_cast<char **>(p->data));
+            if (key == "time-pos")
+                position = value.toDouble();
+            else if (key == "pause") {
+                paused = value == "yes";
+                control(play, paused ? QStyle::SP_MediaPlay : QStyle::SP_MediaPause,
+                        paused ? "Play" : "Pause");
+            } else if (key == "eof-reached")
+                ended = value == "yes";
+            else {
+                metadata[key] = value.left(160);
+                changed = true;
+            }
+        }
+        if (changed && loaded)
+            updateInfo();
+        if (!timeline->isSliderDown()) {
+            QSignalBlocker block(timeline);
+            timeline->setValue(
+                duration > 0 ? qRound(qBound(0.0, ended ? 1.0 : position / duration, 1.0) * 10000) : 0);
+            updateClock(ended ? duration : position);
+        }
+        if (mpv.render_context_update(canvas->render) & MPV_RENDER_UPDATE_FRAME) {
+            canvas->dirty = true;
+            canvas->update();
+        }
+    }
+    void updateInfo() {
+        duration = metadata.value("duration").toDouble();
+        int w = metadata.value("width").toInt(), h = metadata.value("height").toInt();
+        if (w <= 0 || h <= 0)
+            return;
+        // Aspect accounts for non-square pixels. The file details below
+        // still report the real pixel count, with the camera rotation applied.
+        const auto ratio = metadata.value("video-params/aspect").toDouble();
+        canvas->aspect = ratio > 0.01 && ratio < 100 ? QSize(qRound(ratio * 10000), 10000) : QSize(w, h);
+        canvas->rotation = metadata.value("current-tracks/video/demux-rotation").toInt();
+        if (canvas->rotation % 180 != 0) {
+            std::swap(w, h);
+            canvas->aspect.transpose();
+        }
+        canvas->update();
+        status->hide();
+        canvas->setEnabled(true);
+        canvas->show();
+        play->setEnabled(true);
+        expand->setEnabled(true);
+        timeline->setEnabled(duration > 0 && metadata.value("seekable") == "yes");
+        MediaInfo result{{"Dimensions", pixelSize({w, h})}};
+        if (duration > 0)
+            result.append({"Duration", playTime(duration)});
+        auto video = metadata.value("video-format").toUpper();
+        if (video == "H264")
+            video = "H.264";
+        else if (video == "HEVC")
+            video = "HEVC (H.265)";
+        if (!video.isEmpty())
+            result.append({"Video codec", video});
+        auto fps = metadata.value("container-fps").toDouble();
+        if (fps > 0)
+            result.append({"Frame rate", QString::number(fps, 'g', 5) + " fps"});
+        if (duration > 0 && bytes > 0) {
+            double kbps = bytes * 8.0 / duration / 1000;
+            result.append({"Bit rate", kbps >= 1000 ? QString::number(kbps / 1000, 'f', 2) + " Mb/s"
+                                                    : QString::number(qRound(kbps)) + " kb/s"});
+        }
+        auto audio = metadata.value("audio-codec-name").toUpper();
+        audioControls(!audio.isEmpty());
+        if (audio.isEmpty())
+            result.emplaceBack("Audio", "None");
+        else {
+            QStringList track{audio};
+            auto channels = metadata.value("audio-params/hr-channels");
+            if (!channels.isEmpty())
+                track << channels;
+            auto rate = metadata.value("audio-params/samplerate").toDouble();
+            if (rate > 0)
+                track << QString::number(rate / 1000) + " kHz";
+            result.append({"Audio", track.join(" · ")});
+        }
+        const auto title = metadata.value("metadata/by-key/title");
+        if (!title.isEmpty())
+            result.append({"Title", title});
+        auto date = QDateTime::fromString(metadata.value("metadata/by-key/creation_time"), Qt::ISODate);
+        if (date.isValid())
+            result.append({"Media date", date.toLocalTime().toString("yyyy-MM-dd HH:mm:ss")});
+        fields->present(result);
+    }
+};

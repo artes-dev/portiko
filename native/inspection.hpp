@@ -4,6 +4,13 @@ QLabel *fileName = nullptr, *typeValue = nullptr, *sizeValue = nullptr, *modifie
 QWidget *propertiesBox = nullptr, *pageControls = nullptr, *tagBar = nullptr;
 QScrollArea *inspectionScroll = nullptr;
 Paper *paper = nullptr;
+VideoPreview *video = nullptr;
+MediaFields *mediaFields = nullptr;
+QProcess *photoWorker = nullptr;
+void stopVideo() {
+    delete std::exchange(video, nullptr);
+}
+
 QPushButton *where, *previousPage, *nextPage, *editTags;
 QHBoxLayout *chips;
 QProcess *pdfWorker = nullptr;
@@ -13,6 +20,8 @@ int pageIndex = 0, pageTotal = 0;
 void showInspector(bool visible) {
     if (visible && !preview)
         setupInspector();
+    if (!visible)
+        stopVideo();
     pane->setVisible(visible);
     peek->setChecked(visible);
     adaptPlaces();
@@ -139,6 +148,8 @@ void setupInspector() {
     where->setStyleSheet("QPushButton {text-align: left; padding-left: 0; color: palette(link);}");
     field("Location", where);
     box->addLayout(fields);
+    mediaFields = new MediaFields;
+    box->addWidget(mediaFields);
     box->addWidget(divider());
     auto tagRow = row(tagBar);
     tagRow->addWidget(label("Tags", "meta"));
@@ -279,11 +290,61 @@ void renderPage(int page) {
                paper->present(image, true);
            });
 }
+void inspectImage(int id, bool decode) {
+    details->setText(decode ? "Loading image…" : "Image exceeds the preview limit");
+    auto worker = new QFutureWatcher<ImagePreview>(this);
+    connect(worker, &QFutureWatcherBase::finished, this, [this, worker, id, decode] {
+        worker->deleteLater();
+        if (id != previewId)
+            return;
+        const auto result = worker->result();
+        mediaFields->present(result.info);
+        if (!result.image.isNull()) {
+            details->hide();
+            paper->present(result.image, false);
+        } else if (decode)
+            details->setText("Cannot preview this image.");
+
+        const auto ext = QFileInfo(inspectedFile).suffix().toLower();
+        if (!decode ||
+            !QStringList{"jpg", "jpeg", "heif", "heic", "webp", "avif", "tif", "tiff", "png"}.contains(ext))
+            return;
+        auto exif = QStandardPaths::findExecutable("exiftool");
+        if (exif.isEmpty())
+            return;
+        photoWorker = job(
+            {"-config", "", "-fast2", "-q", "-q", "-j", "-s", "-d", "%Y-%m-%d %H:%M:%S",
+             "-DateTimeOriginal", "-Make", "-Model", "-LensModel", "-FNumber", "-ExposureTime", "-ISO",
+             "-FocalLength", inspectedFile},
+            {},
+            [this, id](QByteArray data) {
+                photoWorker = nullptr;
+                if (id == previewId)
+                    mediaFields->present(mediaFields->values + photoInfo(data));
+            },
+            [this](QString) { photoWorker = nullptr; }, exif);
+        QTimer::singleShot(4000, photoWorker, [worker = photoWorker] { worker->kill(); });
+    });
+    worker->setFuture(QtConcurrent::run(ImagePreview::read, inspectedFile, decode));
+}
+
 void inspect() {
     int id = ++previewId;
     cancel(pdfWorker);
+    cancel(photoWorker);
     if (!preview)
         return;
+    if (video && !pane->isHidden()) {
+        const auto index = inspectedIndex();
+        if (index.isValid()) {
+            const auto item = files.rows.at(sorted.mapToSource(index).row());
+            if (!video->failed && item.kind == 0 && item.size == video->bytes &&
+                item.modified == video->modified)
+                return; // A directory refresh should not restart an unchanged video.
+        }
+    }
+    stopVideo();
+    mediaFields->present({});
     const QString previousFile = inspectedFile;
     const int previousPageIndex = pageIndex;
     preview->clear();
@@ -336,6 +397,13 @@ void inspect() {
     details->setText("No preview available");
     if (e.kind != 0)
         return;
+    if (videoFormats().contains(e.ext())) {
+        details->hide();
+        auto body = inspectionScroll->widget();
+        video = new VideoPreview(body, mediaFields, inspectedFile, e);
+        static_cast<QVBoxLayout *>(body->layout())->insertWidget(0, video, 1);
+        return;
+    }
     if (e.ext() == "pdf") {
         // A directory refresh can restart the preview while a page is rendering.
         pageIndex = inspectedFile == previousFile ? qMax(1, previousPageIndex) : 1;
@@ -352,26 +420,22 @@ void inspect() {
     }
     const bool textPreview = prefs.value("textPreview", true).toBool();
     const quint64 imageLimit = prefs.value("imageLimit", 32).toUInt() * 1024ULL * 1024;
-    const bool imageFile = imageFormats().contains(e.ext());
-    if (imageFile && (!imageLimit || e.size > imageLimit)) {
-        details->setText("Image exceeds the preview limit");
+    if (imageFormats().contains(e.ext())) {
+        inspectImage(id, imageLimit && e.size <= imageLimit);
         return;
     }
-    if (!textPreview && !imageFile)
+    if (!textPreview)
         return;
     Extension renderer;
-    if (textPreview && !imageFile) {
-        for (const auto &extension : inspectors) {
-            if (extension.enabled(prefs) && extension.types(prefs).contains(e.ext())) {
-                renderer = extension;
-                break;
-            }
+    for (const auto &extension : inspectors) {
+        if (extension.enabled(prefs) && extension.types(prefs).contains(e.ext())) {
+            renderer = extension;
+            break;
         }
     }
     const int limit = renderer.renderer() ? DocumentView::MaxText : 32768;
     QString full = inspectedFile;
     struct PreviewData {
-        QImage image;
         QString text;
         bool changed = false;
     };
@@ -382,11 +446,8 @@ void inspect() {
         worker->deleteLater();
         if (id != previewId)
             return;
-        auto [image, text, changed] = worker->result();
-        if (!image.isNull()) {
-            details->hide();
-            paper->present(image, false);
-        } else if (!text.isEmpty()) {
+        auto [text, changed] = worker->result();
+        if (!text.isEmpty()) {
             details->hide();
             preview->present(text, changed ? QString() : renderer.program, fileSize > quint64(limit), extension);
             if (changed) {
@@ -396,21 +457,13 @@ void inspect() {
         } else if (!fileSize)
             details->setText("Empty file");
     });
-    worker->setFuture(QtConcurrent::run([full, imageFile, limit, renderer]() -> PreviewData {
-        if (imageFile) {
-            QImageReader r(full);
-            r.setAutoTransform(true);
-            auto size = r.size();
-            if (size.isValid() && (size.width() > 1024 || size.height() > 1024))
-                r.setScaledSize(size.scaled(1024, 1024, Qt::KeepAspectRatio));
-            return {r.read(), {}};
-        }
+    worker->setFuture(QtConcurrent::run([full, limit, renderer]() -> PreviewData {
         QFile f(full);
         if (!f.open(QIODevice::ReadOnly))
             return {};
         auto d = f.read(limit);
         if (d.contains('\0'))
             return {};
-        return {{}, QString::fromUtf8(d), renderer.renderer() && !renderer.approved()};
+        return {QString::fromUtf8(d), renderer.renderer() && !renderer.approved()};
     }));
 }

@@ -135,6 +135,8 @@ void closeSplit(bool keepRight = false) {
     navigation->setAutoFillBackground(false);
     navigation->setBackgroundRole(QPalette::Window);
     updateCaption();
+    closing->stopVideo();
+    closing->cancel(closing->photoWorker);
     closing->cancel(closing->pdfWorker);
     closing->cancel(closing->scanner);
     closing->cancel(closing->gitStatus);

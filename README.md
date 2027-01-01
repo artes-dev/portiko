@@ -50,6 +50,7 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades and how to 
 | Work in two folders | Open a tab with **Ctrl+T** or split the window with **F3**. Each pane has its own tabs and history. |
 | Rename an item | Select it, then click its highlighted name or press **F2**. Press **Enter** to save or **Esc** to cancel. |
 | Preview a file | Select it and press **Space**. The inspector shows images, PDF pages, rendered Markdown and highlighted source. You can also edit tags. |
+| Inspect media in the source build | Press **F11** and select a video to play, seek or go full screen. The [Inspector](docs/guide.md#inspector) shows video and audio details, image dimensions and camera settings. |
 | Review a repository | Click the branch in the status bar or press **Ctrl+Shift+G** to see diffs, stage or unstage paths, and switch local branches in a clean working tree. |
 | Browse photos | Press **Ctrl+2** for the grid. Hold **Ctrl** and scroll to resize thumbnails from 32 to 256 px. **Ctrl+1** returns to details. |
 | Open a terminal | Press **F4** to start a terminal in the current folder. |

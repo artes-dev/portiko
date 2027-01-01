@@ -75,6 +75,9 @@ To open a file with a different app, right-click it and select **Open With…**.
 
 Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy Path** copies the local path or KIO URL. The location button reveals the item in its folder.
 
+- **Videos** open paused on the first frame. Click the picture or **Play** to start or pause, then click or drag the timeline to seek. Use the speaker and volume slider for clips with audio. **Full screen** expands the player. Press **Esc** to return to the Inspector. Selecting another item or closing the Inspector stops playback.
+- The video details include dimensions, duration, codec, frame rate, average bit rate and audio information. The Inspector also shows the embedded title and media creation date when available. Playback uses the local libmpv installation. Supported codecs depend on your distribution.
+- **Images** show the original pixel dimensions, accounting for rotation, even when the preview is scaled down. Portiko also shows megapixels, color information and transparency when available. With ExifTool installed, photos can include the capture date, camera, lens, focal length, aperture, shutter speed and ISO. The Inspector does not request GPS coordinates.
 - Source and configuration previews include line numbers and syntax highlighting for common formats such as TOML, JSON, Python, C++ and Blood. Text previews read up to 32 KiB. Markdown previews use the bundled extension.
 - PDF previews use the local Poppler utilities. Use the arrows below the page to step through the document. Only the requested page is rendered. Selecting another file cancels the previous request.
 - Use **+** beside **Tags** to add or edit comma-separated labels. Clear the field to remove them. Tags are stored on the file or folder in the Linux `user.xdg.tags` extended attribute. They can travel with a file when copying with metadata preservation. Filesystem support and write access are required.
@@ -214,7 +217,7 @@ Use `make install` to install the compiled app. The prefix defaults to `~/.local
 
 ## Verification
 
-`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
+`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. Install FFmpeg to run the playback checks, which generate a short test clip locally. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
 
 ### Measure memory use
 

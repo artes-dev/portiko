@@ -558,12 +558,16 @@ void closeEvent(QCloseEvent *event) override {
         prefs.setValue("session/active", tabs->currentIndex());
     }
     if (other) {
+        other->stopVideo();
+        other->cancel(other->photoWorker);
         other->cancel(other->pdfWorker);
         other->cancel(other->scanner);
         other->cancel(other->gitStatus);
     }
     flushView();
     prefs.setValue("geometry", saveGeometry());
+    stopVideo();
+    cancel(photoWorker);
     cancel(pdfWorker);
     cancel(scanner);
     cancel(gitStatus);

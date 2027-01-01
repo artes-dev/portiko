@@ -23,13 +23,14 @@ build/brand.cpp: native/brand.qrc $(wildcard assets/portiko/*.svg) | build
 	$(RCC) --name portiko -o $@ $<
 
 $(VIEW): $(wildcard native/*.hpp native/*.cpp) build/brand.cpp | build
-	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
+	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp build/brand.cpp -o $@ $$(pkg-config --cflags mpv) $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
 
 check: all build/test-inspector build/test-preferences build/test-extension-manifest build/test-trash
 	build/test-trash
 	build/test-extension-manifest
 	QT_QPA_PLATFORM=offscreen build/test-inspector
 	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences
+	QT_QPA_PLATFORM=offscreen timeout 30 build/test-preferences --test-media
 	QT_QPA_PLATFORM=offscreen timeout 20 dbus-run-session -- sh -c 'export DBUS_SYSTEM_BUS_ADDRESS="$$DBUS_SESSION_BUS_ADDRESS"; exec build/test-preferences --test-storage'
 	blood check
 	blood lint
@@ -78,5 +79,5 @@ build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hp
 build/test-trash: tests/trash.cpp native/trash_store.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Core)
 
-build/test-preferences: tests/preferences.cpp tests/storage_checks.hpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
-	$(CXX) $(CXXFLAGS) -O0 $< build/brand.cpp -o $@ $$(pkg-config --cflags --libs $(QT) Qt6Test)
+build/test-preferences: tests/preferences.cpp tests/storage_checks.hpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp tests/media_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
+	$(CXX) $(CXXFLAGS) -O0 $< build/brand.cpp -o $@ $$(pkg-config --cflags mpv) $$(pkg-config --cflags --libs $(QT) Qt6Test)

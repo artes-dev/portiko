@@ -101,7 +101,15 @@ To switch back, use the desktop ID you saved in place of `bloodfile.desktop`. Fo
 
 ## Requirements and storage
 
-A release archive runs on a matching Linux architecture with compatible glibc, libstdc++ and Qt 6 libraries (Widgets, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs curl, CA certificates, GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and Qt 6 development packages. The source installer finds Blood 0.0.28 or downloads a private copy.
+A release archive runs on a matching Linux architecture with compatible glibc, libstdc++ and Qt 6 libraries (Widgets, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs curl, CA certificates, GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and development headers for Qt 6 and libmpv. The source installer finds Blood 0.0.28 or downloads a private copy.
+
+The current source build loads `libmpv.so.2` when you select a video in the Inspector. ExifTool adds camera settings to photo details. The AppImage and archive use the host system’s media libraries and tools. Basic image previews and dimensions work without either addition. `./install.sh --install-deps` includes the appropriate packages on these systems.
+
+| Distribution | Video playback | Photo details | Additional headers for source builds |
+| --- | --- | --- | --- |
+| CachyOS and Arch | `mpv` | `perl-image-exiftool` | Included in `mpv` |
+| Debian and Ubuntu | `libmpv2` | `libimage-exiftool-perl` | `libmpv-dev` |
+| Fedora | `mpv-libs` | `perl-Image-ExifTool` | `mpv-devel` |
 
 The installer includes Image Tools, Duplicate Finder, Git Companion and Archive Inspector. Image Tools and its tests use Pillow 9.1+ with WebP support. The `--install-deps` option includes `python-pillow` on Arch and CachyOS, `python3-pil` on Debian and Ubuntu, or `python3-pillow` on Fedora. If Pillow is missing the installer warns you and leaves the other features available.
 

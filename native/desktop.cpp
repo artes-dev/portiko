@@ -1,4 +1,5 @@
 #include <QtWidgets>
+#include <clocale>
 #include <fcntl.h>
 #include <optional>
 #include <sys/xattr.h>
@@ -90,6 +91,8 @@ static QToolButton *tool(QString symbol, QString name, QString shortcut, Fn acti
         QObject::connect(b, &QToolButton::clicked, b, action);
     return b;
 }
+#include "media.hpp"
+#include "video.hpp"
 #include "extension_dialogs.hpp"
 #include "extension_manager.hpp"
 #include "trash_dialog.hpp"
@@ -369,6 +372,8 @@ struct Window : QWidget {
         connect(&previewDelay, &QTimer::timeout, this, [this] { inspect(); });
         connect(list->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
             ++previewId;
+            if (video && !inspectedIndex().isValid())
+                stopVideo();
             counts();
             previewDelay.start();
         });
@@ -409,6 +414,8 @@ extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder)
     char name[] = "bloodfile";
     char *argv[] = {name, nullptr};
     QApplication app(argc, argv);
+    // libmpv requires C numeric parsing. QLocale still formats the UI.
+    std::setlocale(LC_NUMERIC, "C");
     // Preserve the KDE application ID, QSettings and installed extension paths.
     app.setApplicationName("Bloodfile");
     app.setApplicationDisplayName("Portiko");
