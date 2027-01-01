@@ -1,5 +1,7 @@
 #pragma once
 #include "source.hpp"
+#include "acceleration.hpp"
+#include <QOpenGLWidget>
 
 #include "extensions.hpp"
 
@@ -193,6 +195,27 @@ struct DocumentView : QWidget {
 struct Paper : QWidget {
     QImage image;
     bool document = false;
+    // Paint the scaled preview straight into a texture-backed surface while
+    // the splitter moves. Qt caches the source texture by QImage cache key.
+    struct ImageSurface : QOpenGLWidget {
+        Paper *paper;
+        explicit ImageSurface(Paper *paper) : QOpenGLWidget(paper), paper(paper) {
+            setObjectName("glImage");
+            setAttribute(Qt::WA_TransparentForMouseEvents);
+        }
+        void paintGL() override {
+            QPainter painter(this);
+            painter.fillRect(rect(), palette().base());
+            paper->draw(painter);
+        }
+    };
+    ImageSurface *surface = nullptr;
+    void release() { delete std::exchange(surface, nullptr); }
+    void resizeEvent(QResizeEvent *event) override {
+        QWidget::resizeEvent(event);
+        if (surface)
+            surface->setGeometry(rect());
+    }
     Paper() {
         setMinimumHeight(106);
         setObjectName("paper");
@@ -200,17 +223,30 @@ struct Paper : QWidget {
     void present(const QImage &next, bool pdf) {
         image = next;
         document = pdf;
+        if (!pdf && Acceleration::graphics()) {
+            if (!surface)
+                surface = new ImageSurface(this);
+            surface->setGeometry(rect());
+            surface->show();
+            surface->update();
+        } else
+            release();
         show();
         update();
     }
     void paintEvent(QPaintEvent *) override {
+        if (surface && surface->isValid())
+            return;
+        QPainter painter(this);
+        draw(painter);
+    }
+    void draw(QPainter &painter) {
         if (image.isNull())
             return;
         const auto area = rect().adjusted(12, 8, -12, -12);
         auto size = image.size().scaled(area.size(), Qt::KeepAspectRatio);
         QRect target({0, 0}, size);
         target.moveCenter(area.center());
-        QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         if (document) {
             painter.setPen(Qt::NoPen);

@@ -70,7 +70,6 @@ struct Mpv {
         // playlists, search for sidecars or follow external media references.
         const char *options[][2] = {{"vo", "libmpv"},
                                     {"pause", "yes"},
-                                    {"video-rotate", "no"},
                                     {"keep-open", "yes"},
                                     {"load-scripts", "no"},
                                     {"ytdl", "no"},
@@ -102,6 +101,8 @@ struct Mpv {
     }
 };
 
+#include "video_surface.hpp"
+
 inline QString playTime(double seconds) {
     const int t = int(qBound(0.0, seconds, double(INT_MAX)));
     const auto digits = [](int n) { return QString::number(n).rightJustified(2, '0'); };
@@ -111,6 +112,7 @@ inline QString playTime(double seconds) {
 
 struct MediaCanvas : QAbstractButton {
     mpv_render_context *render = nullptr;
+    VideoSurface *gpu = nullptr;
     QImage frame;
     QSize aspect;
     QString audioLabel;
@@ -125,6 +127,8 @@ struct MediaCanvas : QAbstractButton {
         setMinimumHeight(120);
     }
     void paintEvent(QPaintEvent *) override {
+        if (gpu)
+            return;
         QPainter painter(this);
         if (!audioLabel.isEmpty()) {
             const int side = qBound(40, height() / 3, 80);
@@ -237,7 +241,8 @@ struct MediaPreview : QWidget {
     QToolButton *play = new QToolButton, *mute = new QToolButton, *expand = new QToolButton;
     QSlider *volume = new QSlider(Qt::Horizontal);
     QWidget *panel = new QWidget;
-    QDialog *fullscreen = nullptr;
+    QWidget *fullscreen = nullptr;
+    Qt::WindowStates beforeFullscreen;
     MediaFields *fields;
     const QString file;
     const bool audioFile;
@@ -341,17 +346,62 @@ struct MediaPreview : QWidget {
                 fullscreen ? "Exit full screen" : "Full screen");
         expand->setIcon(QIcon::fromTheme(fullscreen ? "view-restore" : "view-fullscreen", expand->icon()));
     }
+    // Reparenting a GL widget to another window destroys its context. Use
+    // the existing top-level window as a host for the accelerated player.
+    void leaveOverlay() {
+        auto host = std::exchange(fullscreen, nullptr);
+        qApp->removeEventFilter(this);
+        layout()->addWidget(panel);
+        panel->show();
+        host->setWindowState(beforeFullscreen);
+        fullscreenIcon();
+        canvas->setFocus();
+    }
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (watched == fullscreen && event->type() == QEvent::Resize)
+            panel->setGeometry(fullscreen->rect());
+        if (event->type() == QEvent::KeyPress && QApplication::activeWindow() == fullscreen) {
+            auto key = static_cast<QKeyEvent *>(event)->key();
+            if (key == Qt::Key_Escape) {
+                leaveOverlay();
+                return true;
+            }
+            if (key == Qt::Key_Space) {
+                toggle();
+                return true;
+            }
+        }
+        return false;
+    }
     void toggleFullscreen() {
         if (fullscreen) {
-            fullscreen->close();
+            if (canvas->gpu)
+                leaveOverlay();
+            else
+                fullscreen->close();
             return;
         }
-        fullscreen = new QDialog(this);
+        if (canvas->gpu) {
+            fullscreen = window();
+            beforeFullscreen = fullscreen->windowState();
+            panel->setParent(fullscreen);
+            panel->setAutoFillBackground(true);
+            panel->setGeometry(fullscreen->rect());
+            panel->show();
+            panel->raise();
+            qApp->installEventFilter(this);
+            fullscreenIcon();
+            fullscreen->showFullScreen();
+            canvas->setFocus();
+            return;
+        }
+        auto dialog = new QDialog(this);
+        fullscreen = dialog;
         fullscreen->setWindowTitle(QFileInfo(file).fileName());
         fullscreen->setAttribute(Qt::WA_DeleteOnClose);
         column(fullscreen)->addWidget(panel);
         fullscreenIcon();
-        connect(fullscreen, &QDialog::finished, this, [this] {
+        connect(dialog, &QDialog::finished, this, [this] {
             fullscreen = nullptr;
             layout()->addWidget(panel);
             panel->show();
@@ -363,15 +413,41 @@ struct MediaPreview : QWidget {
         fullscreen->showFullScreen();
         canvas->setFocus();
     }
-    void start() {
+    // Automatic keeps the raster widget and lets mpv choose a supported
+    // decoder. Direct rendering is opt-in so GL startup and driver memory
+    // are never required to open a folder or listen to an audio file.
+    bool prepareRenderer() {
+        const auto mode = audioFile ? QString("off") : Acceleration::mode();
+        if ((mode == "video" || mode == "on") && Acceleration::supported()) {
+            auto surface = std::make_unique<VideoSurface>(canvas);
+            column(canvas)->addWidget(surface.get());
+            canvas->show();
+            if (surface->initialize(player.get())) {
+                canvas->gpu = surface.release();
+                canvas->render = canvas->gpu->renderer;
+                return true;
+            }
+            canvas->hide();
+        }
+        const auto &mpv = Mpv::api();
+        mpv.set_option_string(player.get(), "video-rotate", "no");
+        mpv.set_option_string(player.get(), "hwdec", Acceleration::useDecoder(mode) ? "auto-copy" : "no");
         char api[] = MPV_RENDER_API_TYPE_SW;
         mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, api}, {MPV_RENDER_PARAM_INVALID, nullptr}};
+        return mpv.render_context_create(&canvas->render, player.get(), params) >= 0;
+    }
+    void start() {
         const auto &mpv = Mpv::api();
-        if (mpv.render_context_create(&canvas->render, player.get(), params) < 0) {
+        if (!prepareRenderer()) {
             fail("Cannot initialize video output.");
             return;
         }
-        mpv.render_context_set_update_callback(canvas->render, wake, this);
+        if (canvas->gpu) {
+            mpv.render_context_set_update_callback(canvas->render, [](void *context) {
+                QMetaObject::invokeMethod(static_cast<VideoSurface *>(context), "update", Qt::QueuedConnection);
+            }, canvas->gpu);
+        } else
+            mpv.render_context_set_update_callback(canvas->render, wake, this);
         mpv.set_wakeup_callback(player.get(), wake, this);
         for (auto name : {"duration",
                           "time-pos",
@@ -381,6 +457,7 @@ struct MediaPreview : QWidget {
                           "width",
                           "height",
                           "video-format",
+                          "hwdec-current",
                           "container-fps",
                           "current-tracks/video/demux-rotation",
                           "audio-codec-name",
@@ -430,12 +507,18 @@ struct MediaPreview : QWidget {
             return;
         const auto &mpv = Mpv::api();
         mpv.set_wakeup_callback(player.get(), nullptr, nullptr);
-        if (canvas->render) {
+        if (canvas->gpu) {
+            if (fullscreen)
+                leaveOverlay();
+            canvas->gpu->release();
+            canvas->render = nullptr;
+        } else if (canvas->render) {
             mpv.render_context_set_update_callback(canvas->render, nullptr, nullptr);
             mpv.render_context_free(canvas->render);
             canvas->render = nullptr;
         }
         player.reset();
+        reclaimAfterBrowse();
     }
     ~MediaPreview() override { release(); }
 
@@ -491,7 +574,7 @@ struct MediaPreview : QWidget {
                 duration > 0 ? qRound(qBound(0.0, ended ? 1.0 : position / duration, 1.0) * 10000) : 0);
             updateClock(ended ? duration : position);
         }
-        if (mpv.render_context_update(canvas->render) & MPV_RENDER_UPDATE_FRAME) {
+        if (!canvas->gpu && (mpv.render_context_update(canvas->render) & MPV_RENDER_UPDATE_FRAME)) {
             canvas->dirty = true;
             canvas->update();
         }
@@ -548,6 +631,9 @@ struct MediaPreview : QWidget {
                 video = "HEVC (H.265)";
             if (!video.isEmpty())
                 result.append({"Video codec", video});
+            auto decoder = metadata.value("hwdec-current");
+            if (!decoder.isEmpty() && decoder != "no")
+                result.append({"Hardware decoder", decoder});
             auto fps = metadata.value("container-fps").toDouble();
             if (fps > 0)
                 result.append({"Frame rate", QString::number(fps, 'g', 5) + " fps"});

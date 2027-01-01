@@ -113,7 +113,9 @@ static void testGrid(const QString &base) {
     expect(thumbs->cache.contains(w.sorted.mapToSource(w.sorted.index(2, 0)).row()) && preview(2).isNull(),
            "Broken image did not fall back to an icon");
     auto rect = w.grid->visualRect(w.sorted.index(0, 0));
-    auto rendered = w.grid->viewport()->grab(rect).toImage();
+    auto surface = qobject_cast<QOpenGLWidget *>(w.grid->viewport());
+    expect(bool(surface) == Acceleration::graphics(), "Unexpected grid renderer");
+    auto rendered = surface ? surface->grabFramebuffer().copy(rect) : w.grid->viewport()->grab(rect).toImage();
     expect(rendered.pixelColor(rendered.rect().center()) == QColor(Qt::red), "Grid did not paint image");
     QTest::mouseClick(w.grid->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
     w.zoomIn->click();
@@ -152,7 +154,13 @@ static void testGrid(const QString &base) {
     edit(w, [](QWidget *dlg) { dlg->findChild<QCheckBox *>("gridThumbnails")->click(); });
     w.grid->scrollToTop();
     w.grid->viewport()->repaint();
-    expect(thumbs->running > 0 && thumbs->running <= 2, "Unexpected number of concurrent decoders");
+    // A composited viewport can defer painting until the next frame.
+    if (Acceleration::graphics())
+        expect(QTest::qWaitFor([&] { return thumbs->running || !thumbs->cache.isEmpty(); }),
+               "Grid did not request decodes");
+    else
+        expect(thumbs->running > 0, "No thumbnail job started");
+    expect(thumbs->running <= 2, "Unexpected number of concurrent decoders");
     w.view(false);
     expect(QTest::qWaitFor([&] { return !thumbs->running; }) && thumbs->cache.isEmpty(),
            "Late thumbnails repopulated an inactive grid");
@@ -167,6 +175,7 @@ static void testGrid(const QString &base) {
     Window again(dir.filePath("other"));
     expect(again.grid->iconSize().width() == 256 && again.active() == again.grid,
            "Grid size or view was not saved");
+    loaded(again);
     again.close();
     puts("Grid rendering, zoom, lazy loading, fallback and invalidation passed");
 }
@@ -174,8 +183,9 @@ static void testGrid(const QString &base) {
 int main(int argc, char **argv) {
     // The window launches itself with worker flags. Delegate those to the real Blood executable.
     const bool storage = argc == 2 && QByteArray(argv[1]) == "--test-storage";
+    const bool rendering = argc == 2 && QByteArray(argv[1]) == "--test-rendering";
     const bool media = argc == 2 && QByteArray(argv[1]) == "--test-media";
-    if (argc > 1 && !storage && !media) {
+    if (argc > 1 && !storage && !media && !rendering) {
         execv("build/bloodfile", argv);
         return 1;
     }
@@ -197,6 +207,13 @@ int main(int argc, char **argv) {
         expect(f.open(QIODevice::WriteOnly), "Cannot make test files");
         f.write("# Title\n\n");
         f.write(QByteArray("A paragraph.\n\n").repeated(90));
+    }
+    if (rendering) {
+        std::setlocale(LC_NUMERIC, "C");
+        testGrid(root.path());
+        QSettings().clear();
+        testMedia(dir.path());
+        return 0;
     }
     if (media) {
         std::setlocale(LC_NUMERIC, "C");
@@ -278,8 +295,12 @@ int main(int argc, char **argv) {
         dlg->findChild<QComboBox *>("startup")->setCurrentIndex(2);
         dlg->findChild<QComboBox *>("singleClick")->setCurrentIndex(1);
         dlg->findChild<QComboBox *>("iconSize")->setCurrentIndex(2);
+        auto gpu = dlg->findChild<QComboBox *>("acceleration");
+        expect(gpu && gpu->currentData() == "auto" && gpu->count() == 4, "GPU default missing");
+        gpu->setCurrentIndex(gpu->findData("off"));
     });
     loaded(w);
+    expect(w.prefs.value("acceleration") == "off", "Software rendering setting not saved");
     expect(w.grid->iconSize().width() == 72 && w.singleClick && w.address->currentIndex() == 1 &&
                w.windowTitle().startsWith(dir.path()) && !w.list->isColumnHidden(5) &&
                w.list->verticalHeader()->defaultSectionSize() == qMax(22, w.fontMetrics().height()) + 3,

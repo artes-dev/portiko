@@ -12,6 +12,7 @@ Suggests: kio-fuse, kio-extras, kde-cli-tools, udisks2, xdg-desktop-portal
 %if "%{flavor}" == "suse"
 Recommends: libmpv2, exiftool
 Requires: libQt6Widgets6 >= 6.4
+Requires: libQt6OpenGLWidgets6
 Requires: libQt6Svg6, qt6-wayland, poppler-tools, python3dist(pillow)
 %else
 Recommends: mpv-libs, perl-Image-ExifTool

@@ -1,3 +1,24 @@
+// Swap only the painting surface. The same view, selection model, delegate,
+// drag and drop handlers and keyboard actions remain in use.
+void gridSurface(bool icons) {
+    const bool accelerated = icons && Acceleration::graphics();
+    if (bool(qobject_cast<QOpenGLWidget *>(grid->viewport())) == accelerated)
+        return;
+    clearDropTarget();
+    QWidget *surface;
+    if (accelerated) {
+        auto gl = new QOpenGLWidget;
+        gl->setUpdateBehavior(QOpenGLWidget::PartialUpdate);
+        surface = gl;
+    } else {
+        surface = new QWidget;
+    }
+    grid->setViewport(surface);
+    surface->setMouseTracking(true);
+    surface->setAcceptDrops(true);
+    surface->installEventFilter(this);
+}
+
 // Window methods shared by the toolbar, shortcuts and preference dialog.
 void configureGridSize(int size) {
     if (!gridSizes.contains(size))

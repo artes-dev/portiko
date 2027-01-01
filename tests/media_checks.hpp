@@ -1,4 +1,13 @@
+static QImage videoFrame(MediaCanvas *canvas) {
+    return canvas->gpu ? canvas->gpu->grabFramebuffer() : canvas->frame;
+}
+
 static void testMedia(const QString &base) {
+    expect(!Acceleration::memoryStalled({}) &&
+               !Acceleration::memoryStalled("some avg10=90.12\nfull avg10=9.99 avg60=15.00") &&
+               Acceleration::memoryStalled("some avg10=88.00\nfull avg10=10.00 avg60=2.50") &&
+               !Acceleration::useDecoder("off"),
+           "Unexpected hardware decoder policy under memory pressure");
     QDir dir(base);
     QSettings().setValue("pane", true);
     QImage photo(2048, 1152, QImage::Format_ARGB32);
@@ -59,10 +68,14 @@ static void testMedia(const QString &base) {
            "Inspector lost original resolution");
     expect(w.paper->image.width() == 1024 && has("Resolution", "2.4 MP") && has("Alpha channel", "Yes"),
            "Scaled image properties incorrect");
+    if (Acceleration::graphics())
+        expect(w.paper->surface && QTest::qWaitFor([&] { return w.paper->surface->isValid(); }),
+               "No accelerated image preview");
     w.prefs.setValue("imageLimit", 0);
     w.inspect();
     expect(QTest::qWaitFor([&] { return has("Dimensions", "2048 × 1152 px") && !w.paper->isVisible(); }),
            "Image header inspection ignored the preview size limit");
+    expect(!w.paper->surface, "Disabled preview retained a GPU surface");
     select("broken.mov");
     expect(QTest::qWaitFor(
                [&] { return w.playback && w.playback->failed && w.playback->status->isVisible(); }) &&
@@ -110,7 +123,7 @@ static void testMedia(const QString &base) {
     select(clip);
     expect(QTest::qWaitFor([&] {
                return w.playback && w.playback->timeline->isEnabled() &&
-                      !w.playback->canvas->frame.isNull() && has("Frame rate", "12 fps") &&
+                      !videoFrame(w.playback->canvas).isNull() && has("Frame rate", "12 fps") &&
                       has("Title", "Motion test");
            }),
            "Video did not load");
@@ -118,9 +131,10 @@ static void testMedia(const QString &base) {
     expect(v->paused && v->position == 0 && has("Duration", "00:05") && has("Dimensions", "320 × 180 px") &&
                v->mute->isHidden(),
            "Video should start paused with correct metadata");
-    auto initial = v->canvas->frame.copy();
+    expect(!Acceleration::graphics() || v->canvas->gpu, "OpenGL video unavailable");
+    auto initial = videoFrame(v->canvas).copy();
     QTest::mouseClick(v->canvas, Qt::LeftButton);
-    expect(QTest::qWaitFor([&] { return !v->paused && v->position >= 0.3 && initial != v->canvas->frame; }),
+    expect(QTest::qWaitFor([&] { return !v->paused && v->position >= 0.3 && initial != videoFrame(v->canvas); }),
            "Video frames did not advance");
     v->play->click();
     expect(QTest::qWaitFor([&] { return v->paused; }), "Pause failed");
@@ -143,6 +157,11 @@ static void testMedia(const QString &base) {
                       v->canvas->isVisible();
            }),
            "Full screen failed");
+    if (v->canvas->gpu) {
+        expect(QTest::qWaitFor([&] {
+            return v->panel->size() == v->fullscreen->size() && !videoFrame(v->canvas).isNull();
+        }), "OpenGL framebuffer lost in full screen");
+    }
     QTest::keyClick(v->fullscreen, Qt::Key_Escape);
     expect(QTest::qWaitFor(
                [&] { return !v->fullscreen && v->panel->parentWidget() == v && v->canvas->isVisible(); }),
@@ -159,7 +178,10 @@ static void testMedia(const QString &base) {
     expect(QTest::qWaitFor([&] {
                if (!w.playback || !has("Dimensions", "180 × 320 px") || !w.playback->canvas->isVisible())
                    return false;
-               auto frame = w.playback->canvas->grab().toImage();
+               auto canvas = w.playback->canvas;
+               auto frame = canvas->gpu ? videoFrame(canvas) : canvas->grab().toImage();
+               if (frame.isNull())
+                   return false;
                int x = frame.width() / 2;
                auto top = frame.pixelColor(x, frame.height() / 6);
                auto bottom = frame.pixelColor(x, frame.height() * 5 / 6);

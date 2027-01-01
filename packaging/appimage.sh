@@ -23,7 +23,7 @@ desktop-file-validate AppDir/portiko.desktop
 printf '[Paths]\nPrefix=qt\nLibraries=lib\nPlugins=plugins\n' >"$app/qt.conf"
 
 # Keep platform graphics drivers, libc and the font stack on the host.
-for file in "$sys"/libQt6{Widgets,Core,DBus,Gui,OpenGL,Svg,Concurrent,XcbQpa,WaylandClient,WaylandEglClientHwIntegration,WlShellIntegration}.so.6 \
+for file in "$sys"/libQt6{Widgets,Core,DBus,Gui,OpenGL,OpenGLWidgets,Svg,Concurrent,XcbQpa,WaylandClient,WaylandEglClientHwIntegration,WlShellIntegration}.so.6 \
     "$sys"/libicu{uc,i18n,data}.so.72 "$sys"/lib{b2.so.1,double-conversion.so.3,md4c.so.0,pcre2-16.so.0,jpeg.so.62} \
     "$sys"/libxcb-*.so.* "$sys"/libxkbcommon{,-x11}.so.0; do
     # The xcb glob includes versioned symlink targets as well as the SONAME.

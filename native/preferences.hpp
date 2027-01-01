@@ -259,6 +259,13 @@ void settings() {
 
     page("Inspector", "panel");
     group("Previews");
+    choice("acceleration", "GPU acceleration",
+           {"Automatic (video decoding)", "OpenGL video", "OpenGL video, photos and grid", "Off"},
+           {"auto", "video", "on", "off"});
+    auto gpuHint = label("Automatic uses the system video decoder when available. OpenGL can use more "
+                         "memory and take longer to display the first preview.", "small");
+    gpuHint->setWordWrap(true);
+    v->addWidget(gpuHint);
     v->addWidget(check("pane", "Show the inspector panel"));
     v->addWidget(check("textPreview", "Preview text and run enabled document renderers", true));
     choice("imageLimit", "Image preview limit", {"Off", "8 MiB", "32 MiB", "64 MiB", "128 MiB"},
@@ -303,10 +310,17 @@ void settings() {
         dlg.accept();
     });
     const bool previousPane = !pane->isHidden();
+    const auto previousGPU = prefs.value("acceleration", "auto").toString();
     const auto previousText = prefs.value("textPreview", true).toBool();
     const auto previousLimit = prefs.value("imageLimit", 32).toInt();
     if (dlg.exec() == QDialog::Accepted) {
-        const bool refresh = previousPane != prefs.value("pane", false).toBool() ||
+        const bool gpuChanged = previousGPU != prefs.value("acceleration").toString();
+        if (gpuChanged) {
+            stopPlayback();
+            if (other)
+                other->stopPlayback();
+        }
+        const bool refresh = gpuChanged || previousPane != prefs.value("pane", false).toBool() ||
                              previousText != prefs.value("textPreview").toBool() ||
                              previousLimit != prefs.value("imageLimit").toInt();
         applyPreferences(refresh);

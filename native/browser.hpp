@@ -6,6 +6,7 @@ QAbstractItemView *active() {
 void view(bool icons) {
     if (!icons && active() == grid)
         thumbnails->reset();
+    gridSurface(icons);
     views->setCurrentIndex(icons);
     gridBtn->setChecked(icons);
     zoomBar->setVisible(icons);
@@ -575,7 +576,7 @@ void closeEvent(QCloseEvent *event) override {
     if (other)
         other->stopPaneWork();
     flushView();
-    prefs.setValue("geometry", saveGeometry());
     stopPaneWork();
+    prefs.setValue("geometry", saveGeometry());
     event->accept();
 }

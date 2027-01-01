@@ -20,8 +20,11 @@ int pageIndex = 0, pageTotal = 0;
 void showInspector(bool visible) {
     if (visible && !preview)
         setupInspector();
-    if (!visible)
+    if (!visible) {
         stopPlayback();
+        if (paper)
+            paper->release();
+    }
     pane->setVisible(visible);
     peek->setChecked(visible);
     adaptPlaces();
@@ -352,6 +355,7 @@ void inspect() {
     pageTotal = pageIndex = 0;
     propertiesBox->hide();
     paper->hide();
+    paper->release();
     paper->image = {};
     inspectedFile.clear();
     tags.clear();

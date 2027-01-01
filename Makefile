@@ -1,6 +1,6 @@
 CXX ?= c++
 RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
-QT := Qt6Widgets Qt6Svg Qt6Concurrent Qt6DBus
+QT := Qt6Widgets Qt6OpenGLWidgets Qt6Svg Qt6Concurrent Qt6DBus
 CXXFLAGS ?= -O2
 CXXFLAGS += -std=c++20 -fPIC -Wall -Wextra -fvisibility=hidden
 TARGET := build/bloodfile
@@ -24,6 +24,9 @@ build/brand.cpp: native/brand.qrc $(wildcard assets/portiko/*.svg) | build
 
 $(VIEW): $(wildcard native/*.hpp native/*.cpp) build/brand.cpp | build
 	$(CXX) $(CXXFLAGS) -shared native/desktop.cpp build/brand.cpp -o $@ $$(pkg-config --cflags mpv) $$(pkg-config --cflags --libs $(QT)) -Wl,-z,defs
+
+build/render-benchmark: tests/render_benchmark.cpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
+	$(CXX) $(CXXFLAGS) $< build/brand.cpp -o $@ $$(pkg-config --cflags mpv) $$(pkg-config --cflags --libs $(QT))
 
 check: all build/test-inspector build/test-preferences build/test-extension-manifest build/test-trash
 	build/test-trash
@@ -70,8 +73,8 @@ $(MD): $(wildcard plugins/markdown/*.blood) plugins/markdown/package.lock
 $(MD).json: plugins/markdown/markdown.json
 	install -Dm644 $< $@
 
-build/test-inspector: tests/inspector.cpp native/inspector.hpp native/extensions.hpp native/source.hpp | build
-	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)
+build/test-inspector: tests/inspector.cpp native/inspector.hpp native/acceleration.hpp native/extensions.hpp native/source.hpp | build
+	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets Qt6OpenGLWidgets)
 
 build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Widgets)

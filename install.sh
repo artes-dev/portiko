@@ -42,14 +42,14 @@ if $deps; then
     elif command -v apt-get >/dev/null; then
         packages+=(python3 python3-pil libglib2.0-bin qt6-qpa-plugins qt6-wayland poppler-utils libmpv2 libimage-exiftool-perl)
         # Some releases, including Ubuntu 24.04, use a t64 suffix.
-        for lib in libqt6widgets6 libqt6concurrent6 libqt6dbus6 libqt6svg6; do
+        for lib in libqt6widgets6 libqt6openglwidgets6 libqt6concurrent6 libqt6dbus6 libqt6svg6; do
             if apt-cache show "${lib}t64" 2>/dev/null | grep '^Package:' >/dev/null; then
                 packages+=("${lib}t64")
             else
                 packages+=("$lib")
             fi
         done
-        $source_install && packages+=(build-essential pkg-config clang qt6-base-dev qt6-svg-dev libmpv-dev)
+        $source_install && packages+=(build-essential pkg-config clang qt6-base-dev libqt6opengl6-dev qt6-svg-dev libmpv-dev)
         "${root[@]}" apt-get install "${packages[@]}"
     elif command -v dnf >/dev/null; then
         packages+=(python3 python3-pillow glib2 qt6-qtbase-gui qt6-qtsvg qt6-qtwayland poppler-utils mpv-libs perl-Image-ExifTool)
@@ -73,7 +73,7 @@ if ! python3 -c 'from PIL import Image, features; assert Image.Resampling and fe
     echo "Image Tools needs Pillow 9.1+ with WebP support. Run ./install.sh --install-deps or see INSTALL.md." >&2
 fi
 if $source_install; then
-    pkg-config --exists Qt6Widgets Qt6Svg Qt6Concurrent Qt6DBus mpv || {
+    pkg-config --exists Qt6Widgets Qt6OpenGLWidgets Qt6Svg Qt6Concurrent Qt6DBus mpv || {
         echo "Missing Qt 6 or libmpv development libraries. Run ./install.sh --install-deps." >&2
         exit 1
     }
