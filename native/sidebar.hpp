@@ -258,7 +258,7 @@ void editPlace(Place item) {
             folder->setText(chosen);
     }));
     form->addRow("Location", line);
-    auto symbol = new PreferenceChoice;
+    auto symbol = new QComboBox;
     const QList<QPair<QString, QString>> icons{{"pin", "Pin"},
                                                {"folder", "Folder"},
                                                {"home", "Home"},
@@ -452,12 +452,12 @@ void resizePlaces() {
         return;
     const auto available =
         placeScroll->viewport()->height() - overhead - places->spacing() * (places->count() - 1);
-    const int size = configured ? qBound(16, configured, 48) : qBound(16, available / count - 17, 23);
+    const int size = configured ? qBound(16, configured, 48) : qBound(16, available / count - 10, 22);
     for (int i = 0; i < places->count(); ++i) {
         auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget());
         if (!b || !b->property("folder").isValid())
             continue;
-        b->setFixedHeight(size + 17);
+        b->setFixedHeight(qMax(fontMetrics().height(), size) + 10);
         b->setIconSize({size, size});
         auto text = fontMetrics().elidedText(b->property("placeName").toString(), Qt::ElideMiddle,
                                              qMax(40, placeScroll->viewport()->width() - size - 36));
@@ -484,9 +484,9 @@ void sidebar() {
         if (entries.isEmpty() || (hiddenGroup && !showAllPlaces))
             return;
         if (places->count())
-            places->addSpacing(15);
-        auto title = label("  " + section.toUpper(), "section");
-        title->setFixedHeight(27);
+            places->addSpacing(8);
+        auto title = label("  " + section, "section");
+        title->setMinimumHeight(fontMetrics().height() + 8);
         bind(title, Place(section));
         if (hiddenGroup)
             dim(title);

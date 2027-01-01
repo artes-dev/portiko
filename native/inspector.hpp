@@ -34,8 +34,7 @@ struct DocumentView : QWidget {
         for (auto button : {showPreview, showSource}) {
             line->addWidget(button);
             button->setCheckable(true);
-            button->setCursor(Qt::PointingHandCursor);
-            button->setStyleSheet("font-size:12px;font-weight:600;");
+
             connect(button, &QPushButton::clicked, this, [this, button] { select(button == showSource); });
         }
         layout->addWidget(toolbar);
@@ -72,24 +71,22 @@ struct DocumentView : QWidget {
         source->numbers->update();
         static const QString rules = R"(
             h1,h2,h3,h4,h5,h6 { color:%1; margin-top:14px; margin-bottom:7px; }
-            h1 { font-size:21px; } h2 { font-size:18px; } h3 { font-size:16px; }
+            h1 { font-size:x-large; } h2 { font-size:large; } h3 { font-size:medium; }
             p,li { line-height:135%; margin-top:4px; margin-bottom:7px; }
             a { color:%2; text-decoration:underline; }
             blockquote { margin-left:12px; margin-right:4px; color:%3; }
-            code,pre { font-family:monospace; font-size:12px; color:%4; background-color:%5; }
+            code,pre { font-family:monospace; color:%4; background-color:%5; }
             pre { white-space:pre-wrap; margin-top:8px; margin-bottom:10px; }
             table { border-collapse:collapse; margin-top:6px; margin-bottom:8px; }
             th,td { border:1px solid %6; } th { background:%7; color:%8; }
             del { text-decoration:line-through; }
         )";
-        rendered->setStyleSheet(
-            light ? "QTextEdit {background:#ffffff; border:1px solid #d4dfea; padding:6px;}"
-                  : "QTextEdit {background:#14171b; border:1px solid #2a3341; padding:6px;}");
+        const auto p = qApp->palette();
+        rendered->document()->setDocumentMargin(8);
         rendered->document()->setDefaultStyleSheet(
-            light ? rules.arg("#122138", "#673d9e", "#50637c", "#57368a", "#edf3f7", "#c9d6e2", "#f1eafa",
-                              "#552f87")
-                  : rules.arg("#eef4ff", "#d4baff", "#a1b7d4", "#dfc7ff", "#1a1e23", "#39485c", "#322b45",
-                              "#d9bcff"));
+            rules.arg(p.text().color().name(), p.link().color().name(), p.text().color().name(),
+                      p.text().color().name(), p.alternateBase().color().name(), p.mid().color().name(),
+                      p.window().color().name(), p.windowText().color().name()));
         // QTextDocument only applies style rules when importing the fragment.
         if (!fragment.isEmpty()) {
             auto scroll = rendered->verticalScrollBar();

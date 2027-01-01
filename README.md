@@ -54,7 +54,9 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades and how to 
 | Browse photos | Press **Ctrl+2** for the grid. Hold **Ctrl** and scroll to resize thumbnails from 32 to 256 px. **Ctrl+1** returns to details. |
 | Open a terminal | Press **F4** to start a terminal in the current folder. |
 
-**Graphite Dark** is the default. Switch to **Porcelain Light** or **Follow system (KDE)** in **Settings → Appearance**.
+**Desktop integration in the source build.** On Plasma, KWin draws the title bar and window controls. Portiko follows the desktop’s colors, fonts, icons and widget style by default. Open **Configure Portiko…** from the main menu or press **Ctrl+,** to choose **Graphite Dark** or **Porcelain Light** under **Appearance**. The screenshots show these optional palettes.
+
+Press **Ctrl+T** to open a second tab, **F3** to split the view, **F9** to toggle Places or **Ctrl+M** to switch between the toolbar menu and the menu bar.
 
 ![Porcelain Light showing a grid of twelve postcards with the selected image in the inspector](docs/screenshots/porcelain.png)
 
@@ -74,7 +76,7 @@ Right-click a file to see commands that match your selection. **Archive Inspecto
 
 | Archive Inspector | Duplicate Finder |
 | --- | --- |
-| ![Two files checked for extraction from a ZIP in Archive Inspector](docs/screenshots/archive-inspector.png) | ![Duplicate Finder with one extra copy selected in each of two groups](docs/screenshots/duplicate-finder.png) |
+| ![Two postcards checked for extraction from a ZIP in Archive Inspector](docs/screenshots/archive-inspector.png) | ![Duplicate Finder with one extra copy selected in each of two groups](docs/screenshots/duplicate-finder.png) |
 
 Portiko also includes **Image Tools** for resizing and converting images, **Git Companion** for comparing revisions, **Storage breakdown** for finding large files, and a **Markdown** renderer for the inspector.
 
@@ -94,7 +96,7 @@ In a [separate comparison with the previous Portiko build](docs/benchmarks/compa
 
 [Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
 
-**Memory use in the source build.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **31.2 MiB** of proportional memory with 100,000 files open, down from 37.7 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **29.5 MiB**, down from 62.2 MiB.
+**Memory use in the source build.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **26.3 MiB** of proportional memory with 100,000 files open, down from 32.1 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **21.7 MiB**, down from 56.5 MiB.
 
 ## Contributing
 

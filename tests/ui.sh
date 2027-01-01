@@ -33,7 +33,7 @@ xdotool windowfocus "$extensions" key Escape
 sleep .2
 focus
 xdotool key ctrl+comma
-settings=$(window '^Settings( — Portiko)?$')
+settings=$(window '^Configure Portiko( — Portiko)?$')
 xdotool windowfocus "$settings" key Escape
 sleep .2
 focus

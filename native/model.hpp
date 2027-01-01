@@ -156,7 +156,7 @@ struct Files : QAbstractTableModel {
             case 4:
             case 5: {
                 const auto timestamp = c == 4 ? e.modified : e.created;
-                return timestamp ? QDateTime::fromSecsSinceEpoch(timestamp).toString("MMM d, yyyy   HH:mm")
+                return timestamp ? QLocale().toString(QDateTime::fromSecsSinceEpoch(timestamp), QLocale::ShortFormat)
                                  : QString("—");
             }
             }
@@ -176,14 +176,10 @@ struct Files : QAbstractTableModel {
                     return QColor(lightTheme ? "#b42f48" : "#f28394");
                 return QColor(accent);
             }
-            if (c > 1 || e.name.startsWith('.'))
-                return QColor(lightTheme ? "#283447" : "#e5e6ec");
         }
-        if (role == Qt::FontRole && c) {
+        if (role == Qt::FontRole && c == 1) {
             QFont f = QApplication::font();
-            f.setPixelSize(c == 2 ? 13 : 14);
-            if (c == 1)
-                f.setBold(true);
+            f.setBold(true);
             return f;
         }
         return {};

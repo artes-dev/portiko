@@ -56,7 +56,7 @@ struct TrashModel : QAbstractTableModel {
 struct TrashDialog : QDialog {
     QStringList volumes;
     using Sources = QList<QPair<QString, QString>>;
-    QComboBox *source = new PreferenceChoice;
+    QComboBox *source = new QComboBox;
     QPushButton *up;
     QList<Trash::Item> trail;
     bool remote() const { return source->currentIndex() > 0; }

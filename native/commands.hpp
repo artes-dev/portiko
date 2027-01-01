@@ -4,7 +4,18 @@ void shortcuts() {
         sc->setContext(Qt::WidgetWithChildrenShortcut);
         connect(sc, &QShortcut::activated, this, fn);
     };
-    bind("Ctrl+,", [this] { settings(); });
+    if (!owner) {
+        auto global = [this](QString key, Fn action) {
+            connect(new QShortcut(QKeySequence(key), this), &QShortcut::activated, this, action);
+        };
+        global("Ctrl+,", [this] { settings(); });
+        global("Ctrl+M", [this] { toggleMenuBar(); });
+        global("Ctrl+Shift+E", [this] { sidebarTarget()->plugins(); });
+        global("Ctrl+Shift+P", [this] { sidebarTarget()->showActions(); });
+        global("F3", [this] { toggleSplit(); });
+        global("F9", [this] { togglePlaces(); });
+        global("Ctrl+Q", [this] { close(); });
+    }
     bind("Shift+F10", [this] {
         auto v = active();
         auto idx = v->currentIndex();
@@ -14,6 +25,12 @@ void shortcuts() {
     bind("Ctrl+T", [this] { addTab(currentFolder()); });
     bind("Ctrl+W", [this] { closeTab(tabs->currentIndex()); });
     bind("Ctrl+Tab", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
+    auto previous = [this] {
+        tabs->setCurrentIndex((tabs->currentIndex() + tabs->count() - 1) % tabs->count());
+    };
+    bind("Ctrl+Shift+Tab", previous);
+    bind("Ctrl+PgUp", previous);
+    bind("Ctrl+PgDown", [this] { tabs->setCurrentIndex((tabs->currentIndex() + 1) % tabs->count()); });
     bind("Ctrl+L", [this] { editPath(); });
     bind("Ctrl+F", [this] {
         filter->setFocus();
@@ -33,10 +50,7 @@ void shortcuts() {
     bind("F2", [this] { renameSelected(); });
     bind("Ctrl+1", [this] { view(false); });
     bind("Ctrl+2", [this] { view(true); });
-    bind("Ctrl+Shift+P", [this] { menu(mapToGlobal(rect().center()), true); });
     bind("Ctrl+Shift+G", [this] { gitMenu(); });
-    bind("Ctrl+Shift+E", [this] { plugins(); });
-    bind("Ctrl+M", [this] { toggleMenuBar(); });
     bind("Ctrl+D", [this] { favorite(); });
     bind("Esc", [this] {
         if (address->currentIndex() && !prefs.value("editablePath", false).toBool())
@@ -76,8 +90,6 @@ void open(QModelIndex idx) {
         problem("No application could open this file.");
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
-    if (obj == top || obj == identity)
-        return titleEvent(ev);
     if (ev->type() == QEvent::MouseButtonPress && (obj == list->viewport() || obj == grid->viewport())) {
         renameDelay.stop();
         pressedName = nameAtPress(static_cast<QMouseEvent *>(ev));
@@ -93,8 +105,6 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         if (obj == crumbs && !path.isEmpty()) {
             crumbRefresh.start();
         }
-        if (obj == filter)
-            positionKeycaps();
         if (obj == placeScroll->viewport())
             resizePlaces();
         else if (obj == views)
@@ -219,7 +229,7 @@ void keyboardHelp() {
             "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
             "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl++ / "
             "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
-            "  Hidden files\nCtrl+Shift+R   Batch rename\nCtrl+,   Settings\nF3   Toggle split view\nShift+F10   Context "
+            "  Hidden files\nCtrl+Shift+R   Batch Rename\nCtrl+,   Settings\nF3   Toggle split view\nF9   Places\nShift+F10   Context "
             "menu\nCtrl+Shift+P   "
             "Actions\nCtrl+Shift+E   Extensions\nCtrl+M   Menu bar\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
@@ -227,14 +237,9 @@ void keyboardHelp() {
             "view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");
 }
 void fillNewMenu(QMenu &m, const ExtensionContext &ctx) {
-    m.addAction("Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
-    m.addAction("File…", this, [this] { create("create"); });
+    m.addAction(QIcon::fromTheme("folder-new", icon("folder")), "Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
+    m.addAction(QIcon::fromTheme("document-new", icon("file")), "File…", this, [this] { create("create"); });
     addExtensionActions(m, "new", ctx);
-}
-void newMenu() {
-    QMenu m(this);
-    fillNewMenu(m, extensionContext());
-    m.exec(newButton->mapToGlobal(QPoint(0, newButton->height())));
 }
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
     if (mutation)

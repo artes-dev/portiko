@@ -5,7 +5,7 @@ void configureGridSize(int size) {
     if (size < grid->iconSize().width())
         thumbnails->reset();
     grid->setIconSize({size, size});
-    grid->setGridSize({qMax(116, size + 36), size + 46});
+    grid->setGridSize({qMax(116, size + 36), size + qMax(46, grid->fontMetrics().height() + 21)});
     zoomLabel->setText(QString::number(size) + " px");
     zoomOut->setEnabled(size > gridSizes.first());
     zoomIn->setEnabled(size < gridSizes.last());
@@ -57,7 +57,7 @@ void setupGrid() {
                             button("down", "", "Thumbnail size and previews", [this] { gridSizeMenu(); }));
     controls->addWidget(zoomIn = button("plus", "", "Larger thumbnails  Ctrl++", [this] { zoomGrid(1); }));
     zoomLabel->setLayoutDirection(Qt::RightToLeft);
-    zoomLabel->setFixedWidth(86);
+    zoomLabel->setMinimumWidth(zoomLabel->fontMetrics().horizontalAdvance("256 px") + 38);
     zoomLabel->setObjectName("gridSize");
     zoomBar->setObjectName("zoomBar");
 }

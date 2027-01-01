@@ -44,8 +44,7 @@ struct SourceView : QPlainTextEdit {
     SourceView() {
         numbers->installEventFilter(this);
         numbers->setAttribute(Qt::WA_TransparentForMouseEvents);
-        setStyleSheet("QPlainTextEdit{font-family:'JetBrains Mono','DejaVu Sans Mono',monospace;"
-                      "font-size:13px;padding:5px 4px;}");
+        setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
         connect(this, &QPlainTextEdit::updateRequest, this, [this] { numbers->update(); });
         setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
     }
@@ -72,12 +71,10 @@ struct SourceView : QPlainTextEdit {
             return QPlainTextEdit::eventFilter(obj, event);
         QPainter p(numbers);
         p.fillRect(numbers->rect(), palette().base());
-        p.setPen(QColor(colors->light ? "#dae1e8" : "#393e46"));
+        p.setPen(palette().mid().color());
         p.drawLine(numbers->width() - 1, 0, numbers->width() - 1, numbers->height());
-        p.setPen(QColor(colors->light ? "#606e7e" : "#aab1bd"));
-        auto face = font();
-        face.setPixelSize(12);
-        p.setFont(face);
+        p.setPen(palette().text().color());
+        p.setFont(font());
         for (auto block = firstVisibleBlock(); block.isValid(); block = block.next()) {
             int y = qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
             if (y >= numbers->height())

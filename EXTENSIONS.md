@@ -23,7 +23,7 @@ An action can add several commands to Portiko's own Qt menus. Each has a label, 
 
 ### Try a command
 
-In **Extensions → Add extension**, choose [digest.py.json](plugins/digest.py.json) alongside [digest.py](plugins/digest.py). Select one or more regular files and right-click. **Calculate SHA-256…** also appears in the title-bar **…** menu and **Tools**. Press **Ctrl+M** to toggle the optional menu bar. Selecting a folder hides this command.
+In **Extensions → Add extension**, choose [digest.py.json](plugins/digest.py.json) alongside [digest.py](plugins/digest.py). Select one or more regular files and right-click. **Calculate SHA-256…** also appears in the toolbar’s **Main Menu** and **Tools**. Press **Ctrl+M** to toggle the optional menu bar. Selecting a folder hides this command.
 
 For your own extension, put these two files in the same directory and install `names.py.json`. The program name is always the manifest filename minus its final `.json`. A manifest cannot specify a different executable, shell command or arguments. Select two Markdown files to try **Copy filenames** from Edit and **Count Markdown files** from Tools.
 
@@ -81,7 +81,7 @@ else:
 | --- | --- |
 | `id` | Required, unique within the extension. Start with an ASCII letter, then use letters, digits, hyphens or underscores. Maximum 64 characters. Portiko sends this exact value as `command` on stdin. |
 | `label` | Required menu caption of up to 80 characters. Use plain text without tabs, control characters or shortcut hints. Ampersands are displayed literally. |
-| `menus` | Required, nonempty array. Use `context` for right-click, `actions` for **…** and **Ctrl+Shift+P**, `new` for the **New** button and **Create new** submenus, or `file`, `edit`, `view`, `go`, `tools` for the corresponding menu-bar entries. |
+| `menus` | Required, nonempty array. Use `context` for right-click, `actions` for the **Main Menu** and **Ctrl+Shift+P**, `new` for the **New** button and **Create New** submenus, or `file`, `edit`, `view`, `go`, `tools` for the corresponding submenus and menu-bar entries. In split view the shared menu bar uses the active pane. |
 | `icon` | Optional Portiko symbol name using the same syntax as an ID. Examples include `file`, `folder`, `copy`, `image`, `code`, `git`, `drive`, `terminal` and `archive`. Unknown names use the puzzle icon. See [the symbol catalog](native/style.hpp). |
 | `when` | Optional. `always` is the default. Use `background` for an empty selection, `selection` for any nonempty selection, `file` or `folder` for exactly one, and `files` or `folders` for one or more of that kind. `files-or-background` accepts files or no selection. Links count only for general selections. |
 | `extensions` | Optional array of lowercase suffixes without dots. Every selected item must be a regular file with one of these suffixes. Omit for folder and background commands. |

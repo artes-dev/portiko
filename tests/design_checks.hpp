@@ -18,7 +18,8 @@ static void testDesign(const QString &base) {
     auto systemPalette = [&](QByteArray background) {
         QSaveFile file(base + "/kdeglobals");
         expect(file.open(QFile::WriteOnly), "Cannot write test KDE palette");
-        file.write("[Colors:Window]\nBackgroundNormal=" + background + "\n");
+        file.write("[Colors:Window]\nBackgroundNormal=" + background +
+                   "\n[Colors:View]\nBackgroundNormal=" + background + "\n");
         expect(file.commit(), "Cannot replace test KDE palette");
     };
     systemPalette("20,30,40");
@@ -26,25 +27,47 @@ static void testDesign(const QString &base) {
     Window w(root.path());
     w.show();
     loaded(w);
-    expect(!lightTheme && (w.windowFlags() & Qt::FramelessWindowHint) && w.windowButtons->isVisible(),
-           "Graphite or title bar unavailable");
-    expect(w.windowTitle().endsWith(" — Portiko") && w.logo->isVisible() && w.logo->mark.isValid() &&
-               !QIcon(":/portiko/portiko.svg").pixmap(32).isNull(),
+    expect(!lightTheme && !(w.windowFlags() & Qt::FramelessWindowHint) &&
+               !w.findChild<QWidget *>("windowButtons") && qApp->styleSheet().isEmpty(),
+           "Window manager or native application style was overridden");
+    expect(w.windowTitle().endsWith(" — Portiko") && !QIcon(":/portiko/portiko.svg").pixmap(32).isNull(),
            "Portiko title or artwork missing");
-    auto wordmark = [&] {
-        QImage image(w.logo->size(), QImage::Format_ARGB32_Premultiplied);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        w.logo->mark.render(&painter, image.rect());
-        painter.end();
-        return image;
-    };
-    const auto darkMark = wordmark();
-    expect(w.newButton->isVisible() && w.gridBtn->isVisible() && w.filterKey->isVisible(),
+    expect(w.tabStrip->isHidden() && w.newButton->isVisible() && w.gridBtn->isVisible() &&
+               w.appMenu->isVisible() && w.navigation->isVisible(),
            "Navigation tools missing");
+    w.addTab(root.filePath("Components"));
+    loaded(w);
+    expect(w.tabs->isVisible() && w.tabs->count() == 2, "Second tab is inaccessible");
+    QTest::keyClick(w.active(), Qt::Key_PageUp, Qt::ControlModifier);
+    loaded(w);
+    expect(w.tabs->currentIndex() == 0, "Previous tab shortcut unavailable");
+    QTest::keyClick(w.active(), Qt::Key_PageDown, Qt::ControlModifier);
+    loaded(w);
+    expect(w.tabs->currentIndex() == 1, "Next tab shortcut unavailable");
+    w.tabs->tabCloseRequested(1);
+    loaded(w);
+    expect(!w.tabStrip->isVisible() && w.path == root.path(), "Single tab bar still present");
+    w.togglePlaces();
+    expect(w.side->isHidden(), "Places didn't hide");
+    w.togglePlaces();
+    expect(w.side->isVisible(), "Places didn't return");
+    auto original = w.size();
+    w.resize(650, 480);
+    expect(QTest::qWaitFor([&] { return w.side->isHidden() && w.views->width() >= 215; }) &&
+               w.prefs.value("sidebar/visible").toBool() && w.appMenu->isVisible(),
+           "Tiling obscured file names or lost the sidebar preference");
+    w.resize(original);
+    expect(QTest::qWaitFor([&] { return w.side->isVisible(); }), "Sidebar didn't return after expanding");
+    auto main = w.appMenu->menu();
+    for (int i = 0; i < 2; ++i) {
+        main->aboutToShow();
+        expect(main->findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly).size() == 5,
+               "Main menu lost or duplicated a submenu");
+    }
     edit(w, [](QWidget *dlg) {
         auto picker = dlg->findChild<QComboBox *>("theme");
-        expect(picker->itemText(0) == "Graphite Dark" && picker->itemText(1) == "Porcelain Light",
+        expect(picker->currentData() == "system" && picker->itemText(0) == "Graphite Dark" &&
+                   picker->itemText(1) == "Porcelain Light",
                "Missing theme names");
         picker->setCurrentIndex(picker->findData("system"));
     });
@@ -58,7 +81,8 @@ static void testDesign(const QString &base) {
     expect(w.typeValue->text() == "TOML file" && w.info->text().contains("selected"), "Missing metadata");
     systemPalette("245,245,250");
     expect(QTest::qWaitFor([&] { return lightTheme; }, 3000), "Missed live KDE palette change");
-    expect(w.logo->mark.isValid() && wordmark() != darkMark, "Wordmark did not follow KDE theme");
+    expect(QTest::qWaitFor([&] { return w.list->palette().base().color() == QColor(245, 245, 250); }),
+           "Native view palette ignored");
     expect(QTest::qWaitFor(
                [&] {
                    return w.fileName->text() == "config.toml" && source->colors->light &&
@@ -102,7 +126,8 @@ static void testDesign(const QString &base) {
                        [&] {
                            return !w.previewDelay.isActive() && w.pageIndex == page &&
                                   w.paper->isVisible() && !w.pdfWorker;
-                       }, 7000),
+                       },
+                       7000),
                    "PDF page failed to render");
             auto &img = w.paper->image;
             return img.pixelColor(img.width() / 2, img.height() / 2);
@@ -123,19 +148,20 @@ static void testDesign(const QString &base) {
                "Stale PDF preview");
         puts("PDF page rendering, navigation and selection changes passed");
     }
-    w.maximize->click();
+    w.showMaximized();
     expect(QTest::qWaitFor([&] { return w.isMaximized(); }), "Maximize failed");
-    w.maximize->click();
+    w.showNormal();
     expect(QTest::qWaitFor([&] { return !w.isMaximized(); }), "Restore failed");
     w.openSplit(root.path(), &w);
-    expect(w.windowButtons->isHidden() && w.other->windowButtons->isVisible(), "Duplicate title controls");
+    expect(!w.other->isWindow() && w.splitButton->isChecked() && w.other->splitButton->isChecked(),
+           "Split should have one decorated window");
     w.other->togglePane();
     systemPalette("25,25,26");
     expect(QTest::qWaitFor([&] { return !lightTheme && !w.other->preview->source->colors->light; }, 3000),
            "Split ignored live system color change");
     w.closeSplit();
-    expect(w.windowButtons->isVisible(), "Missing controls after closing split");
+    expect(!w.splitButton->isChecked(), "Split action remained checked");
     w.close();
     qputenv("XDG_CURRENT_DESKTOP", desktop);
-    puts("Inspector syntax, metadata, themed window controls and live KDE switching passed");
+    puts("Inspector syntax, metadata, native window controls and live KDE switching passed");
 }
