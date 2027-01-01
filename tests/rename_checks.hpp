@@ -40,6 +40,8 @@ static void testRename(const QString &base) {
         expect(QTest::qWaitFor([&] { return view->indexWidget(idx) != nullptr; }, 800),
                "Inline editor did not appear");
         auto edit = qobject_cast<QLineEdit *>(view->indexWidget(idx));
+        expect(edit && edit->width() >= view->fontMetrics().horizontalAdvance(name),
+               "Inline editor clipped the filename");
         expect(edit && edit->hasFocus() && edit->text() == name && edit->selectedText() == stem &&
                    edit->geometry().contains(caption(name)),
                "Wrong name, selection or editor geometry");

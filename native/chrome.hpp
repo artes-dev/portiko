@@ -116,7 +116,15 @@ struct FileRow : NameDelegate {
         opt.rect = cell;
         opt.decorationSize = view->iconSize();
         opt.features = QStyleOptionViewItem::HasDecoration | QStyleOptionViewItem::HasDisplay;
-        return view->style()->subElementRect(QStyle::SE_ItemViewItemText, &opt, view);
+        // Qt 6.4 can return only the padding around an empty text option.
+        // Keep the style's icon inset, then use the rest of the row for the
+        // editor. nameAtPress narrows clicks to the actual filename.
+        const auto text = view->style()->subElementRect(QStyle::SE_ItemViewItemText, &opt, view);
+        if (opt.direction == Qt::RightToLeft)
+            cell.setRight(text.right());
+        else
+            cell.setLeft(text.left());
+        return cell;
     }
 };
 
