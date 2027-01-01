@@ -1,6 +1,6 @@
 Package {
     name: "bloodfile"
-    version: "0.3.0"
+    version: "0.3.1"
     entry: "bloodfile.main"
     ffi: Ffi {
         symbols: ["bf_desktop", "bf_rename", "bf_watch_search"]
