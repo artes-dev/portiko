@@ -16,7 +16,7 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
     if cmd == "--inventory" { return inventory()? }
     if cmd == "--duplicates" { return duplicates()? }
     if cmd == "--version" {
-        std.sys.Stdio.write_out("Portiko 0.3.1\n")?
+        std.sys.Stdio.write_out("Portiko 0.4.0\n")?
         return 0
     }
     if cmd == "--help" {

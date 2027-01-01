@@ -12,12 +12,12 @@ Review changes on your Git branch, listen to a recording, or rename a folder of 
 
 ## Install
 
-**[Download Portiko 0.3.1 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.3.1)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
+**[Download Portiko 0.4.0 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.4.0)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
 
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-You can try Portiko alongside your current file manager. [Portiko 0.3.1](https://github.com/artes-dev/portiko/releases/tag/0.3.1) adds live updates for network drives and fixes pasting into Windows shares.
+You can try Portiko alongside your current file manager. [Portiko 0.4.0](https://github.com/artes-dev/portiko/releases/tag/0.4.0) adds a live audio waveform to the Inspector and makes folders easier to see on light backgrounds.
 
 ### Install from an archive or source
 
