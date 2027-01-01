@@ -4,20 +4,20 @@
 
 Portiko displayed filenames sooner in [all 10 tasks we benchmarked](#performance) on CachyOS with a warm filesystem cache. When opening a folder with 10,000 files, Portiko took a median of **15.8 ms** to show filenames, compared with **136.6 ms** for Dolphin.
 
-Navigate with the keyboard, review changes on your current Git branch, preview a document or number a folder of photos by creation date.
+Review changes on your Git branch, listen to a recording, or rename a folder of photos by creation date. Portiko runs on Wayland and X11.
 
-[Install](#install) · [Performance](#performance) · [Batch rename](#batch-rename) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
+[Install](#install) · [Performance](#performance) · [Media previews](#media-previews) · [Batch rename](#batch-rename) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
 
-![Portiko in Graphite Dark showing the feature/tiles Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)
+![Portiko in Graphite Dark showing the feature/contours Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)
 
 ## Install
 
-**[Download Portiko 0.1.1 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.1.1)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
+**[Download Portiko 0.2.0 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.2.0)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
 
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-Portiko runs on Wayland and X11. You can try it alongside your current file manager.
+You can try Portiko alongside your current file manager. [Read the 0.2.0 release notes](https://github.com/artes-dev/portiko/releases/tag/0.2.0) for changes and upgrade details.
 
 ### Install from an archive or source
 
@@ -28,7 +28,7 @@ git clone https://github.com/artes-dev/portiko.git
 cd portiko
 ```
 
-Run the installer as your regular user. For the published 0.1.1 archive, use `./install.sh --offline` to skip its optional downloads. The current source installer only fetches missing build tools and dependencies.
+Run the installer as your regular user.
 
 ```sh
 ./install.sh
@@ -50,18 +50,30 @@ See the [installation guide](INSTALL.md) for prerequisites, upgrades and how to 
 | Work in two folders | Open a tab with **Ctrl+T** or split the window with **F3**. Each pane has its own tabs and history. |
 | Rename an item | Select it, then click its highlighted name or press **F2**. Press **Enter** to save or **Esc** to cancel. |
 | Preview a file | Select it and press **Space**. The inspector shows images, PDF pages, rendered Markdown and highlighted source. You can also edit tags. |
-| Inspect media in the source build | Press **F11** and select a video to play, seek or go full screen. The [Inspector](docs/guide.md#inspector) shows video and audio details, image dimensions and camera settings. |
+| Preview audio or video | Press **F11**, select a file and click **Play** in the [Inspector](#media-previews). |
 | Review a repository | Click the branch in the status bar or press **Ctrl+Shift+G** to see diffs, stage or unstage paths, and switch local branches in a clean working tree. |
 | Browse photos | Press **Ctrl+2** for the grid. Hold **Ctrl** and scroll to resize thumbnails from 32 to 256 px. **Ctrl+1** returns to details. |
 | Open a terminal | Press **F4** to start a terminal in the current folder. |
 
-**Desktop integration in the source build.** On Plasma, KWin draws the title bar and window controls. Portiko follows the desktop’s colors, fonts, icons and widget style by default. Open **Configure Portiko…** from the main menu or press **Ctrl+,** to choose **Graphite Dark** or **Porcelain Light** under **Appearance**. The screenshots show these optional palettes.
+**Desktop integration.** On Plasma, KWin draws the title bar and window controls. Portiko follows the desktop’s colors, fonts, icons and widget style by default. Open **Configure Portiko…** from the main menu or press **Ctrl+,** to choose **Graphite Dark** or **Porcelain Light** under **Appearance**. The screenshots show these optional palettes.
 
-Press **Ctrl+T** to open a second tab, **F3** to split the view, **F9** to toggle Places or **Ctrl+M** to switch between the toolbar menu and the menu bar.
+Drag files onto a folder to move or copy them. To open a file in a different app, right-click it and choose **Open With…**. Press **F9** to toggle Places or **Ctrl+M** to show the menu bar.
 
-![Porcelain Light showing a grid of twelve postcards with the selected image in the inspector](docs/screenshots/porcelain.png)
+![Porcelain Light showing twelve landscape prints and the selected image’s dimensions and color model](docs/screenshots/porcelain.png)
 
-**New in the source build** — Press **Ctrl+L** to open a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share's Trash separately from your local files. [Places and drives](docs/guide.md#places-and-drives) covers setup and supported locations. The 0.1.1 packages support local paths and already-mounted shares.
+**Network folders and drives.** Press **Ctrl+L** and enter a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share’s Trash separately from your local files. See [Places and drives](docs/guide.md#places-and-drives) for setup.
+
+## Media previews
+
+Press **F11** to open the Inspector. Select a recording and click **Play** or the cover image. Drag the timeline to hear a different section, adjust the volume, or mute playback. Selecting another file stops the current track. The next one opens paused.
+
+![Portiko showing a FLAC recording paused at 45 seconds with embedded artwork, track tags, playback controls and audio details](docs/screenshots/audio.png)
+
+- **Audio** shows embedded cover art, title, artist, album, date and genre when available, plus duration, codec, channels, sample rate and bit rate.
+- **Video** uses the same controls. Click **Full screen** to expand the picture and press **Esc** to return.
+- **Images** show the original dimensions and available camera settings, including lens, shutter speed and ISO.
+
+Playback uses libmpv. ExifTool reads camera settings. See [media dependencies](INSTALL.md#requirements-and-storage) for your distribution.
 
 ## Batch rename
 
@@ -91,13 +103,13 @@ In the same 10,000-file folder, clearing a filter took a median of **3.5 ms** in
 
 ![Median time to display filenames in ten desktop tasks. Portiko was quicker in all ten, including showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
 
-Each task ran 12 times per app in a 1280 × 800 details view under Xvfb with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
+The published benchmark compares Portiko 0.1.0 with Dolphin on CachyOS. Each task ran 12 times per app in a 1280 × 800 details view under Xvfb with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
 
 In a [separate comparison with the previous Portiko build](docs/benchmarks/comparison/results.md), median times fell **17.5% to 89.6%** across both measurements. Portiko now sorts the listing once and reuses it for filtering and toggling hidden files.
 
 [Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
 
-**Memory use in the source build.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **26.3 MiB** of proportional memory with 100,000 files open, down from 32.1 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **21.7 MiB**, down from 56.5 MiB.
+**Memory use.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **26.3 MiB** of proportional memory with 100,000 files open, down from 32.1 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **21.7 MiB**, down from 56.5 MiB.
 
 ## Contributing
 

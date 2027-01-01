@@ -2,7 +2,7 @@
 
 ## Linux packages
 
-Run `uname -m` to check your architecture. Choose **x86-64** for `x86_64` or **ARM64** for `aarch64`. Download a package from the [Portiko 0.1.1 release](https://github.com/artes-dev/portiko/releases/tag/0.1.1) into a fresh directory and verify it before installing.
+Run `uname -m` to check your architecture. Choose **x86-64** for `x86_64` or **ARM64** for `aarch64`. Download a package from the [Portiko 0.2.0 release](https://github.com/artes-dev/portiko/releases/tag/0.2.0) into a fresh directory and verify it before installing.
 
 ### Verify a download
 
@@ -12,7 +12,7 @@ From the same release, download `portiko-release.asc`, `SHA256SUMS` and `SHA256S
 gpg --show-keys --fingerprint portiko-release.asc
 ```
 
-Check that there is exactly one primary key and its fingerprint matches the [Portiko release key](packaging/portiko-release.asc) you trust.
+Check that there is exactly one primary key and its fingerprint matches the [Portiko release key](https://github.com/artes-dev/portiko/blob/0.2.0/packaging/portiko-release.asc) you trust.
 
 ```text
 EC8D 3B50 7F29 CA3F A9D4  AA05 27AB BC14 ED69 6E0F
@@ -36,15 +36,15 @@ To check the release as a whole, download `RELEASE.asc` and run `gpgv --keyring 
 
 | Distribution | Run in the download directory |
 | --- | --- |
-| CachyOS and Arch Linux | `sudo pacman -U ./portiko-0.1.1-1-x86_64.pkg.tar.zst` |
-| Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives | `sudo apt install ./portiko_0.1.1-1_amd64.deb` |
-| Fedora | `sudo dnf install ./portiko-0.1.1-1.fedora.x86_64.rpm` |
-| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./portiko-0.1.1-1.suse.x86_64.rpm` |
-| Enterprise Linux 10, including Rocky Linux 10 | `sudo dnf install ./portiko-0.1.1-1.el10.x86_64.rpm` |
+| CachyOS and Arch Linux | `sudo pacman -U ./portiko-0.2.0-1-x86_64.pkg.tar.zst` |
+| Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives | `sudo apt install ./portiko_0.2.0-1_amd64.deb` |
+| Fedora | `sudo dnf install ./portiko-0.2.0-1.fedora.x86_64.rpm` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./portiko-0.2.0-1.suse.x86_64.rpm` |
+| Enterprise Linux 10, including Rocky Linux 10 | `sudo dnf install ./portiko-0.2.0-1.el10.x86_64.rpm` |
 
 ### ARM64
 
-On Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives, run `sudo apt install ./portiko_0.1.1-1_arm64.deb`. On other ARM64 Linux desktops, try the [AppImage](#appimage).
+On Debian 12 or 13, Ubuntu 24.04 or 26.04 and compatible derivatives, run `sudo apt install ./portiko_0.2.0-1_arm64.deb`. On other ARM64 Linux desktops, try the [AppImage](#appimage).
 
 ### Launch or remove a native package
 
@@ -52,7 +52,7 @@ Launch **Portiko** from the application menu or run `/usr/bin/portiko "$HOME"`. 
 
 ### AppImage
 
-On x86-64 or ARM64 Linux desktops with glibc 2.36 or newer, run `chmod +x "portiko-0.1.1-$(uname -m).AppImage"` once, then `"./portiko-0.1.1-$(uname -m).AppImage"`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
+On x86-64 or ARM64 Linux desktops with glibc 2.36 or newer, run `chmod +x "portiko-0.2.0-$(uname -m).AppImage"` once, then `"./portiko-0.2.0-$(uname -m).AppImage"`. If FUSE is unavailable, add `--appimage-extract-and-run` before the folder path. Delete the AppImage to remove it.
 
 The AppImage includes Qt 6 and its Wayland and X11 plugins. It uses your desktop's graphics and font libraries and the external utilities listed under [requirements](#requirements-and-storage). On Enterprise Linux 10 and when using the AppImage, install Python Pillow 9.1+ with WebP support separately for Image Tools if needed.
 
@@ -63,12 +63,12 @@ Native packages and the AppImage include the bundled extensions and preserve you
 The per-user archive is available for x86-64. Download the archive and its matching `.sha256` file, [verify the download](#verify-a-download), then check the archive and extract it in the download directory. For a source build on either architecture, skip this step.
 
 ```sh
-sha256sum -c portiko-0.1.1-linux-x86_64.tar.gz.sha256 &&
-  tar -xzf portiko-0.1.1-linux-x86_64.tar.gz &&
-  cd portiko-0.1.1-linux-x86_64
+sha256sum -c portiko-0.2.0-linux-x86_64.tar.gz.sha256 &&
+  tar -xzf portiko-0.2.0-linux-x86_64.tar.gz &&
+  cd portiko-0.2.0-linux-x86_64
 ```
 
-Run the installer as your regular user. For the published 0.1.1 archive, use `./install.sh --offline` to avoid the legacy runtime download. The current source installer no longer needs that flag.
+Run the installer as your regular user. The archive installs offline when its system dependencies are already present.
 
 ```sh
 ./install.sh
@@ -103,9 +103,9 @@ To switch back, use the desktop ID you saved in place of `bloodfile.desktop`. Fo
 
 A release archive runs on a matching Linux architecture with compatible glibc, libstdc++ and Qt 6 libraries (Widgets, Concurrent, D-Bus, SVG and the appropriate Wayland or X11 platform plugin). Install Bash, Python 3, GNU coreutils, tar, gzip, Git, GIO and xdg-utils. A source checkout additionally needs curl, CA certificates, GNU Make, pkg-config, Clang 16 or newer, a C++20 compiler and development headers for Qt 6 and libmpv. The source installer finds Blood 0.0.28 or downloads a private copy.
 
-The current source build loads `libmpv.so.2` when you select a video in the Inspector. ExifTool adds camera settings to photo details. The AppImage and archive use the host system’s media libraries and tools. Basic image previews and dimensions work without either addition. `./install.sh --install-deps` includes the appropriate packages on these systems.
+Portiko loads `libmpv.so.2` when you select an audio or video file in the Inspector. ExifTool adds camera settings to photo details. The AppImage and archive use the host system’s media libraries and tools. Basic image previews and dimensions work without either addition. `./install.sh --install-deps` includes the appropriate packages on these systems.
 
-| Distribution | Video playback | Photo details | Additional headers for source builds |
+| Distribution | Audio and video playback | Photo details | Additional headers for source builds |
 | --- | --- | --- | --- |
 | CachyOS and Arch | `mpv` | `perl-image-exiftool` | Included in `mpv` |
 | Debian and Ubuntu | `libmpv2` | `libimage-exiftool-perl` | `libmpv-dev` |
@@ -119,7 +119,7 @@ Install Ark for archive actions and a terminal emulator for the terminal shortcu
 
 **Open With…** uses your desktop’s application chooser. It needs `xdg-desktop-portal` and a matching backend such as `xdg-desktop-portal-kde` on Plasma. The installer includes both when you run `./install.sh --install-deps` in a Plasma session.
 
-For the [network and drive features](docs/guide.md#network-folders-and-kio) in the source build, install **KIO Fuse**, the relevant **KIO workers**, **kioclient** and **UDisks2** on the host. On CachyOS or Arch, use `sudo pacman -S --needed kio-fuse kio-extras kde-cli-tools udisks2`. On Debian or Ubuntu, use `sudo apt install kio-fuse kio-extras kde-cli-tools udisks2`. Use a desktop session with a D-Bus session bus and an authorization agent for protected mounts. Local browsing and existing Linux mounts work without these services.
+For the [network and drive features](docs/guide.md#network-folders-and-kio), install **KIO Fuse**, the relevant **KIO workers**, **kioclient** and **UDisks2** on the host. On CachyOS or Arch, use `sudo pacman -S --needed kio-fuse kio-extras kde-cli-tools udisks2`. On Debian or Ubuntu, use `sudo apt install kio-fuse kio-extras kde-cli-tools udisks2`. Use a desktop session with a D-Bus session bus and an authorization agent for protected mounts. Local browsing and existing Linux mounts work without these services.
 
 ### Local files
 

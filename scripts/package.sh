@@ -40,7 +40,7 @@ cp install.sh bloodfile.desktop LICENSE README.md INSTALL.md EXTENSIONS.md "$sta
 install -Dm644 docs/guide.md "$stage/$name/docs/guide.md"
 install -Dm644 -t "$stage/$name/docs/benchmarks" docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json}
 install -Dm644 -t "$stage/$name/docs/benchmarks/comparison" docs/benchmarks/comparison/{results.md,samples.csv,environment.json}
-install -Dm644 -t "$stage/$name/docs/screenshots" docs/screenshots/{graphite,porcelain,archive-inspector,duplicate-finder}.png
+install -Dm644 -t "$stage/$name/docs/screenshots" docs/screenshots/{graphite,porcelain,audio,archive-inspector,duplicate-finder}.png
 mkdir -p build
 tar -C "$stage" -czf "build/$name.tar.gz" "$name"
 (cd build && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")

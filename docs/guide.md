@@ -75,7 +75,8 @@ To open a file with a different app, right-click it and select **Open With…**.
 
 Press **F11** to show the inspector. Select a single item to see its preview, location, size and timestamps. Hover over a date for its time. **Open** uses the default application and **Copy Path** copies the local path or KIO URL. The location button reveals the item in its folder.
 
-- **Videos** open paused on the first frame. Click the picture or **Play** to start or pause, then click or drag the timeline to seek. Use the speaker and volume slider for clips with audio. **Full screen** expands the player. Press **Esc** to return to the Inspector. Selecting another item or closing the Inspector stops playback.
+- **Audio and video** open paused. Click **Play**, the cover or the video frame to start or pause playback. Click or drag the timeline to seek. Use the speaker and volume slider for sound. Selecting another file or hiding the Inspector stops playback. For video, **Full screen** expands the player and **Esc** returns to the Inspector.
+- **Audio** previews include MP3, FLAC, WAV, Ogg, Opus, AAC and M4A, subject to the installed codecs. Embedded cover art and track tags appear when present. Files without artwork show a music icon. The audio details include duration, bit rate, codec, channel layout and sample rate when available.
 - The video details include dimensions, duration, codec, frame rate, average bit rate and audio information. The Inspector also shows the embedded title and media creation date when available. Playback uses the local libmpv installation. Supported codecs depend on your distribution.
 - **Images** show the original pixel dimensions, accounting for rotation, even when the preview is scaled down. Portiko also shows megapixels, color information and transparency when available. With ExifTool installed, photos can include the capture date, camera, lens, focal length, aperture, shutter speed and ISO. The Inspector does not request GPS coordinates.
 - Source and configuration previews include line numbers and syntax highlighting for common formats such as TOML, JSON, Python, C++ and Blood. Text previews read up to 32 KiB. Markdown previews use the bundled extension.
@@ -99,7 +100,7 @@ Right-click a place, pinned folder or drive to open it in a new tab, window or s
 
 ### Network folders and KIO
 
-The source build adds KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
+Portiko supports KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
 
 Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
 
@@ -217,7 +218,7 @@ Use `make install` to install the compiled app. The prefix defaults to `~/.local
 
 ## Verification
 
-`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. Install FFmpeg to run the playback checks, which generate a short test clip locally. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
+`make check` runs Blood check, lint and unit tests, Python worker tests and a desktop test under Xvfb. The desktop checks require Qt 6 Test, dbus-run-session, xdotool, xauth, xvfb-run and a working Qt xcb platform plugin. Install FFmpeg to run the playback checks, which generate temporary audio and video files locally. The tests use disposable folders and isolated XDG settings. A private D-Bus session simulates KIO and UDisks2 so the mount tests do not touch real drives. GIO's trash test needs a checkout on a filesystem with Trash support.
 
 ### Measure memory use
 
