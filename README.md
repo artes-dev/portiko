@@ -2,7 +2,7 @@
 
 **Portiko is a high-performance alternative to Dolphin for KDE Plasma and other Linux desktops.**
 
-Portiko displayed filenames sooner in [all 10 tasks we benchmarked](#performance) on CachyOS with a warm filesystem cache. When opening a folder with 10,000 files, Portiko took a median of **15.8 ms** to show filenames, compared with **136.6 ms** for Dolphin.
+In [20 paired runs on CachyOS](#performance), Portiko took a median of **9.09 ms** to display filenames and the item count when entering a folder with 10,000 files. In the [earlier Dolphin comparison](docs/benchmarks/results.md), Portiko 0.1.0 displayed filenames sooner in all ten tasks. Both studies used a warm filesystem cache.
 
 Review changes on your Git branch, listen to a recording, or rename a folder of photos by creation date. Portiko runs on Wayland and X11.
 
@@ -101,17 +101,29 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Performance
 
-In the same 10,000-file folder, clearing a filter took a median of **3.5 ms** in Portiko and **104.1 ms** in Dolphin. Revealing 200 hidden files took **3.7 ms** and **26.2 ms**, respectively.
+In [20 paired trials](docs/benchmarks/kde/stream/README.md), opening a folder with 10,000 visible files from an existing window took **9.09 ms**, down from **15.40 ms** on the earlier KDE build. Typing a letter into the focused filter showed 100 matches and their count in **2.79 ms**, down from **4.78 ms**. A [separate test](docs/benchmarks/kde/focus/README.md#ctrlf-and-first-key-in-ms) included the Ctrl+F shortcut.
+
+Six of ten desktop tasks cut median time to display filenames and counts by at least 30%. Back improved 29.3%, showing hidden files improved 27.7%, and startup improved 4.9% with 100 files and 13.0% with 10,000.
+
+![Median reduction in time to display filenames and counts across ten desktop tasks](docs/benchmarks/kde/stream/desktop.svg)
+
+In [five paired thumbnail trials](docs/benchmarks/kde/stream/README.md#previews-and-thumbnails), the standard raster grid loaded visible thumbnails **37.2% sooner** in a folder of 81 distinct 4K test images. With independent copies of the same photo, it loaded them **73.0% sooner**.
+
+**Memory use.** In [five paired runs](docs/benchmarks/kde/stream/README.md#memory-in-the-desktop-window), private memory with 100,000 files open fell **40.7%**, from 22.17 to 13.14 MiB. Proportional memory fell **32.9%**, from 27.32 to 18.32 MiB. The test uses empty files with equal-length names. Startup memory barely changed.
+
+**Video previews.** In [five paired 4K trials](docs/benchmarks/kde/stream/results.md#video-playback-by-round), Automatic mode showed the first frame in **97 ms**, down from **146 ms**. Playing the full five-second clip used 21.0% less CPU time. Neither build dropped frames in that mode. With explicit OpenGL, median renderer drops rose from five to eight.
+
+### Portiko 0.1.0 and Dolphin
+
+In the original 10,000-file test, clearing a filter took a median of **3.5 ms** in Portiko and **104.1 ms** in Dolphin. Revealing 200 hidden files took **3.7 ms** and **26.2 ms**, respectively.
 
 ![Median time to display filenames in ten desktop tasks. Portiko was quicker in all ten, including showing hidden files and reversing the name sort.](docs/benchmarks/desktop.svg)
 
 The published benchmark compares Portiko 0.1.0 with Dolphin on CachyOS. Each task ran 12 times per app in a 1280 × 800 details view under Xvfb with a warm filesystem cache. The chart measures when filenames appeared. The detailed results also track when the item count caught up.
 
-In a [separate comparison with the previous Portiko build](docs/benchmarks/comparison/results.md), median times fell **17.5% to 89.6%** across both measurements. Portiko now sorts the listing once and reuses it for filtering and toggling hidden files.
+In a [separate comparison of earlier Portiko builds](docs/benchmarks/comparison/results.md), median times fell **17.5% to 89.6%** across both measurements. Portiko now sorts the listing once and reuses it for filtering and toggling hidden files.
 
 [Full results and timing ranges](docs/benchmarks/results.md) · [Method and reproduction steps](docs/guide.md#desktop-benchmarks) · [Raw timings (CSV)](docs/benchmarks/samples.csv)
-
-**Memory use.** In [five runs per build](docs/guide.md#measure-memory-use), Portiko used a median **26.3 MiB** of proportional memory with 100,000 files open, down from 32.1 MiB. After scrolling a grid of 256 px thumbnails and returning to an empty folder, memory settled at **21.7 MiB**, down from 56.5 MiB.
 
 ## Contributing
 

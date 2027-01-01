@@ -193,7 +193,7 @@ struct DocumentView : QWidget {
 
 // Scale from the decoded page as the inspector splitter moves.
 struct Paper : QWidget {
-    QImage image;
+    QImage image, half;
     bool document = false;
     // Paint the scaled preview straight into a texture-backed surface while
     // the splitter moves. Qt caches the source texture by QImage cache key.
@@ -210,7 +210,10 @@ struct Paper : QWidget {
         }
     };
     ImageSurface *surface = nullptr;
-    void release() { delete std::exchange(surface, nullptr); }
+    void release() {
+        half = {};
+        delete std::exchange(surface, nullptr);
+    }
     void resizeEvent(QResizeEvent *event) override {
         QWidget::resizeEvent(event);
         if (surface)
@@ -222,6 +225,7 @@ struct Paper : QWidget {
     }
     void present(const QImage &next, bool pdf) {
         image = next;
+        half = {};
         document = pdf;
         if (!pdf && Acceleration::graphics()) {
             if (!surface)
@@ -254,6 +258,16 @@ struct Paper : QWidget {
             for (int i = 10; i > 0; --i)
                 painter.drawRoundedRect(target.adjusted(-i, -i + 3, i, i + 3), i, i);
         }
-        painter.drawImage(target, image);
+        // Filter the large reduction just once during interactive resizing.
+        // Keep the full preview for larger panes, documents and high DPI.
+        const auto pixels = size * painter.device()->devicePixelRatioF();
+        if (!document && !surface && !pixels.isEmpty() && image.width() >= 2 * pixels.width() &&
+            image.height() >= 2 * pixels.height()) {
+            if (half.isNull())
+                half = image.scaled(image.size() / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            painter.drawImage(target, half.isNull() ? image : half);
+        } else {
+            painter.drawImage(target, image);
+        }
     }
 };

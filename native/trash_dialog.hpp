@@ -25,7 +25,7 @@ struct TrashModel : QAbstractTableModel {
         const auto &item = items.at(idx.row());
         const int col = idx.column();
         if (role == Qt::DecorationRole && col == 0)
-            return Entry{item.name(), 0, 0, 0, item.kind}.symbol();
+            return Entry{{item.name()}, 0, 0, 0, item.kind}.symbol();
         if (role == Qt::ToolTipRole)
             return item.original.isEmpty() ? "Original location unavailable"
                                            : displayPath(item.original).toHtmlEscaped();

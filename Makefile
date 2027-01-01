@@ -13,8 +13,8 @@ all: build/portiko $(VIEW) bundled
 build:
 	mkdir -p build
 
-$(TARGET): $(wildcard *.blood) native/linux.c | build
-	blood build --release -o $@
+$(TARGET): $(wildcard *.blood) native/linux.c Makefile | build
+	blood build --release --opt s --lto full -o $@
 
 build/portiko: $(TARGET)
 	ln -fT $< $@
@@ -41,6 +41,15 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	cd plugins/markdown && blood check && blood lint && blood test
 	python3 scripts/benchmark_report.py --check docs/benchmarks
 	python3 scripts/benchmark_report.py --check --min-reduction 10 docs/benchmarks/comparison
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/followup
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/compact
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/paint
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/panels
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/scroll
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/names
+	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/stream
+	python3 tests/benchmark_targets.py
 	python3 tests/integration.py
 	python3 tests/context.py
 	python3 tests/duplicates.py

@@ -26,7 +26,7 @@ APPS = {
 # Name text in rows 2–5 (row 1 can carry a focus outline), then the count.
 # Geometry is deliberately fixed. Check the reference screenshots on each host.
 PROBES = {
-    "Portiko": ((242, 172, 132, 128), (215, 776, 90, 17)),
+    "Portiko": ((231, 107, 128, 114), (202, 772, 87, 18)),
     "Dolphin": ((205, 99, 132, 86), (146, 777, 90, 17)),
 }
 KEYS = {
@@ -198,7 +198,7 @@ class Desktop:
             self.key("Escape")
             time.sleep(0.25)
         elif task == "reverse_sort":
-            x, y = (251, 118) if app != "Dolphin" else (223, 68)
+            x, y = (251, 60) if app != "Dolphin" else (223, 68)
             xtest.fake_input(self.d, X.MotionNotify, x=x, y=y)
             self.d.sync()
             time.sleep(0.10)
@@ -270,6 +270,36 @@ class Desktop:
             time.sleep(0.12)
 
 
+class ImmediateFilter(Desktop):
+    """Include focus acquisition and the first key in one timed action."""
+
+    def trigger(self, app, task):
+        if task != "filter":
+            raise ValueError(task)
+        start = time.perf_counter()
+        self.key("Control_L+f")
+        self.key(KEYS[task])
+        return start
+
+
+def immediate_filter(runs):
+    desktop = ImmediateFilter()
+    tasks = ["launch_large", "filter"]
+    for app in APPS:
+        desktop.session(app, "Large", tasks, True)
+    for task in tasks:
+        if desktop.refs["Portiko", task] != desktop.refs["Baseline", task]:
+            raise RuntimeError(f"Different names or counts between builds for {task}")
+    with (OUT / "immediate.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["round", "order", "app", "task", "names_ms", "ready_ms"])
+        for i in range(runs):
+            for pos, app in enumerate(list(APPS)[:: 1 if i % 2 == 0 else -1], 1):
+                sample = desktop.session(app, "Large", tasks, False)
+                writer.writerow([i + 1, pos, app, "filter", *sample["filter"]])
+    print(f"Wrote {runs} pairs to {OUT / 'immediate.csv'}")
+
+
 def main():
     global OUT
     parser = argparse.ArgumentParser(description=__doc__)
@@ -277,11 +307,18 @@ def main():
     parser.add_argument("large", type=int, nargs="?", default=10000)
     parser.add_argument("--runs", type=int, default=12)
     parser.add_argument(
+        "--immediate-filter",
+        action="store_true",
+        help="Only time Ctrl+F immediately followed by the first key (requires --baseline)",
+    )
+    parser.add_argument(
         "--baseline",
         type=Path,
         help="Compare with a built Portiko checkout in place of Dolphin",
     )
     args = parser.parse_args()
+    if args.immediate_filter and not args.baseline:
+        parser.error("--immediate-filter needs two Portiko builds")
     if args.baseline:
         binary = args.baseline.resolve() / "build/bloodfile"
         if not binary.is_file():
@@ -299,6 +336,12 @@ def main():
         parser.error("Need 10 <= small < large, large >= 1000 and runs >= 1")
     host = metadata(args)
     create_fixture(args.small, args.large)
+    if args.immediate_filter:
+        OUT = OUT / "immediate"
+        OUT.mkdir(exist_ok=True)
+        (OUT / "environment.json").write_text(json.dumps(host, indent=2) + "\n")
+        immediate_filter(args.runs)
+        return
     desktop = Desktop()
     print("Warming up and recording reference images")
     for app in APPS:

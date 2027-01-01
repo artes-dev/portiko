@@ -53,6 +53,8 @@ Press **Ctrl+2** to see image previews. Use **−** and **+** in the status bar 
 
 Visible images load in the background at their original aspect ratio. The grid sizes its in-memory cache to the viewport and display scale, with up to 4 MiB extra for scrolling. Switching to details or changing folders clears the cache. Portiko writes no thumbnail files. It shows the first frame of animations. Supported formats depend on your Qt image plugins. Unreadable files, symlinks, files above 64 MiB (4 MiB for SVG), and images above 64 megapixels keep their file icons.
 
+The standard desktop grid can reuse a decoded thumbnail for hard links and identical copies. When neighboring PNG or JPEG files have the same size and are at most 512 KiB, Portiko can compare their contents. It keeps at most one encoded image per grid for that comparison. It only shares the thumbnail when every byte, the image format and the requested thumbnail size match.
+
 ## Settings and context menus
 
 On KDE Plasma, KWin draws the window frame. Move, resize, tile and maximize Portiko with the same title bar, buttons and shortcuts you use in other KDE apps. Other desktops use the standard Qt window for their platform.
@@ -95,6 +97,8 @@ In source builds after 0.2.1, open **Configure Portiko → Inspector → GPU acc
 | OpenGL video | libmpv renders into a Qt OpenGL framebuffer. Compatible drivers can keep decoded frames on the GPU. With limited driver or Qt support, libmpv can copy frames or decode in software. |
 | OpenGL video, photos and grid | Also uses OpenGL to scale the Inspector photo and draw the grid. Qt can reuse textures while an image is cached. Large grids and higher display scales can use more memory. |
 | Off | Uses software video decoding and regular Qt painting. |
+
+During video playback in Automatic and Off modes, a worker prepares the next frame while the window can still display the previous one. Portiko limits the spare image to 8 MiB. Larger outputs use the original single image buffer. When available, mpv starts with one scaling thread and can restore automatic threading if conversion takes too long. The [playback tests](benchmarks/kde/video/README.md) cover CPU time, memory, dropped frames and time spent painting.
 
 File scanning, sorting and filtering stay on the CPU. The thumbnail workers ask Qt to decode JPEGs at reduced resolution. Audio previews and embedded album art use the regular player. Portiko requests an OpenGL surface only for a selected preview or active grid in an OpenGL mode. The driver or Qt can retain memory after the surface closes.
 
@@ -225,7 +229,7 @@ By default, return plain text on stdout or exit nonzero with a diagnostic on std
 
 The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, validation, batch planning, rollback and inventory. The native Qt 6 view is C++ and handles painting, interaction and desktop integration. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
 
-Directory workers use a directory descriptor, statx and a reused buffer. The binary stream allows a partial first view while scanning continues. Both views share one listing. Portiko packs filenames into a single string, shares sort indices for unfiltered results and generates icons and date strings on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
+On Linux the [Blood scanner](benchmarks/kde/stream/README.md) reads ordinary listings in 16 KiB chunks. It passes the names directly to `statx` using the open folder descriptor and sends the first 256 entries before finishing a large scan. Up to eight workers fetch metadata in parallel. A single writer preserves directory order, and a slow scan can show an early preview. Both views share one listing. Portiko packs filenames into a single string, shares sort indices for unfiltered results and generates icons and date strings on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
 
 ## Building from source
 
@@ -243,7 +247,7 @@ Run `python3 scripts/memory.py build/bloodfile` for five fresh windows on a priv
 
 The script samples `/proc/<pid>/smaps_rollup` after one second of settling at each step. PSS counts private pages and a proportional share of shared pages. USS counts private pages only. RSS counts all resident pages at full size. The medians describe the desktop process between jobs. They exclude peak memory during scanning and decoding, child processes and display server memory.
 
-The table shows median PSS from five runs per build on CachyOS with Qt 6.12.1. Both builds used the KDE interface, 1× scale and the Fusion style. The previous build used its default profile with no model running.
+See the [latest desktop memory measurements](benchmarks/kde/panels/README.md#memory) for the current test. The historical table below shows median PSS from five runs per build on CachyOS with Qt 6.12.1. Both builds used the KDE interface, 1× scale and the Fusion style. The previous build used its default profile with no model running.
 
 These runs used 38 Page Down presses in the image grid. The current script moves down 38 rows from the first image so the distance stays consistent across window layouts. If `xsel` is installed, the script checks that the selection reached `0114.png` on the private display.
 

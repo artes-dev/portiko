@@ -1,5 +1,6 @@
 #pragma once
 
+#include "decoder_memory.hpp"
 #include <mpv/client.h>
 #include <mpv/render.h>
 
@@ -87,6 +88,11 @@ struct Mpv {
         for (const auto &pair : options)
             if (mpv.set_option_string(handle.get(), pair[0], pair[1]) < 0)
                 return {};
+        // Each additional hardware decode thread can retain several full-size
+        // surfaces. Let the codec size its own reference pool and keep just
+        // one decode thread feeding it. Older mpv versions lack this option.
+        if (!audioFile)
+            mpv.set_option_string(handle.get(), "hwdec-threads", "1");
         mpv.set_option_string(handle.get(), "autoload-files", "no");
 #ifdef PORTIKO_TEST_NULL_AUDIO
         // The headless test build uses mpv's clocked output instead of a physical sound card.
@@ -117,7 +123,37 @@ struct MediaCanvas : QAbstractButton {
     QSize aspect;
     QString audioLabel;
     int rotation = 0;
-    bool dirty = false;
+    bool dirty = false, converting = false;
+
+    QRect targetRect() const {
+        auto target = rect();
+        if (!aspect.isEmpty()) {
+            target.setSize(aspect.scaled(size(), Qt::KeepAspectRatio));
+            target.moveCenter(rect().center());
+        }
+        return target;
+    }
+    QSize outputSize() const {
+        auto pixels = targetRect().size() * devicePixelRatioF();
+        return rotation % 180 ? pixels.transposed() : pixels;
+    }
+    // Only the destination image and the mpv context cross the thread boundary.
+    static void convert(mpv_render_context *render, QImage &frame) {
+        const auto size = frame.size();
+        int dims[] = {size.width(), size.height()};
+        size_t stride = frame.bytesPerLine();
+        int blocking = 0;
+        char format[] = "bgr0";
+        mpv_render_param params[] = {{MPV_RENDER_PARAM_SW_SIZE, dims},
+                                     {MPV_RENDER_PARAM_SW_FORMAT, format},
+                                     {MPV_RENDER_PARAM_SW_STRIDE, &stride},
+                                     {MPV_RENDER_PARAM_SW_POINTER, frame.bits()},
+                                     {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blocking},
+                                     {MPV_RENDER_PARAM_INVALID, nullptr}};
+        if (Mpv::api().render_context_render(render, params) < 0)
+            frame.fill(Qt::black);
+    }
+
     MediaCanvas() {
         setObjectName("videoCanvas");
         setAccessibleName("Play or pause video");
@@ -153,11 +189,7 @@ struct MediaCanvas : QAbstractButton {
         }
         // Have mpv scale into a reusable, display-sized buffer. Avoid a
         // full-resolution copy of each decoded frame in the file browser.
-        auto target = rect();
-        if (!aspect.isEmpty()) {
-            target.setSize(aspect.scaled(size(), Qt::KeepAspectRatio));
-            target.moveCenter(rect().center());
-        }
+        auto target = targetRect();
         if (window()->isFullScreen())
             painter.fillRect(rect(), Qt::black);
         // Render unrotated frames and apply the camera orientation here.
@@ -171,24 +203,16 @@ struct MediaCanvas : QAbstractButton {
             target.moveTopLeft(QPoint(-target.width() / 2, -target.height() / 2));
         }
         auto size = target.size() * devicePixelRatioF();
-        if (frame.size() != size) {
+        // While the worker owns the renderer, paint the previous image at
+        // the new size. The next paint after completion corrects the buffer.
+        if (!converting && frame.size() != size) {
             frame = QImage(size, QImage::Format_RGB32);
             frame.fill(Qt::black);
             dirty = true;
         }
-        if (dirty && !frame.isNull()) {
+        if (!converting && dirty && !frame.isNull()) {
             dirty = false;
-            int dims[] = {size.width(), size.height()};
-            size_t stride = frame.bytesPerLine();
-            int blocking = 0;
-            char format[] = "bgr0";
-            mpv_render_param params[] = {{MPV_RENDER_PARAM_SW_SIZE, dims},
-                                         {MPV_RENDER_PARAM_SW_FORMAT, format},
-                                         {MPV_RENDER_PARAM_SW_STRIDE, &stride},
-                                         {MPV_RENDER_PARAM_SW_POINTER, frame.bits()},
-                                         {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &blocking},
-                                         {MPV_RENDER_PARAM_INVALID, nullptr}};
-            Mpv::api().render_context_render(render, params);
+            convert(render, frame);
         }
         painter.drawImage(target, frame);
         if (isDown())
@@ -248,9 +272,17 @@ struct MediaPreview : QWidget {
     const bool audioFile;
     const quint64 bytes, modified;
     Mpv::Handle player;
+    std::optional<DecoderMemory::FrameCopies> copying;
     QMap<QString, QString> metadata;
     double duration = 0, position = 0;
     bool paused = true, ended = false, loaded = false, failed = false;
+    std::atomic_bool pendingPoll{false};
+    QElapsedTimer lastPosition;
+    QThreadPool conversions;
+    QFutureWatcher<qint64> converted;
+    QImage nextFrame;
+    int slowFrames = 0;
+    bool singleScaler = false;
 
     static void control(QToolButton *button, QStyle::StandardPixmap glyph, const QString &hint) {
         button->setAutoRaise(true);
@@ -423,6 +455,7 @@ struct MediaPreview : QWidget {
             column(canvas)->addWidget(surface.get());
             canvas->show();
             if (surface->initialize(player.get())) {
+                DecoderMemory::prepare(DecoderMemory::Work::Video);
                 canvas->gpu = surface.release();
                 canvas->render = canvas->gpu->renderer;
                 return true;
@@ -431,7 +464,19 @@ struct MediaPreview : QWidget {
         }
         const auto &mpv = Mpv::api();
         mpv.set_option_string(player.get(), "video-rotate", "no");
-        mpv.set_option_string(player.get(), "hwdec", Acceleration::useDecoder(mode) ? "auto-copy" : "no");
+        const bool copies = Acceleration::useDecoder(mode);
+        if (copies)
+            copying.emplace();
+        else if (!audioFile)
+            DecoderMemory::prepare(DecoderMemory::Work::Video);
+        mpv.set_option_string(player.get(), "hwdec", copies ? "auto-copy" : "no");
+        if (!audioFile) {
+            // A single scaling pass avoids overlapping filter work on small
+            // outputs. Older mpv versions may have no zimg controls.
+            singleScaler = mpv.set_option_string(player.get(), "zimg-threads", "1") >= 0;
+            conversions.setMaxThreadCount(1);
+            connect(&converted, &QFutureWatcherBase::finished, this, &MediaPreview::frameReady);
+        }
         char api[] = MPV_RENDER_API_TYPE_SW;
         mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, api}, {MPV_RENDER_PARAM_INVALID, nullptr}};
         return mpv.render_context_create(&canvas->render, player.get(), params) >= 0;
@@ -513,18 +558,30 @@ struct MediaPreview : QWidget {
             canvas->gpu->release();
             canvas->render = nullptr;
         } else if (canvas->render) {
+            // mpv requires all calls on a render context to be serialized.
+            // This pool only ever has one frame, independent of file I/O.
+            if (canvas->converting)
+                converted.waitForFinished();
             mpv.render_context_set_update_callback(canvas->render, nullptr, nullptr);
             mpv.render_context_free(canvas->render);
             canvas->render = nullptr;
         }
         player.reset();
+        copying.reset();
         reclaimAfterBrowse();
     }
     ~MediaPreview() override { release(); }
 
     static void wake(void *context) {
         auto self = static_cast<MediaPreview *>(context);
-        QMetaObject::invokeMethod(self, [self] { self->poll(); }, Qt::QueuedConnection);
+        // libmpv can signal properties and frame readiness in the same burst.
+        // A single poll drains all events and requests the newest frame.
+        if (self->pendingPoll.exchange(true))
+            return;
+        QMetaObject::invokeMethod(self, [self] {
+            self->pendingPoll = false;
+            self->poll();
+        }, Qt::QueuedConnection);
     }
     void poll() {
         if (!player || failed)
@@ -568,16 +625,74 @@ struct MediaPreview : QWidget {
         }
         if (changed && loaded)
             updateInfo();
-        if (!timeline->isSliderDown()) {
+        // The seek indicator needs much less frequent updates than the video.
+        if (!timeline->isSliderDown() &&
+            (changed || paused || ended || !lastPosition.isValid() || lastPosition.hasExpired(40))) {
+            lastPosition.start();
             QSignalBlocker block(timeline);
             timeline->setValue(
                 duration > 0 ? qRound(qBound(0.0, ended ? 1.0 : position / duration, 1.0) * 10000) : 0);
             updateClock(ended ? duration : position);
         }
-        if (!canvas->gpu && (mpv.render_context_update(canvas->render) & MPV_RENDER_UPDATE_FRAME)) {
-            canvas->dirty = true;
+        refreshFrame();
+    }
+    void parallelScaling() {
+        if (singleScaler) {
+            singleScaler = false;
+            command("set", "zimg-threads", "auto");
+        }
+    }
+    void frameReady() {
+        if (!canvas->render)
+            return;
+        canvas->converting = false;
+        if (!nextFrame.isNull()) {
+            nextFrame.swap(canvas->frame);
+            // A resize may have left a larger front buffer on the canvas.
+            if (nextFrame.size() != canvas->frame.size())
+                nextFrame = {};
             canvas->update();
         }
+        // Give mpv its normal parallelism back if three consecutive
+        // conversions each take at least three quarters of a frame period.
+        if (singleScaler) {
+            const double fps = qBound(24., metadata.value("container-fps").toDouble(), 240.);
+            slowFrames = converted.result() * fps >= 750000 ? slowFrames + 1 : 0;
+            if (slowFrames >= 3)
+                parallelScaling();
+        }
+        // Drain any wakeups coalesced while the render context was busy.
+        refreshFrame();
+    }
+    void refreshFrame() {
+        auto context = canvas->render;
+        if (!context || canvas->gpu || canvas->converting ||
+            !(Mpv::api().render_context_update(context) & MPV_RENDER_UPDATE_FRAME))
+            return;
+        const auto size = canvas->outputSize();
+        // Limit the spare RGB32 buffer to 8 MiB. Keep large outputs and
+        // paused redraws on the existing single-buffer paint path.
+        if (qint64(size.width()) * size.height() > 2 * 1024 * 1024) {
+            parallelScaling();
+            nextFrame = {};
+        } else if (!audioFile && !paused && !size.isEmpty() && canvas->isVisible()) {
+            canvas->converting = true;
+            canvas->dirty = false;
+            converted.setFuture(QtConcurrent::run(&conversions, [buffer = &nextFrame, context, size] {
+                if (buffer->size() != size) {
+                    *buffer = QImage(size, QImage::Format_RGB32);
+                    buffer->fill(Qt::black);
+                }
+                QElapsedTimer work;
+                work.start();
+                if (!buffer->isNull())
+                    MediaCanvas::convert(context, *buffer);
+                return work.nsecsElapsed() / 1000;
+            }));
+            return;
+        }
+        canvas->dirty = true;
+        canvas->update();
     }
     void updateInfo() {
         duration = metadata.value("duration").toDouble();

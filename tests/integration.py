@@ -158,16 +158,48 @@ class WorkerTest(unittest.TestCase):
         self.assertIn(".hidden", scan("h"))
         self.assertEqual(scan("r", "TARGET"), {"folder/target": (0, 0)})
 
-        # Exercise parallel metadata, including a partial final block and a symlink.
+        # Cross the first flush, multiple read-ahead batches and a short tail.
         (self.path / "link").symlink_to("folder")
+        (self.path / "dangling").symlink_to("missing")
+        os.mkfifo(self.path / "pipe")
+        invalid = os.fsdecode(b"invalid-\xff")
+        (self.path / invalid).touch()
         expected = scan("h")
-        for i in range(4251):
+        self.assertNotIn(invalid, expected)
+        self.assertEqual(expected["link"], (2, len("folder")))
+        self.assertEqual(expected["dangling"], (2, len("missing")))
+        self.assertEqual(expected["pipe"], (3, 0))
+        for i in range(14251):
             name = f"item-{i}"
             expected[name] = (0, (self.path / name).write_bytes(str(i).encode()))
-        self.assertEqual(scan("h"), expected)
+        for name in ("é" * 120 + ".txt", ".last", "new\nline"):
+            expected[name] = (0, (self.path / name).write_bytes(b"end"))
+        names = scan("h")
+        self.assertEqual(names, expected)
+        with os.scandir(self.path) as entries:
+            self.assertEqual(list(names), [e.name for e in entries if e.name != invalid])
         del expected[".hidden"]
-        self.assertEqual(scan(), expected)
+        del expected[".last"]
+        visible = scan()
+        self.assertEqual(visible, expected)
+        self.assertEqual(list(visible), [n for n in names if not n.startswith(".")])
         self.assertEqual(scan("r", "TARGET"), {"folder/target": (0, 0)})
+
+    def test_scan_flush_boundary(self):
+        # A full first block followed by EOF must be emitted exactly once.
+        # Hidden entries must not count towards that block.
+        for i in range(600):
+            (self.path / f".hidden-{i}").touch()
+        names = []
+        for i in range(257):
+            name = f"{i:04d}"
+            (self.path / name).touch()
+            names.append(name.encode() + b"\0")
+            if len(names) < 255:
+                continue
+            data = sp.check_output([app, "--scan", self.path], timeout=3)
+            self.assertEqual(len(data), 30 * len(names))
+            self.assertCountEqual([data[j + 25 : j + 30] for j in range(0, len(data), 30)], names)
 
     def test_git(self):
         def raw(*args):
