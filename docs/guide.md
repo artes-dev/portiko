@@ -19,7 +19,7 @@
 | Ctrl+D / Ctrl+H | Pin this path or show hidden files |
 | Space or F11 | Inspect metadata, text or a supported image |
 | Ctrl+Shift+N / F2 / Delete | Create a folder, rename one item or send selected items to Trash |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut, paste local files. Dropping file URLs copies them. |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut or paste local files. |
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+Shift+E | Manage extensions or run an action |
 | Ctrl+M | Show or hide the menu bar |
@@ -32,6 +32,12 @@
 | Ctrl+, | Configure Portiko |
 | Shift+F10 | Context menu for the selection |
 | Ctrl+Shift+C / Alt+Enter | Copy location or show properties |
+
+## Drag and drop
+
+In Details or Grid, drag files or folders onto a folder. Release when the destination is highlighted and choose **Move Here**, **Copy Here** or **Cancel**. In split view (**F3**), drop on empty space in the other pane to use its current folder.
+
+Hold **Ctrl** as you release to copy or **Shift** to move without opening the menu. Shift-drops respect the move confirmation setting in **Configure Portiko → Behavior**. Dropping local files from a separate window or another application copies them.
 
 ## Rename in place
 

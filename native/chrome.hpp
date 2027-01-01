@@ -67,6 +67,23 @@ static QFrame *divider(bool vertical = false) {
     return line;
 }
 
+// Drag a small file icon off the pointer. Qt's default drag image covers the
+// entire destination row in Details, and can span the viewport for a selection.
+template <class View> struct FileView : View {
+    void startDrag(Qt::DropActions) override {
+        const QModelIndexList rows = this->selectionModel()->selectedRows();
+        if (rows.isEmpty())
+            return;
+        auto drag = new QDrag(this);
+        drag->setMimeData(this->model()->mimeData(rows));
+        drag->setPixmap(rows.first().data(Qt::DecorationRole).value<QIcon>().pixmap(32));
+        drag->setHotSpot({-10, -10});
+        // The receiving file manager handles the operation. Never let an item
+        // view remove source rows while the filesystem worker is still running.
+        drag->exec(Qt::CopyAction | Qt::MoveAction, Qt::CopyAction);
+    }
+};
+
 // The cell also contains the icon or thumbnail. Keep the editor and hit area
 // aligned with the caption even when the view scrolls or changes size.
 struct NameDelegate : QStyledItemDelegate {

@@ -106,8 +106,9 @@ struct Window : QWidget {
     QVariantMap pendingView;
     Files files;
     Filter sorted{files};
-    QTableView *list = new QTableView;
-    QListView *grid = new QListView;
+    QTableView *list = new FileView<QTableView>;
+    QListView *grid = new FileView<QListView>;
+    QRubberBand *dropTarget = nullptr;
     GridThumbnails *thumbnails = new GridThumbnails(grid, sorted);
     QWidget *zoomBar = new QWidget;
     QPushButton *zoomIn, *zoomOut, *zoomLabel;
@@ -263,6 +264,7 @@ struct Window : QWidget {
         grid->setWordWrap(false);
         setupGrid();
         setupRename();
+        connect(&sorted, &Filter::modelAboutToBeReset, this, [this] { clearDropTarget(); });
         for (auto *v : {(QAbstractItemView *)list, (QAbstractItemView *)grid}) {
             v->setSelectionMode(QAbstractItemView::ExtendedSelection);
             v->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -394,6 +396,7 @@ struct Window : QWidget {
 #include "sidebar.hpp"
 #include "split.hpp"
 #include "commands.hpp"
+#include "drops.hpp"
 #include "extension_actions.hpp"
 #include "menu_bar.hpp"
 #include "batch_rename.hpp"

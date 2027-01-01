@@ -144,23 +144,14 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
             return true;
         }
     }
-    if (ev->type() == QEvent::DragEnter || ev->type() == QEvent::DragMove || ev->type() == QEvent::Drop) {
-        auto d = static_cast<QDropEvent *>(ev);
-        if (!d->mimeData()->hasUrls())
-            return false;
-        d->setDropAction(Qt::CopyAction);
-        d->accept();
-        if (ev->type() == QEvent::Drop) {
-            auto idx = active()->indexAt(d->position().toPoint());
-            QString dest = path;
-            if (idx.isValid()) {
-                auto e = files.rows.at(sorted.mapToSource(idx).row());
-                if (e.kind == 1)
-                    dest = QDir(path).filePath(e.name.toString());
-            }
-            paste(d->mimeData(), dest, false);
+    if (obj == list->viewport() || obj == grid->viewport()) {
+        if (ev->type() == QEvent::DragLeave)
+            clearDropTarget();
+        if (ev->type() == QEvent::DragEnter || ev->type() == QEvent::DragMove || ev->type() == QEvent::Drop) {
+            auto drop = static_cast<QDropEvent *>(ev);
+            fileDrop(drop);
+            return true;
         }
-        return true;
     }
     if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid))
         return false;
@@ -197,7 +188,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         return true;
     }
     if (k->matches(QKeySequence::Paste)) {
-        paste(QApplication::clipboard()->mimeData(), path, true);
+        paste(QApplication::clipboard()->mimeData(), path);
         return true;
     }
     if (k->matches(QKeySequence::Undo)) {
@@ -394,17 +385,16 @@ void copy(bool cut) {
     QApplication::clipboard()->setMimeData(d);
     say(QString("%1 items on clipboard").arg(names.size()));
 }
-void paste(const QMimeData *d, QString dest, bool allowMove) {
-    if (!requireFolder())
-        return;
-    if (!d || !d->hasUrls())
-        return;
-    bool move = allowMove && d->data("application/x-kde-cutselection") == "1";
+static QStringList localFiles(const QMimeData *data) {
     QStringList names;
-    for (auto u : d->urls())
-        if (u.isLocalFile())
-            names << u.toLocalFile();
-    transferFiles(names, dest, move);
+    for (const auto &url : data->urls())
+        if (url.isLocalFile())
+            names << url.toLocalFile();
+    return names;
+}
+void paste(const QMimeData *data, QString dest) {
+    if (requireFolder() && data && data->hasUrls())
+        transferFiles(localFiles(data), dest, data->data("application/x-kde-cutselection") == "1");
 }
 void transferFiles(const QStringList &names, const QString &dest, bool move) {
     if (names.isEmpty())

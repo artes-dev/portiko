@@ -292,7 +292,7 @@ void fileContext(QMenu &m, const QStringList &names) {
 void pasteAction(QMenu &menu, QString target, QString title) {
     auto data = QApplication::clipboard()->mimeData();
     menu.addAction(title, this,
-                   [this, target] { paste(QApplication::clipboard()->mimeData(), target, true); })
+                   [this, target] { paste(QApplication::clipboard()->mimeData(), target); })
         ->setEnabled(!readOnlyLocation() && data && data->hasUrls());
 }
 void menu(QPoint point) {
