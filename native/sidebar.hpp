@@ -326,7 +326,7 @@ void sidebarMenu(QPoint global, Place item) {
         }
         menu.addSeparator();
         menu.addAction(icon("link"), "Copy Location", this, [=, this] { copyLocation({folder}); });
-        if (!Locations::isUrl(folder))
+        if (!Locations::isUrl(folder) || !KdePlaces::address(folder).isEmpty())
             target->pasteAction(menu, folder, "Paste into Folder");
         menu.addSeparator();
         if (!item.drive())

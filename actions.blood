@@ -5,6 +5,7 @@ priv struct Action {
     verb: str
     files: Vec<str> = []
     name: str = ""
+    portable: bool = false
 }
 
 priv fn run(path: str, argv: Vec<str>, timeout: u64) -> Result<str, str> needs { std.sys.Process } {
@@ -80,8 +81,12 @@ priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sy
         for source in a.files {
             let n = source.split("/")
             let dest = std.path.join(path, n[n.len() - 1])
-            let command: Vec<str> = if a.verb == "copy" { ["cp", "-anT", "--", source.clone(), dest] }
-                else { ["mv", "-nT", "--", source.clone(), dest] }
+            // SMB and KIO Fuse may accept all the bytes but reject archive
+            // mode's ownership or timestamp updates. Keep -nT in both modes.
+            let command: Vec<str> = if a.verb == "copy" {
+                let flags = if a.portable { "-RnT" } else { "-anT" }
+                ["cp", flags, "--", source.clone(), dest]
+            } else { ["mv", "-nT", "--", source.clone(), dest] }
             if run(path, command, 0) is .Err(reason) { return error(reason) }
             if a.verb == "move" && std.sys.Fs.exists(source)? { return error("Move skipped: $source") }
         }

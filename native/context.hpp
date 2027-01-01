@@ -259,6 +259,8 @@ void fileContext(QMenu &m, const QStringList &names) {
     m.addAction(icon("copy"), "Copy\tCtrl+C", this, [this] { copy(false); });
     if (folder)
         pasteAction(m, first, "Paste into folder");
+    else
+        pasteAction(m, pasteTarget(), "Paste Here\tCtrl+V");
     m.addAction(icon("link"), "Copy Location\tCtrl+Shift+C", this, [this, names] { copyLocation(names); });
     auto transfer = m.addMenu("Copy or move");
     for (bool move : {false, true}) {
@@ -287,9 +289,10 @@ void fileContext(QMenu &m, const QStringList &names) {
 }
 void pasteAction(QMenu &menu, QString target, QString title) {
     auto data = QApplication::clipboard()->mimeData();
-    menu.addAction(title, this,
+    menu.addAction(QIcon::fromTheme("edit-paste"), title, this,
                    [this, target] { paste(QApplication::clipboard()->mimeData(), target); })
-        ->setEnabled(!readOnlyLocation() && data && data->hasUrls());
+        ->setEnabled(!target.isEmpty() && (!readOnlyLocation() || Locations::isUrl(target)) &&
+                     data && data->hasUrls());
 }
 void menu(QPoint point) {
     QMenu m(this);
@@ -298,6 +301,8 @@ void menu(QPoint point) {
     if (readOnlyLocation()) {
         if (names.size() == 1)
             m.addAction("Open", this, [this] { open(active()->currentIndex()); });
+        if (!pasteTarget().isEmpty())
+            pasteAction(m, pasteTarget(), "Paste\tCtrl+V");
         m.addAction(icon("link"), "Copy Location", this, [this, names] { copyLocation(names); });
         m.addAction(icon("refresh"), "Refresh", this, [this] { load(true); });
         m.addAction(icon("pin"), pinned().contains(currentFolder()) ? "Unpin" : "Pin to Places", this,
@@ -312,7 +317,7 @@ void menu(QPoint point) {
         fileContext(m, names);
     if (background) {
         fillNewMenu(*m.addMenu(icon("plus"), "Create New"), ctx);
-        pasteAction(m, path, "Paste\tCtrl+V");
+        pasteAction(m, pasteTarget(), "Paste\tCtrl+V");
         if (background)
             m.addAction(icon("link"), "Copy Location\tCtrl+Shift+C", this, [this] { copyLocation({}); });
         m.addAction(icon("terminal"), "Open Terminal Here\tF4", this, [this] { terminal(); });

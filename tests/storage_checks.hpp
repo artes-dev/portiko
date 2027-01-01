@@ -174,7 +174,7 @@ static void testStorage(const QString &base) {
     Window w(url);
     w.show();
     auto ready = [&] {
-        expect(QTest::qWaitFor([&] { return !w.connecting && !w.scanner && !w.gitStatus; }, 3500),
+        expect(QTest::qWaitFor([&] { return !w.connecting && !w.scanner && !w.gitStatus && !w.mutation; }, 3500),
                "Remote navigation never finished");
     };
     ready();
@@ -187,7 +187,11 @@ static void testStorage(const QString &base) {
                  "2 3 0:2 / /mnt/a\\040b rw - fuse.sshfs sshfs rw\n"
                  "3 4 0:3 / /mnt/a\\040b/local rw - ext4 disk rw\n"
                  "4 5 0:4 / /mnt/cloud rw - fuse.rclone cloud rw\n"
-                 "5 6 0:5 / /mnt/share rw - cifs share rw\n");
+                 "5 6 0:5 / /mnt/share rw - cifs share rw\n"
+                 "6 1 0:6 / /run/kio rw - fuse.kio-fuse kio-fuse rw\n");
+    expect(mounts.lookup("/mnt/share").portableCopy && mounts.lookup("/run/kio/smb/host/C$").portableCopy &&
+               !mounts.lookup("/mnt/share2").portableCopy && !mounts.lookup("/mnt/cloud").portableCopy,
+           "Wrong destination metadata policy");
     expect(mounts.slow("/mnt/a b/images") && !mounts.slow("/mnt/a b/local") &&
                mounts.slow("/mnt/cloud") && mounts.slow("/mnt/share") && !mounts.slow("/mnt/share2"),
            "Wrong mount classification");
@@ -223,7 +227,8 @@ static void testStorage(const QString &base) {
            "Failed connection left an active folder");
     w.navigate("trash:/");
     ready();
-    expect(w.readOnlyLocation() && w.sorted.rowCount() == 3, "KDE Trash unavailable or writable");
+    expect(w.readOnlyLocation() && w.pasteTarget().isEmpty() && w.sorted.rowCount() == 3,
+           "KDE Trash unavailable or writable");
     w.perform("mkdir", {}, "unwanted");
     expect(!w.mutation && !QFileInfo::exists(base + "/unwanted"), "Trash accepted a write");
     w.navigate(base + "/subfolder");
@@ -256,10 +261,58 @@ static void testStorage(const QString &base) {
     expect(QTest::qWaitFor([&] { return shareButton("Drives", "Windows"); }, 2000) &&
                service.lastUrl == previousUrl,
            "Replaced KDE bookmark stopped updating or mounted eagerly");
+    QTemporaryDir downloads;
+    expect(downloads.isValid(), "Could not create Downloads fixture");
+    const QString first = "report #1%.txt", second = "report #2%.txt";
+    for (const auto &name : {first, second}) {
+        QFile source(downloads.filePath(name));
+        expect(source.open(QIODevice::WriteOnly) && source.write(name.toUtf8()) == name.size(),
+               "Could not create paste fixture");
+    }
+    auto copied = [&](const QString &name) {
+        QFile result(base + "/subfolder/" + name);
+        return result.open(QIODevice::ReadOnly) && result.readAll() == name.toUtf8() &&
+               QFile::exists(downloads.filePath(name));
+    };
+    w.navigate(downloads.path());
+    ready();
+    expect(w.selectNames({first}), "Cannot select copy fixture");
+    QTest::keyClick(w.active(), Qt::Key_C, Qt::ControlModifier);
+    auto row = shareButton("Drives", "Windows");
+    QTimer::singleShot(0, [] {
+        auto popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        expect(popup, "Missing Windows drive context menu");
+        for (auto action : popup->actions()) {
+            if (action->text() == "Paste into Folder") {
+                expect(action->isEnabled(), "Paste into Folder disabled on an SMB bookmark");
+                popup->close();
+                action->trigger();
+                return;
+            }
+        }
+        qFatal("Missing Paste into Folder on an SMB bookmark");
+    });
+    const auto point = row->rect().center();
+    QContextMenuEvent context(QContextMenuEvent::Mouse, point, row->mapToGlobal(point));
+    QApplication::sendEvent(row, &context);
+    ready();
+    expect(w.path == downloads.path() && copied(first), "Sidebar paste changed folders or lost the copy");
+    expect(w.selectNames({second}), "Cannot select second copy fixture");
+    QTest::keyClick(w.active(), Qt::Key_C, Qt::ControlModifier);
     shareButton("Drives", "Windows")->click();
     ready();
     expect(service.lastUrl == shareUrl && w.currentFolder() == shareUrl && w.path == base + "/subfolder",
            "Clicking a KDE network place did not open the SMB location via KIO");
+    QTest::keyClick(w.active(), Qt::Key_V, Qt::ControlModifier);
+    ready();
+    expect(copied(second) && w.selection() == QStringList{second}, "SMB Ctrl+V did not copy and reveal");
+    QMenu fileMenu;
+    w.fileContext(fileMenu, w.selection());
+    const auto entries = fileMenu.actions();
+    expect(std::any_of(entries.begin(), entries.end(), [](auto action) {
+        return action->text().startsWith("Paste Here") && action->isEnabled();
+    }), "Right-clicking a file hid Paste Here");
+    puts("Paste to a network sidebar entry and Ctrl+V in an open SMB folder passed");
     w.favorite();
     expect(shareButton("Pinned", "Windows"), "Pinning a KDE share lost its name");
     w.favorite();

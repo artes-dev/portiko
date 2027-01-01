@@ -10,8 +10,11 @@ inline bool network(const QByteArray &fs) {
     return fs == "fuse.rclone" || fs == "fuse.sshfs" || fs.startsWith("nfs") || fs == "cifs" ||
            fs == "smb3" || fs == "davfs" || fs == "fuse.davfs" || fs == "fuse.s3fs";
 }
+struct Traits {
+    bool slow = false, portableCopy = false;
+};
 struct Table {
-    QList<QPair<QString, bool>> roots;
+    QList<QPair<QString, Traits>> roots;
     void parse(const QByteArray &snapshot) {
         roots.clear();
         for (const auto &line : snapshot.split('\n')) {
@@ -20,35 +23,38 @@ struct Table {
             if (sep < 6 || sep + 2 >= fields.size())
                 continue;
             const auto &fs = fields[sep + 1];
-            roots.append({decode(fields[4]), network(fs) || fs.startsWith("fuse.") || fs == "fuse" ||
-                                                 fs == "autofs" || fs == "9p"});
+            const bool slow = network(fs) || fs.startsWith("fuse.") || fs == "fuse" ||
+                              fs == "autofs" || fs == "9p";
+            roots.append({decode(fields[4]), {slow, fs == "cifs" || fs == "smb3" || fs == "fuse.kio-fuse"}});
         }
     }
-    bool slow(const QString &path) const {
+    Traits lookup(const QString &path) const {
         qsizetype longest = 0;
-        bool result = false;
-        for (const auto &[root, remote] : roots) {
+        Traits result;
+        for (const auto &[root, traits] : roots) {
             if (root.size() >= longest && path.startsWith(root) &&
                 (root == "/" || path.size() == root.size() || path[root.size()] == '/')) {
-                result = remote;
+                result = traits;
                 longest = root.size();
             }
         }
         return result;
     }
+    bool slow(const QString &path) const { return lookup(path).slow; }
 };
 // Linux signals mount namespace changes on the open descriptor. Never probe
 // free space, resolve symlinks or contact a remote server to classify a path.
-inline bool slow(const QString &path) {
+inline Traits lookup(const QString &path) {
     static QFile file("/proc/self/mountinfo");
     static Table table;
     pollfd descriptor{file.handle(), POLLPRI, 0};
     if (!file.isOpen() || ::poll(&descriptor, 1, 0) != 0) {
         file.close();
         if (!file.open(QFile::ReadOnly))
-            return true;
+            return {.slow = true};
         table.parse(file.readAll());
     }
-    return table.slow(path);
+    return table.lookup(path);
 }
+inline bool slow(const QString &path) { return lookup(path).slow; }
 } // namespace Mounts

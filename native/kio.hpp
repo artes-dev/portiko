@@ -35,7 +35,7 @@ QString publicLocation(const QString &local) const {
 }
 
 // Some workers (notably archive URLs) cannot present their root through FUSE.
-// Their read-only listings have no filesystem path. Resolve type on activation
+// These listings have no filesystem path. Resolve type on activation
 // instead of starting one stat job per item in a network directory.
 static QString kioClient() {
     for (auto name : {"kioclient", "kioclient6", "kioclient5"}) {
@@ -44,6 +44,45 @@ static QString kioClient() {
             return exe;
     }
     return {};
+}
+void transferToShare(QStringList names, QString dest, bool move) {
+    if (mutation)
+        return say("Wait for the current file operation to finish");
+    dest = KdePlaces::address(dest);
+    if (dest.isEmpty())
+        return say("This location is read-only");
+    const QString verb = move ? "move" : "copy";
+    if (!path.isEmpty() && dest == remote)
+        return runOperation(verb, names, {}, path);
+
+    // Resolve the clicked bookmark without navigating. The clipboard and
+    // active tab can both change while KIO is connecting.
+    mutation = true;
+    say("Connecting…");
+    Locations::mount(this, dest, [=, this](QString mounted, QString error, bool unavailable) {
+        if (!mounted.isEmpty())
+            return runOperation(verb, names, {}, mounted);
+        auto failed = [this](QString message) {
+            mutation = false;
+            say("Transfer failed");
+            problem(message);
+        };
+        const auto client = kioClient();
+        if (!unavailable || client.isEmpty())
+            return failed(error);
+        QStringList args{"--noninteractive", verb};
+        for (const auto &source : names)
+            args << QUrl::fromLocalFile(source).toString(QUrl::FullyEncoded);
+        args << (dest.endsWith('/') ? dest : dest + '/');
+        say(move ? "Moving…" : "Copying…");
+        job(
+            args, {},
+            [=, this](QByteArray) {
+                mutation = false;
+                transferDone(names, dest, move);
+            },
+            failed, client);
+    });
 }
 bool virtualArchive() const {
     const auto scheme = QUrl(remote).scheme();
@@ -71,8 +110,10 @@ void listVirtual(int scroll) {
             folderCache().rememberPreview(key, sorted);
             search.clear();
             refilter(filter->text());
-            active()->verticalScrollBar()->setValue(scroll);
-            say("KIO · Read-only browsing");
+            if (selectedAfter.isEmpty() || !selectNames(selectedAfter, true))
+                active()->verticalScrollBar()->setValue(scroll);
+            selectedAfter.clear();
+            say(pasteTarget().isEmpty() ? "KIO · Read-only browsing" : "KIO · Network folder");
         },
         [this, key](QString error) {
             scanner = nullptr;

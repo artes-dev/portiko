@@ -217,7 +217,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         return true;
     }
     if (k->matches(QKeySequence::Paste)) {
-        paste(QApplication::clipboard()->mimeData(), path);
+        paste(QApplication::clipboard()->mimeData(), pasteTarget());
         return true;
     }
     if (k->matches(QKeySequence::Undo)) {
@@ -263,17 +263,25 @@ void fillNewMenu(QMenu &m, const ExtensionContext &ctx) {
 }
 void perform(QString verb, QStringList names, QString name = {}, QString dest = {}) {
     if (mutation)
-        return;
+        return say("Wait for the current file operation to finish");
     if (!requireFolder())
         return;
     if (dest.isEmpty())
         dest = path;
+    runOperation(verb, names, name, dest);
+}
+void runOperation(QString verb, QStringList names, QString name, QString dest) {
     mutation = true;
-    say("Working…");
+    const bool transfer = verb == "copy" || verb == "move";
+    const bool portable = verb == "copy" && Mounts::lookup(dest).portableCopy;
+    say(transfer ? (verb == "move" ? "Moving…" : "Copying…") : "Working…");
     job(
-        {"--op", dest}, json({{"verb", verb}, {"files", array(names)}, {"name", name}}),
+        {"--op", dest},
+        json({{"verb", verb}, {"files", array(names)}, {"name", name}, {"portable", portable}}),
         [=, this](auto) {
             mutation = false;
+            if (transfer)
+                return transferDone(names, dest, verb == "move");
             if (path == dest && !name.isEmpty())
                 selectedAfter = {name};
             load(true);
@@ -284,6 +292,25 @@ void perform(QString verb, QStringList names, QString name = {}, QString dest = 
             load(true);
             problem(msg);
         });
+}
+void transferDone(const QStringList &names, const QString &dest, bool move) {
+    QStringList added;
+    for (const auto &name : names)
+        added << QFileInfo(name).fileName();
+    auto host = owner ? owner : this;
+    for (auto pane : {host, host->other}) {
+        if (!pane)
+            continue;
+        if (pane->path == dest || (Locations::isUrl(dest) && KdePlaces::address(pane->remote) == dest)) {
+            if (pane->search.isEmpty())
+                pane->selectedAfter = added;
+            pane->load(true);
+        } else if (move && !pane->path.isEmpty()) {
+            pane->load(true);
+        }
+    }
+    say((move ? QString("Moved %1") : QString("Copied %1"))
+            .arg(added.size() == 1 ? added.first() : QString("%1 items").arg(added.size())));
 }
 QModelIndex nameAtPress(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton || event->modifiers() != Qt::NoModifier || !search.isEmpty() ||
@@ -416,14 +443,27 @@ void copy(bool cut) {
 }
 static QStringList localFiles(const QMimeData *data) {
     QStringList names;
-    for (const auto &url : data->urls())
-        if (url.isLocalFile())
-            names << url.toLocalFile();
+    for (const auto &url : data->urls()) {
+        if (!url.isLocalFile() || !QDir::isAbsolutePath(url.toLocalFile()))
+            return {};
+        names << url.toLocalFile();
+    }
     return names;
 }
+QString pasteTarget() const {
+    // KIO can still accept a transfer while a share connects or when only
+    // kioclient is installed. Trash and virtual archives remain read-only.
+    return readOnlyLocation() ? KdePlaces::address(remote) : path;
+}
 void paste(const QMimeData *data, QString dest) {
-    if (requireFolder() && data && data->hasUrls())
-        transferFiles(localFiles(data), dest, data->data("application/x-kde-cutselection") == "1");
+    if (dest.isEmpty())
+        return say("This location is read-only");
+    if (!data || !data->hasUrls())
+        return say("Copy files or folders first");
+    const auto names = localFiles(data);
+    if (names.isEmpty())
+        return say("Paste requires files with local or mounted paths");
+    transferFiles(names, dest, data->data("application/x-kde-cutselection") == "1");
 }
 void transferFiles(const QStringList &names, const QString &dest, bool move) {
     if (names.isEmpty())
@@ -434,6 +474,8 @@ void transferFiles(const QStringList &names, const QString &dest, bool move) {
             QString("<p>Move %1 selected item(s) to %2?</p>").arg(names.size()).arg(dest.toHtmlEscaped()),
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
         return;
+    if (Locations::isUrl(dest))
+        return transferToShare(names, dest, move);
     perform(move ? "move" : "copy", names, {}, dest);
 }
 void switchBranch() {

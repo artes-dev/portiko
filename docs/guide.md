@@ -19,7 +19,7 @@
 | Ctrl+D / Ctrl+H | Pin this path or show hidden files |
 | Space or F11 | Inspect metadata, text or a supported image |
 | Ctrl+Shift+N / F2 / Delete | Create a folder, rename one item or send selected items to Trash |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut or paste local files. |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy, cut or paste files. |
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+Shift+E | Manage extensions or run an action |
 | Ctrl+M | Show or hide the menu bar |
@@ -141,6 +141,10 @@ Portiko supports KIO, drive mounting and remote Trash. See [optional desktop ser
 
 Portiko reads KDE Places locally and connects when you open a bookmark. It strips embedded passwords from bookmark addresses and lets KDE handle sign-in. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
 
+To copy from Downloads to a Windows share, select files or folders and press **Ctrl+C**. Right-click the share under **Drives** and choose **Paste into Folder** to stay in Downloads. You can also open the share and press **Ctrl+V** or right-click empty space and choose **Paste**. Right-clicking a file offers **Paste Here**, which targets the folder containing that file.
+
+Portiko highlights the copied items in the open destination. Copies to SMB mounts and KIO Fuse use the destination’s rules for permissions and timestamps. A name conflict stops the copy without replacing the existing item.
+
 For a mounted share, Portiko requests a small first batch before fetching more metadata in parallel. When you return within 30 seconds, you may see the previous results with **Refreshing…** while Portiko reads the share again. Portiko always checks the server on a revisit, subject to the mount's own caching. Press **F5** for a fresh listing if a change on another computer hasn't appeared. On mounted paths the automatic Git check waits for the listing to finish.
 
 Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
@@ -158,7 +162,7 @@ Let KDE prompt for credentials. Portiko rejects passwords embedded in URLs. Book
 
 KIO Fuse exposes a filesystem path to Portiko's file tools and [extension actions](../EXTENSIONS.md#discovery-and-protocol-v1). Available operations depend on the server and the installed KIO worker. Portiko skips Git probing for KIO URLs.
 
-If the status bar says **KIO · Read-only browsing**, Portiko is listing items through `kioclient`. This is expected for virtual folders such as ZIP and TAR archives. You can enter folders and open files. If you expected to edit a network folder, check that [KIO Fuse and the protocol worker](../INSTALL.md#optional-desktop-services) are installed, then press **F5** to reconnect.
+Without KIO Fuse, Portiko can use `kioclient` to browse a network folder and paste files into it. The status bar shows **KIO · Network folder**. For full editing support, install [KIO Fuse and the protocol worker](../INSTALL.md#optional-desktop-services), then press **F5** to reconnect. Virtual folders such as ZIP and TAR archives still show **KIO · Read-only browsing**.
 
 ### Mount a drive
 

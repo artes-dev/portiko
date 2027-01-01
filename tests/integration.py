@@ -128,6 +128,23 @@ class WorkerTest(unittest.TestCase):
         self.assertFalse((self.path / "F").exists())
         self.assertTrue((self.base / "data/Trash/files/F").exists())
 
+    def test_copy_metadata_and_conflicts(self):
+        source = self.base / "Downloads"
+        source.mkdir()
+        original = source / "report #1%.txt"
+        original.write_bytes(b"payload")
+        os.utime(original, (1, 1))
+        self.execute("op", dict(verb="copy", files=[str(original)]))
+        self.assertEqual((self.path / original.name).stat().st_mtime, 1)
+        request = dict(verb="copy", files=[str(source)], portable=True)
+        self.execute("op", request)
+        copied = self.path / source.name / original.name
+        self.assertEqual(copied.read_bytes(), b"payload")
+        self.assertNotEqual(copied.stat().st_mtime, 1)
+        original.write_bytes(b"changed")
+        self.execute("op", request, fail=True)
+        self.assertEqual(copied.read_bytes(), b"payload")
+
     def test_scan(self):
         (self.path / "folder").mkdir()
         (self.path / "folder" / "target").touch()

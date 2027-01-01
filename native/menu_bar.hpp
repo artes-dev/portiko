@@ -90,7 +90,7 @@ void populateMenuBar(QMenu &m, const QString &location) {
         m.addAction(icon("copy"), "Copy\tCtrl+C", this, [this] {
              copy(false);
          })->setEnabled(!names.isEmpty());
-        pasteAction(m, path, "Paste\tCtrl+V");
+        pasteAction(m, pasteTarget(), "Paste\tCtrl+V");
         m.addAction(icon("link"), "Copy Location\tCtrl+Shift+C", this,
                     [this, names] { copyLocation(names); });
         m.addSeparator();
