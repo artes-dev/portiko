@@ -241,7 +241,7 @@ class Desktop:
         capture(win, OUT / f"{app}-{task}-timeout.png")
         raise RuntimeError(f"{key} failed to match. Inspect {OUT}.")
 
-    def session(self, app, folder, tasks, warm):
+    def session(self, app, folder, tasks, warm, memory=False):
         configure()
         xtest.fake_input(self.d, X.MotionNotify, x=1420, y=910)
         self.d.sync()
@@ -252,12 +252,23 @@ class Desktop:
         results = {}
         try:
             win = self.window(app, proc, start)
+            if memory and warm and folder == "Huge":
+                time.sleep(5)  # allow a full 100,000-file reference listing
             for i, task in enumerate(tasks):
                 before = None
                 if i:
                     before = pixels(win, filename_region(app))
                     start = self.trigger(app, task)
                 results[task] = self.observe(app, task, win, start, warm, before)
+                if memory and not warm:
+                    from memory import sample
+                    usage = sample(proc.pid)
+                    names, count = PROBES[app]
+                    rows, status = self.refs[app, task]
+                    if (not matches_rows(pixels(win, filename_region(app)), rows, names[2])
+                            or pixels(win, count) != status):
+                        raise RuntimeError(f"Unstable listing during memory sample for {app} {task}")
+                    return usage
                 if not i:
                     win.set_input_focus(X.RevertToParent, X.CurrentTime)
                     self.d.sync()
@@ -300,12 +311,44 @@ def immediate_filter(runs):
     print(f"Wrote {runs} pairs to {OUT / 'immediate.csv'}")
 
 
+def memory_pairs(host):
+    """Measure settled window processes in separate runs from the latency study."""
+    folders = {"Small": host["small"], "Large": host["large"], "Huge": 100000}
+    huge = HOME / "Huge"
+    huge.mkdir()
+    order = list(range(folders["Huge"]))
+    random.Random(42).shuffle(order)
+    for i in order:
+        (huge / f"document-{i:05}.txt").write_bytes(b"0" * 1024)
+    desktop = Desktop()
+
+    def measure(app, folder, warm):
+        return desktop.session(app, folder, ["memory_" + folder], warm, memory=True)
+
+    for app in APPS:
+        for folder in folders:
+            measure(app, folder, True)
+        if len({desktop.refs[app, "memory_" + name][1] for name in folders}) != len(folders):
+            raise RuntimeError(f"{app} did not display distinct counts")
+    samples = []
+    for n in range(1, host["runs"] + 1):
+        for folder, count in folders.items():
+            for position, app in enumerate(list(APPS)[::1 if n % 2 else -1], 1):
+                pss, uss, rss = measure(app, folder, False)
+                print(n, app, count, pss, uss, rss)
+                samples.append(dict(round=n, order=position, app=app, count=count,
+                                    pss_kib=pss, uss_kib=uss, rss_kib=rss))
+    (OUT / "memory.json").write_text(json.dumps(dict(environment=host, samples=samples), indent=2) + "\n")
+
+
 def main():
     global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("small", type=int, nargs="?", default=100)
     parser.add_argument("large", type=int, nargs="?", default=10000)
     parser.add_argument("--runs", type=int, default=12)
+    parser.add_argument("--memory", action="store_true",
+                        help="Compare settled main-process memory at three folder sizes")
     parser.add_argument(
         "--immediate-filter",
         action="store_true",
@@ -317,6 +360,8 @@ def main():
         help="Compare with a built Portiko checkout in place of Dolphin",
     )
     args = parser.parse_args()
+    if args.memory and (args.baseline or args.immediate_filter or args.large >= 100000):
+        parser.error("--memory needs two different applications and a large folder below 100,000 files")
     if args.immediate_filter and not args.baseline:
         parser.error("--immediate-filter needs two Portiko builds")
     if args.baseline:
@@ -336,6 +381,9 @@ def main():
         parser.error("Need 10 <= small < large, large >= 1000 and runs >= 1")
     host = metadata(args)
     create_fixture(args.small, args.large)
+    if args.memory:
+        memory_pairs(host)
+        return
     if args.immediate_filter:
         OUT = OUT / "immediate"
         OUT.mkdir(exist_ok=True)

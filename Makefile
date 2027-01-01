@@ -40,6 +40,7 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	blood test
 	cd plugins/markdown && blood check && blood lint && blood test
 	python3 scripts/benchmark_report.py --check docs/benchmarks
+	python3 scripts/benchmark_report.py --check docs/benchmarks/dolphin-0.1.0
 	python3 scripts/benchmark_report.py --check --min-reduction 10 docs/benchmarks/comparison
 	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde
 	python3 scripts/benchmark_kde_report.py --check docs/benchmarks/kde/followup

@@ -2,7 +2,7 @@
 
 [Paired results](results.md) · [Raw measurements](runs.json) · [Widget probe](../../../tests/workflow_benchmark.cpp)
 
-This study compares the merged standard KDE build (`84950dd`) with the same renderer after the folder, thumbnail, search and network changes (`4bd6bc5`). Both builds use the Blood launcher and scan worker, Qt Widgets and the raster grid. The earlier [Dolphin comparison](../results.md) is a separate study.
+This study compares the merged standard KDE build (`84950dd`) with the same renderer after the folder, thumbnail, search and network changes (`4bd6bc5`). Both builds use the Blood launcher and scan worker, Qt Widgets and the raster grid. The earlier [Dolphin comparison](../dolphin-0.1.0/results.md) is a separate study.
 
 ## How to reproduce it
 

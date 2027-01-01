@@ -1,0 +1,345 @@
+{
+  "environment": {
+    "date": "2027-01-01",
+    "commit": "b49fbc46ac29b3b64f48536b63b76eb79c61ed70",
+    "portiko": "Portiko 0.3.0",
+    "dolphin": "dolphin 26.12.0",
+    "qt": "6.12.1",
+    "os": "CachyOS",
+    "kernel": "7.4.0-6-cachyos",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gib": 125,
+    "filesystem": "btrfs",
+    "runs": 6,
+    "small": 100,
+    "large": 10000,
+    "hidden": 200,
+    "matches": 100
+  },
+  "samples": [
+    {
+      "round": 1,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25597,
+      "uss_kib": 14236,
+      "rss_kib": 76264
+    },
+    {
+      "round": 1,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 54984,
+      "uss_kib": 38304,
+      "rss_kib": 118820
+    },
+    {
+      "round": 1,
+      "order": 1,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 25979,
+      "uss_kib": 14564,
+      "rss_kib": 76680
+    },
+    {
+      "round": 1,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73682,
+      "uss_kib": 56984,
+      "rss_kib": 137436
+    },
+    {
+      "round": 1,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26607,
+      "uss_kib": 15280,
+      "rss_kib": 77256
+    },
+    {
+      "round": 1,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 185712,
+      "uss_kib": 168984,
+      "rss_kib": 249464
+    },
+    {
+      "round": 2,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 55097,
+      "uss_kib": 38388,
+      "rss_kib": 118940
+    },
+    {
+      "round": 2,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25630,
+      "uss_kib": 14164,
+      "rss_kib": 76540
+    },
+    {
+      "round": 2,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73442,
+      "uss_kib": 56808,
+      "rss_kib": 136936
+    },
+    {
+      "round": 2,
+      "order": 2,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 25941,
+      "uss_kib": 14552,
+      "rss_kib": 76732
+    },
+    {
+      "round": 2,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 183844,
+      "uss_kib": 167224,
+      "rss_kib": 247520
+    },
+    {
+      "round": 2,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26572,
+      "uss_kib": 15240,
+      "rss_kib": 77104
+    },
+    {
+      "round": 3,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25391,
+      "uss_kib": 14000,
+      "rss_kib": 76192
+    },
+    {
+      "round": 3,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 55045,
+      "uss_kib": 38380,
+      "rss_kib": 118804
+    },
+    {
+      "round": 3,
+      "order": 1,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 26046,
+      "uss_kib": 14632,
+      "rss_kib": 76744
+    },
+    {
+      "round": 3,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73376,
+      "uss_kib": 56692,
+      "rss_kib": 137164
+    },
+    {
+      "round": 3,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26480,
+      "uss_kib": 15064,
+      "rss_kib": 77388
+    },
+    {
+      "round": 3,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 185462,
+      "uss_kib": 168924,
+      "rss_kib": 249104
+    },
+    {
+      "round": 4,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 54926,
+      "uss_kib": 38308,
+      "rss_kib": 118732
+    },
+    {
+      "round": 4,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25557,
+      "uss_kib": 14176,
+      "rss_kib": 76380
+    },
+    {
+      "round": 4,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73507,
+      "uss_kib": 56804,
+      "rss_kib": 137352
+    },
+    {
+      "round": 4,
+      "order": 2,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 26028,
+      "uss_kib": 14676,
+      "rss_kib": 76488
+    },
+    {
+      "round": 4,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 185582,
+      "uss_kib": 168876,
+      "rss_kib": 249324
+    },
+    {
+      "round": 4,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26520,
+      "uss_kib": 15020,
+      "rss_kib": 77532
+    },
+    {
+      "round": 5,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25473,
+      "uss_kib": 14040,
+      "rss_kib": 76252
+    },
+    {
+      "round": 5,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 54767,
+      "uss_kib": 38128,
+      "rss_kib": 118392
+    },
+    {
+      "round": 5,
+      "order": 1,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 26085,
+      "uss_kib": 14524,
+      "rss_kib": 77364
+    },
+    {
+      "round": 5,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73203,
+      "uss_kib": 56572,
+      "rss_kib": 136764
+    },
+    {
+      "round": 5,
+      "order": 1,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26576,
+      "uss_kib": 15088,
+      "rss_kib": 77708
+    },
+    {
+      "round": 5,
+      "order": 2,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 185807,
+      "uss_kib": 169204,
+      "rss_kib": 249492
+    },
+    {
+      "round": 6,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100,
+      "pss_kib": 54954,
+      "uss_kib": 38340,
+      "rss_kib": 118504
+    },
+    {
+      "round": 6,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100,
+      "pss_kib": 25577,
+      "uss_kib": 14236,
+      "rss_kib": 76236
+    },
+    {
+      "round": 6,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 10000,
+      "pss_kib": 73670,
+      "uss_kib": 56968,
+      "rss_kib": 137352
+    },
+    {
+      "round": 6,
+      "order": 2,
+      "app": "Portiko",
+      "count": 10000,
+      "pss_kib": 25867,
+      "uss_kib": 14472,
+      "rss_kib": 76684
+    },
+    {
+      "round": 6,
+      "order": 1,
+      "app": "Dolphin",
+      "count": 100000,
+      "pss_kib": 185421,
+      "uss_kib": 168720,
+      "rss_kib": 249168
+    },
+    {
+      "round": 6,
+      "order": 2,
+      "app": "Portiko",
+      "count": 100000,
+      "pss_kib": 26599,
+      "uss_kib": 15112,
+      "rss_kib": 77592
+    }
+  ]
+}

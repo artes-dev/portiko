@@ -14,7 +14,8 @@ cd "$work/release"
 # The README should render from an extracted archive without a source checkout.
 for doc in LICENSE README.md INSTALL.md EXTENSIONS.md docs/guide.md \
            notices/blood/{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} \
-           docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json} \
+           docs/benchmarks/{desktop.svg,results.md,samples.csv,environment.json,memory.json} \
+           docs/benchmarks/workflows/{README.md,results.md,runs.json} \
            docs/benchmarks/comparison/{results.md,samples.csv,environment.json}; do
     test -s "$doc"
 done

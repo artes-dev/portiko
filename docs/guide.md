@@ -103,7 +103,7 @@ Use **Word wrap** below the text preview to fit long lines to the inspector widt
 
 ### GPU acceleration
 
-In source builds after 0.2.1, open **Configure Portiko → Inspector → GPU acceleration**. Changing this setting reloads the active preview. The Inspector shows **Hardware decoder** when libmpv reports one.
+Open **Configure Portiko → Inspector → GPU acceleration**. Changing this setting reloads the active preview. The Inspector shows **Hardware decoder** when libmpv reports one.
 
 | Mode | What changes |
 | --- | --- |
@@ -286,18 +286,18 @@ The [workflow comparison](benchmarks/workflows/README.md) covers fresh launches,
 
 ### What the chart measures
 
-The README reports the median time until the requested filenames appear in a running desktop window. The clock starts just before process creation for launches, or just before sending the final key or mouse click for other tasks. Each app gets one untimed pass through each sequence, then 12 measured passes. Portiko goes first in odd rounds and Dolphin in even rounds. Every measured round is included.
+The README reports the median time until the requested filenames appear in a running desktop window. The clock starts just before process creation for launches, or just before sending the final key or mouse click for other tasks. Each app gets one untimed pass through each sequence, then 20 measured passes. Portiko goes first in odd rounds and Dolphin in even rounds. Every measured round is included.
 
-The recorded run compared Portiko 0.1.0 and Dolphin 26.12.0 on CachyOS with an AMD Ryzen AI Max+ 395, Btrfs and Qt 6.12.1. Both apps ran in **1280 × 800 details view**, sorted by name with previews off, on the same 96 DPI Xvfb display. Each used its own row layout, sorting implementation and sidebar. Dolphin used its full-width status bar.
+The recorded run compared Portiko 0.3.0 and Dolphin 26.12.0 on CachyOS with an AMD Ryzen AI Max+ 395, Btrfs and Qt 6.12.1. Both apps ran in **1280 × 800 details view**, sorted by name with previews off, on the same 96 DPI Xvfb display. Each used its own row layout, sorting implementation and sidebar. Dolphin used its full-width status bar.
 
 The test uses an isolated home directory, XDG settings and D-Bus session. It excludes the Plasma compositor and monitor latency. The isolated session logged unavailable PipeWire and systemd user services. A full Plasma session may behave differently.
 
-The test captures a settled reference window for each step. It polls for an exact pixel match over roughly four filenames, normally rows 2 through 5, with a 1 ms sleep between attempts. Dolphin sometimes leaves a 15 px gap above its header. Two incomplete runs stopped on that layout change. In the published run, the harness looked for the same filename pixels within 18 px vertically in Dolphin, less than one row. It kept the count and Portiko probes fixed. The CSV records two elapsed times for each task.
+The test captures a settled reference window for each step. It polls for an exact pixel match over roughly four filenames, normally rows 2 through 5, with a 1 ms sleep between attempts. Dolphin sometimes leaves a 15 px gap above its header. The harness looked for the same filename pixels within 18 px vertically in Dolphin, less than one row. It kept the count and Portiko probes fixed. The CSV records two elapsed times for each task.
 
 - **`names_ms`** is the first match with the reference filenames. This is the chart metric. It measures what you can see and does not require every off-screen item to finish loading.
 - **`ready_ms`** is the first poll where both the filenames and the final item count match. An app can update its status bar later than the list. Reversing the sort keeps the count unchanged.
 
-The chart calculates time saved as the difference between the two medians divided by the slower median. The [tables](benchmarks/results.md) also show the middle 50% of measurements and how often Portiko finished first in paired rounds. Sub-millisecond differences are below the intended precision of this test.
+The chart calculates time saved from unrounded medians. For each task the percentage is 100 × (Dolphin − Portiko) / Dolphin. The [tables](benchmarks/results.md) also show the middle 50% of measurements and how often Portiko finished first in paired rounds. Sub-millisecond differences are below the intended precision of this test.
 
 ### Workload
 
@@ -310,18 +310,31 @@ Each round uses two fresh processes per app.
 
 This is a local, warm-cache comparison on one CachyOS machine. It doesn't measure cold disk reads, file transfers, recursive search, network mounts, thumbnail generation or performance under Wayland. Results can change with hardware, desktop services, fonts and application versions.
 
+### Memory with the folder open
+
+The [memory table](benchmarks/results.md#memory-after-opening-a-folder) uses separate launches so reading memory cannot affect latency. Six paired rounds use the same small and large folders as the timing test, plus a third folder of 100,000 visible 1 KiB files with equal-length names. Each app goes first in three rounds. Portiko and Dolphin each run alone in the test display, with one untimed calibration per folder size.
+
+For each fresh process, the harness waits until the reference filenames and item count are visible, waits one second, checks for remaining child processes and reads `/proc/PID/smaps_rollup`. It rechecks the displayed rows and count before accepting the sample. The results cover the main window process, excluding desktop services and temporary scan workers. They describe settled usage. Peak usage during scanning can be higher.
+
+- **Proportional memory (PSS)** apportions shared pages among the processes using them.
+- **Private memory (USS)** adds the process's private clean and dirty pages.
+- **Resident memory (RSS)** counts shared pages in full. Other running applications and loaded libraries can affect all three figures.
+
+[Raw memory samples](benchmarks/memory.json) · [Earlier Portiko 0.1.0 and Dolphin timings](benchmarks/dolphin-0.1.0/results.md)
+
 ### Reproduce the comparison
 
 From a source checkout, install the [build dependencies](../INSTALL.md#requirements-and-storage), Blood, Dolphin, the Breeze Light color scheme, Xvfb, xauth, xdotool, `dbus-run-session`, `findmnt`, Python 3.10+, Python Xlib and Pillow. Choose a writable directory on the filesystem you want to measure.
 
 ```sh
-BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000 --runs 12
+BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000 --runs 20
+BF_BENCH_DIR="$HOME/.cache" scripts/benchmark.sh 100 10000 --runs 6 --memory
 python3 scripts/benchmark_report.py build/benchmark
 ```
 
 Review the PNG references in `build/benchmark/` before interpreting the results. They can show local mount names. Check that each action produced the expected files, count and view. If fonts or application layouts differ, adjust `PROBES` and the name header coordinates in `scripts/benchmark.py`. A timeout stops the run and saves a diagnostic screenshot.
 
-The report generator validates the paired observations and writes `desktop.svg` and `results.md` next to the CSV and environment metadata. To rebuild the published chart from the recorded data alone, run `python3 scripts/benchmark_report.py docs/benchmarks`.
+The report generator validates the paired observations, includes memory results if `memory.json` is present and writes `desktop.svg` and `results.md` next to the CSV and environment metadata. To rebuild the published chart from the recorded data alone, run `python3 scripts/benchmark_report.py docs/benchmarks`.
 
 ### Compare two Portiko builds
 

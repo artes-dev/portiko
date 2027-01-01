@@ -65,6 +65,52 @@ def reduction(new, old, col):
     return 100 * (1 - median(x[col] for x in new) / median(x[col] for x in old))
 
 
+def memory_table(path, env):
+    data = json.loads(path.read_text())
+    host = data["environment"]
+    for key in ("portiko", "dolphin", "commit", "qt", "cpu", "filesystem", "small", "large"):
+        if env[key] != host[key]:
+            raise ValueError(f"Different test configurations for {key}")
+    runs = host["runs"]
+    apps = ("Portiko", "Dolphin")
+    sizes = (host["small"], host["large"], 100000)
+    metrics = (("pss_kib", "Proportional"), ("uss_kib", "Private"), ("rss_kib", "Resident"))
+    samples = {}
+    for row in data["samples"]:
+        n, app, count = row["round"], row["app"], row["count"]
+        key = n, app, count
+        if key in samples or not 1 <= n <= runs or app not in apps or count not in sizes:
+            raise ValueError(f"Unexpected memory sample {key}")
+        if row["order"] != (1 if (n % 2 == 1) == (app == "Portiko") else 2):
+            raise ValueError(f"Unpaired memory sample {key}")
+        if not 0 < row["uss_kib"] <= row["pss_kib"] <= row["rss_kib"]:
+            raise ValueError(f"Invalid memory sample {key}")
+        samples[key] = row
+    if runs < 2 or len(samples) != len(apps) * len(sizes) * runs:
+        raise ValueError("Missing memory samples")
+
+    lines = [
+        "## Memory after opening a folder",
+        "",
+        f"Median MiB across {runs} separate paired launches per folder size. "
+        "Proportional memory (PSS) divides shared pages among processes. Private memory (USS) "
+        "counts pages exclusive to the process. Resident memory (RSS) counts shared pages in full. "
+        "Each measurement covers the main window process one second after filenames and the item count appeared.",
+        "",
+        "| Visible files | Metric | Portiko (MiB) | Dolphin (MiB) | Reduction | Portiko wins |",
+        "| ---: | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for count in sizes:
+        for metric, label in metrics:
+            a, b = [[samples[i, app, count][metric] for i in range(1, runs + 1)] for app in apps]
+            x, y = median(a), median(b)
+            wins = sum(p < d for p, d in zip(a, b))
+            lines.append(f"| {count:,} | {label} | {x/1024:.2f} | {y/1024:.2f} | "
+                         f"{100*(1-x/y):.1f}% | {wins}/{runs} |")
+    lines += ["", "[Raw memory samples](memory.json)", ""]
+    return "\n".join(lines)
+
+
 def tables(env, groups):
     def summary(values):
         q1, _, q3 = quantiles(values, n=4, method="inclusive")
@@ -96,21 +142,25 @@ def tables(env, groups):
             "Each percentage is the reduction in median latency relative to the previous build, calculated before rounding. The builds took turns going first on the same files. The two milestones are measured within each run.",
             "",
         ]
+    else:
+        lines += [
+            "Time saved is the reduction in median latency relative to Dolphin, calculated before rounding. "
+            "Dolphin can update its status bar after its filenames appear. Both milestones use the same trials.",
+            "",
+        ]
     for col, title in enumerate(
         ["Filenames visible", "Filenames and item count visible"]
     ):
         lines += [
             f"## {title}",
             "",
-            f"| Task | Portiko (ms) | {other} (ms) |"
-            + (" Reduction |" if comparison else "")
-            + " Portiko wins |",
-            "| --- | ---: | ---: | ---: |" + (" ---: |" if comparison else ""),
+            f"| Task | Portiko (ms) | {other} (ms) | Reduction | Portiko wins |",
+            "| --- | ---: | ---: | ---: | ---: |",
         ]
         for task, (a, b) in groups.items():
             p, d = [x[col] for x in a], [x[col] for x in b]
             wins = sum(x < y for x, y in zip(p, d))
-            saved = f" {reduction(a, b, col):.1f}% |" if comparison else ""
+            saved = f" {reduction(a, b, col):.1f}% |"
             lines.append(
                 f"| {task} | {summary(p)} | {summary(d)} |{saved} {wins}/{env['runs']} |"
             )
@@ -163,13 +213,13 @@ def chart(env, groups):
     label(
         width - 30,
         48,
-        env["os"] + "   /   " + env["filesystem"].capitalize(),
+        env["portiko"] + "   /   " + env["dolphin"].capitalize(),
         17,
         muted,
         400,
         "end",
     )
-    label(width - 30, 80, "Details view   ·   Warm cache", 17, muted, 400, "end")
+    label(width - 30, 80, env["os"] + "   ·   Details view   ·   Warm cache", 17, muted, 400, "end")
     rule(30, 100, width - 30, 100, "#444654")
     label(31, 133, "Task", 17, muted, 700)
     for i in range(5):
@@ -198,16 +248,12 @@ def chart(env, groups):
                 700 if best == k else 400,
                 "end",
             )
-        saved = 100 * (1 - min(values) / max(values))
+        saved = 100 * (1 - values[0] / values[1])
         label(
             1047,
             y + 6,
-            (
-                ("Portiko" if best == 0 else "Dolphin") + f"  {saved:.0f}%"
-                if saved >= 0.5
-                else "≈ tie"
-            ),
-            16,
+            f"{saved:.1f}%",
+            18,
             colors[best],
             700,
             "end",
@@ -216,7 +262,7 @@ def chart(env, groups):
     label(
         31,
         height - 22,
-        "Time saved compares the faster median with the slower one for each task.",
+        "Time saved uses Dolphin as the baseline and is calculated before rounding.",
         16,
         muted,
     )
@@ -253,6 +299,9 @@ def main():
     for name, render in outputs:
         path = args.directory / name
         content = render(env, groups)
+        memory = args.directory / "memory.json"
+        if name == "results.md" and memory.exists() and "dolphin" in env:
+            content += "\n" + memory_table(memory, env)
         if args.check:
             if path.read_text() != content:
                 parser.error(f"{path} does not match the recorded samples")
