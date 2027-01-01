@@ -583,6 +583,7 @@ int main(int argc, char **argv) {
         testStorage(dir.path());
         return 0;
     }
+    testDesktopCache(root.path());
     testRevisit();
     QSettings().clear();
     Window w(dir.path());

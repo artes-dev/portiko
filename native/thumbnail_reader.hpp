@@ -4,6 +4,7 @@
 #include <optional>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "desktop_thumbnail.hpp"
 
 static const QList<int> gridSizes{32, 48, 72, 96, 128, 160, 192, 256};
 static constexpr int defaultGridSize = 96;
@@ -39,7 +40,8 @@ struct ThumbnailReuse {
 // Only ask image codecs for the first frame. Limit input and decoded dimensions
 // independently since a small compressed file can describe a very large image.
 inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
-                            ThumbnailReuse *previous = nullptr, bool possibleCopy = false) {
+                            ThumbnailReuse *previous = nullptr, bool possibleCopy = false,
+                            bool persistent = false) {
     int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0)
         return {};
@@ -53,6 +55,17 @@ inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
         return {};
     if (format == "svg" && st.st_size > 4 * 1024 * 1024)
         return {};
+    const auto fit = [edge](QImage image) {
+        if (image.width() > edge || image.height() > edge)
+            return image.scaled(edge, edge, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        return image;
+    };
+    std::optional<DesktopThumbnail> disk;
+    if (persistent) {
+        disk.emplace(path, edge, st);
+        if (auto cached = disk->read(); !cached.isNull())
+            return fit(std::move(cached));
+    }
     ThumbnailReuse::Key key{};
     QByteArray encoded;
     QIODevice *input = &file;
@@ -94,14 +107,18 @@ inline QImage readThumbnail(const QString &path, QByteArray format, int edge,
     const QSize original = reader.size();
     if (original.isEmpty() || qint64(original.width()) * original.height() > 64'000'000)
         return {};
-    if (qMax(original.width(), original.height()) > edge || format == "svg")
-        reader.setScaledSize(original.scaled(edge, edge, Qt::KeepAspectRatio).expandedTo({1, 1}));
+    const int size = disk && disk->side ? disk->side : edge;
+    if (qMax(original.width(), original.height()) > size || format == "svg")
+        reader.setScaledSize(original.scaled(size, size, Qt::KeepAspectRatio).expandedTo({1, 1}));
     auto image = reader.read();
-    if (image.width() > edge || image.height() > edge)
-        image = image.scaled(edge, edge, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (image.width() > size || image.height() > size)
+        image = image.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     // Keep high bit-depth inputs within the same display cache budget.
     if (image.depth() > 32)
         image = std::move(image).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (disk)
+        disk->write(image, original);
+    image = fit(std::move(image));
     if (previous && !image.isNull()) {
         QMutexLocker lock(&previous->mutex);
         // Other workers can finish the same image while this one decodes.

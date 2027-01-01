@@ -57,6 +57,7 @@ void applyPreferences(bool refreshPreview = false) {
     files.tooltips = prefs.value("tooltips", true).toBool();
     updateRowHeight();
     configureGridSize(prefs.value("iconSize", defaultGridSize).toInt());
+    thumbnails->persistent = prefs.value("cacheThumbnails", true).toBool();
     thumbnails->setEnabled(prefs.value("gridThumbnails", true).toBool());
     const bool foldersFirst = prefs.value("foldersFirst", true).toBool();
     const bool hiddenLast = prefs.value("hiddenLast", false).toBool();
@@ -200,6 +201,7 @@ void settings() {
     }
     choice("iconSize", "Grid thumbnail size", sizes, pixels, gridSizes.indexOf(defaultGridSize));
     v->addWidget(check("gridThumbnails", "Show image thumbnails in Grid", true));
+    v->addWidget(check("cacheThumbnails", "Use the desktop thumbnail cache for local images", true));
     v->addWidget(check("dense", "Use compact rows in Details"));
     v->addWidget(check("tooltips", "Show filenames in tooltips", true));
     group("Location");
