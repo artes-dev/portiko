@@ -77,6 +77,35 @@ void editPath() {
     location->setFocus();
     location->selectAll();
 }
+void openFile(const QString &file) {
+    const auto request = ++openRequest;
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(file)))
+        return problem("No application could open this file.");
+    if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
+        return;
+
+    // Let the desktop activate the handler first. Do nothing if focus, folder
+    // or the requested file changed in the meantime.
+    auto current = [this, request, gen = generation] {
+        return request == openRequest && gen == generation && window()->isActiveWindow() &&
+               !QApplication::activeModalWidget() && !QApplication::activePopupWidget();
+    };
+    QTimer::singleShot(300, this, [this, file, current] {
+        if (!current())
+            return;
+        auto watcher = new QFutureWatcher<QString>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [watcher, current] {
+            watcher->deleteLater();
+            const auto id = watcher->result();
+            if (id.isEmpty() || !current())
+                return;
+            auto activate = Activation::runner("Run");
+            activate << id << QString();
+            QDBusConnection::sessionBus().send(activate);
+        });
+        watcher->setFuture(QtConcurrent::run(Activation::minimizedDocument, file));
+    });
+}
 void open(QModelIndex idx) {
     if (!idx.isValid())
         return;
@@ -86,8 +115,8 @@ void open(QModelIndex idx) {
     auto full = QDir(path).filePath(e.name.toString());
     if (e.kind == 1 || (e.kind == 2 && QFileInfo(full).isDir()))
         navigate(full);
-    else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(full)))
-        problem("No application could open this file.");
+    else
+        openFile(full);
 }
 bool eventFilter(QObject *obj, QEvent *ev) override {
     if (ev->type() == QEvent::MouseButtonPress && (obj == list->viewport() || obj == grid->viewport())) {

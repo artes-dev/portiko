@@ -1,12 +1,38 @@
 // This process uses dbus-run-session with a private bus for BOTH connections.
 // It never mounts a real volume or opens a file in a real application.
+struct RunnerMatch {
+    QString action, caption;
+};
+static QDBusArgument &operator<<(QDBusArgument &arg, const RunnerMatch &match) {
+    arg.beginStructure();
+    arg << match.action << match.caption << QString() << 30 << 0.7 << QVariantMap{};
+    arg.endStructure();
+    return arg;
+}
+static const QDBusArgument &operator>>(const QDBusArgument &arg, RunnerMatch &match) {
+    arg.beginStructure();
+    arg >> match.action >> match.caption;
+    arg.endStructure();
+    return arg;
+}
+
 struct StorageService : QDBusVirtualObject {
+    QList<RunnerMatch> matches;
+    QVariantMap windowInfo;
     QString root, uuid = "test-uuid", lastUrl, chooserFile;
     int mounts = 0;
     bool inserted = false;
     const QString block = Devices::objectRoot + "/block_devices/pk_test";
     QString introspect(const QString &) const override { return {}; }
     bool handleMessage(const QDBusMessage &m, const QDBusConnection &bus) override {
+        if (m.interface() == "org.kde.krunner1" && m.member() == "Match") {
+            expect(m.arguments().first() == "--json", "Window search changed the literal filename");
+            return bus.send(m.createReply(QVariant::fromValue(matches)));
+        }
+        if (m.member() == "getWindowInfo") {
+            expect(m.arguments().first() == matches.first().action.mid(2), "Wrong window UUID");
+            return bus.send(m.createReply(QVariant::fromValue(windowInfo)));
+        }
         if (m.path() == "/org/freedesktop/portal/desktop") {
             if (m.interface() == "org.freedesktop.DBus.Properties" && m.member() == "Get" &&
                 m.arguments() == QVariantList{"org.freedesktop.portal.OpenURI", "version"})
@@ -63,19 +89,58 @@ struct StorageService : QDBusVirtualObject {
         return false;
     }
 };
+static void testActivation(StorageService &service, const QString &base) {
+    QFile file(base + "/--json");
+    expect(file.open(QIODevice::WriteOnly), "Cannot create empty --json fixture");
+    file.close();
+    QFile mime(base + "/xdg-mime");
+    expect(mime.open(QIODevice::WriteOnly), "Cannot simulate the desktop association");
+    mime.write("#!/bin/sh\necho test.editor.desktop\n");
+    mime.close();
+    expect(mime.setPermissions(QFile::ReadOwner | QFile::ExeOwner), "Cannot set helper permissions");
+    const auto path = qgetenv("PATH");
+    qputenv("PATH", base.toUtf8() + ":" + path);
+    auto candidate = [&] {
+        auto lookup = QtConcurrent::run(Activation::minimizedDocument, file.fileName());
+        expect(QTest::qWaitFor([&] { return lookup.isFinished(); }, 2000), "Window lookup timed out");
+        return lookup.result();
+    };
+    const auto id = QUuid::createUuid().toString();
+    const QString caption = "Project — --json";
+    service.matches = {{"0_" + id, caption}};
+    service.windowInfo = {{"minimized", true}, {"desktopFile", "test.editor"}, {"caption", caption}};
+    expect(candidate() == "0_" + id, "Could not identify the minimized editor for --json");
+    service.windowInfo["minimized"] = false;
+    expect(candidate().isEmpty(), "Visible window should be left alone");
+    service.windowInfo["minimized"] = true;
+    service.windowInfo["desktopFile"] = "other.editor";
+    expect(candidate().isEmpty(), "Wrong application matched the filename");
+    service.windowInfo["desktopFile"] = "test.editor";
+    service.matches.append({"0_" + QUuid::createUuid().toString(), caption});
+    expect(candidate().isEmpty(), "Ambiguous window match");
+    service.matches = {{"2_" + id, caption}};
+    expect(candidate().isEmpty(), "Non-activation action accepted");
+    service.matches = {{"0_" + id, caption + ".bak"}};
+    expect(candidate().isEmpty(), "Partial filename matched");
+    qputenv("PATH", path);
+    puts("Minimized document activation and ambiguous window safeguards passed");
+}
+
 static void testStorage(const QString &base) {
     expect(!qgetenv("DBUS_SESSION_BUS_ADDRESS").isEmpty() &&
                qgetenv("DBUS_SYSTEM_BUS_ADDRESS") == qgetenv("DBUS_SESSION_BUS_ADDRESS"),
            "Storage tests require a private bus");
     StorageService service;
     service.root = base;
+    qDBusRegisterMetaType<RunnerMatch>();
+    qDBusRegisterMetaType<QList<RunnerMatch>>();
     qDBusRegisterMetaType<Devices::Interfaces>();
     qDBusRegisterMetaType<Devices::Objects>();
     qDBusRegisterMetaType<QList<QByteArray>>();
     auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "fixture");
     expect(bus.registerVirtualObject("/", &service, QDBusConnection::SubPath) &&
                bus.registerService("org.kde.KIOFuse") && bus.registerService(Devices::service) &&
-               bus.registerService("org.freedesktop.portal.Desktop"),
+               bus.registerService("org.freedesktop.portal.Desktop") && bus.registerService("org.kde.KWin"),
            "Cannot start simulated desktop services");
     const QString url = "sftp://user@demo.invalid/";
     expect(Locations::normalize("sftp://user:secret@demo.invalid/").isEmpty() &&
@@ -165,6 +230,7 @@ static void testStorage(const QString &base) {
     expect(QTest::qWaitFor([&] { return service.chooserFile == file.fileName(); }, 2500),
            "Open With did not send the selected file to the desktop chooser");
     w.close();
+    testActivation(service, base);
     puts("Native Open With chooser passed");
     puts("KIO URL navigation, stale replies, read-only Trash, hotplug and UDisks mounting passed");
 }

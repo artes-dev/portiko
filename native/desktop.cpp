@@ -12,6 +12,7 @@
 #include "inspector.hpp"
 #include "locations.hpp"
 #include "devices.hpp"
+#include "activation.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
 static QString home() {
@@ -140,7 +141,7 @@ struct Window : QWidget {
     QPersistentModelIndex pressedName;
     bool nameWasSelected = false;
     QProcess *scanner = nullptr, *gitStatus = nullptr;
-    int generation = 0, previewId = 0;
+    int generation = 0, previewId = 0, openRequest = 0;
     bool hidden = false, singleClick = false, mutation = false;
     QStringList selectedAfter;
     QString bin = QCoreApplication::applicationFilePath();

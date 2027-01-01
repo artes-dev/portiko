@@ -220,8 +220,8 @@ void fileContext(QMenu &m, const QStringList &names) {
         m.addAction(icon(folder ? "folder" : "file"), "Open\tEnter", this, [this, first, folder] {
             if (folder)
                 navigate(first);
-            else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(first)))
-                problem("Cannot open file.");
+            else
+                openFile(first);
         });
         if (folder) {
             m.addAction("Open in New Tab", this, [this, first] { addTab(first); });
