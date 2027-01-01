@@ -83,6 +83,12 @@ static void testDesign(const QString &base) {
     expect(QTest::qWaitFor([&] { return lightTheme; }, 3000), "Missed live KDE palette change");
     expect(QTest::qWaitFor([&] { return w.list->palette().base().color() == QColor(245, 245, 250); }),
            "Native view palette ignored");
+    Entry folder;
+    folder.kind = 1;
+    const auto face = folder.symbol().pixmap(96).toImage();
+    const auto fill = face.pixelColor(face.rect().center());
+    expect(fill.alpha() > 200 && fill.blue() > fill.red() + 40 && qGray(fill.rgb()) < 190,
+           "Folder face disappears on a light background");
     expect(QTest::qWaitFor(
                [&] {
                    return w.fileName->text() == "config.toml" && source->colors->light &&

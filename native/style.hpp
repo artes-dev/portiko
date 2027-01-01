@@ -62,8 +62,6 @@ static QIcon icon(QString name, QString color = iconInk) {
                       "d='M1 5Q1 3 3 3H10L13 6H21Q23 6 23 8V18H1Z'/><rect x='1' y='8' width='22' "
                       "height='12' rx='2.3' fill='%1'/></svg>")
                   .arg(color);
-    if (name == "dir" && lightTheme)
-        svg.replace("#2365cf", "#245fc6");
     const auto normal = svg.toUtf8();
     QByteArray checked;
     if (name != "dir" && color == iconInk)
@@ -85,7 +83,6 @@ static QIcon icon(QString name, QString color = iconInk) {
                                                {"drive", "drive-harddisk"},
                                                {"cloud", "network-server"},
                                                {"folder", "folder"},
-                                               {"dir", "folder"},
                                                {"file", "text-plain"},
                                                {"music", "audio-x-generic"},
                                                {"image", "image-x-generic"},
@@ -116,7 +113,14 @@ static QIcon icon(QString name, QString color = iconInk) {
                                                {"menu", "application-menu"},
                                                {"split", "view-split-left-right"}};
     QIcon result(new SymbolIcon(normal, checked));
-    if (names.contains(name))
+    if (name == "dir") {
+        // Some themes paint the generic folder face white when the view
+        // uses a light palette. Qt may also shorten "folder-blue" to "folder".
+        const auto preferred = lightTheme ? QStringLiteral("folder-blue") : QStringLiteral("folder");
+        auto themed = QIcon::fromTheme(preferred);
+        if (!themed.isNull() && themed.name() == preferred)
+            result = themed;
+    } else if (names.contains(name))
         result = QIcon::fromTheme(names.value(name), result);
     cache.insert(key, result);
     return result;
@@ -131,7 +135,7 @@ static void syncColors(const QPalette &palette) {
     lightTheme = palette.base().color().lightness() >= 128;
     accent = palette.link().color().name();
     muted = palette.text().color().name();
-    blue = palette.highlight().color().name();
+    blue = lightTheme ? "#387ed6" : "#619ff0";
     iconInk = palette.windowText().color().name();
     primaryInk = palette.buttonText().color().name();
 }
