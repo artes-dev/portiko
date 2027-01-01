@@ -64,7 +64,8 @@ static void testMedia(const QString &base) {
                         "-bf", "3", "-sc_threshold", "0", dir.filePath(interleaved)}) == 0,
                    "Cannot create H.264 seek fixture");
         expect(QProcess::execute("ffmpeg", {"-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
-                                            "anullsrc=r=48000:cl=stereo", "-t", "5", "-metadata",
+                                            "sine=frequency=330:sample_rate=48000:duration=2,apad", "-ac", "2",
+                                            "-t", "5", "-metadata",
                                             "title=Rain", "-metadata", "artist=Field Sessions", "-metadata",
                                             "album=Daybreak", dir.filePath(track)}) == 0,
                "Cannot create audio fixture");
@@ -142,17 +143,31 @@ static void testMedia(const QString &base) {
     expect(audio->mute->isChecked(), "Mute failed");
     audio->volume->setValue(30);
     expect(!audio->mute->isChecked(), "Volume did not unmute");
+    auto scope = audio->canvas->scope;
+    expect(scope && !scope->decoder && !scope->timer.isActive(), "Idle audio launched the scope");
     audio->play->click();
     expect(QTest::qWaitFor([&] { return !audio->paused && audio->position > 0.15; }), "Audio did not play");
+    expect(QTest::qWaitFor([&] { return scope->ready && scope->peak > .05f; }),
+           "Playing the test tone produced no waveform");
+    const auto first = scope->samples;
+    expect(QTest::qWaitFor([&] { return scope->samples != first; }), "Waveform did not advance");
     audio->canvas->click();
     expect(QTest::qWaitFor([&] { return audio->paused; }), "Audio did not pause");
+    expect(scope->ready && !scope->decoder && !scope->timer.isActive(), "Pause did not freeze the trace");
     audio->timeline->setValue(5000);
     expect(QTest::qWaitFor([&] { return audio->paused && std::abs(audio->position - 2.5) < 0.15; }),
            "Audio seek failed");
     audio->play->click();
+    expect(QTest::qWaitFor([&] { return scope->last > 0 && scope->decoder && scope->peak == 0; }),
+           "Seeking into silence retained the previous signal");
+    audio->timeline->setValue(1000);
+    expect(QTest::qWaitFor([&] { return scope->peak > .05f && audio->position < 2; }),
+           "Seeking while playing did not restore the signal");
     QPointer<MediaPreview> previous(audio);
+    QPointer<QProcess> decoder(scope->decoder);
     select("covered.flac");
     expect(!previous, "Changing tracks did not stop playback");
+    expect(QTest::qWaitFor([&] { return !decoder; }), "Changing tracks leaked a waveform decoder");
     expect(QTest::qWaitFor([&] {
                if (!w.playback || !w.playback->canvas->isVisible() || w.playback->canvas->frame.isNull())
                    return false;
@@ -161,6 +176,27 @@ static void testMedia(const QString &base) {
            }) &&
                w.playback->expand->isHidden() && !has("Dimensions", "96 × 96 px"),
            "Album art missing or treated as video");
+    w.playback->play->click();
+    expect(QTest::qWaitFor([&] { return w.playback->canvas->scope->ready; }) &&
+               w.playback->canvas->targetRect().bottom() < w.playback->canvas->scopeRect().top(),
+           "Waveform overlapped album art");
+    w.playback->timeline->setValue(9500);
+    expect(QTest::qWaitFor([&] { return w.playback->ended && !w.playback->canvas->scope->decoder; }),
+           "Waveform kept decoding at the end of playback");
+    // Strip FFmpeg from the test process's search path for one playback.
+    select(track);
+    expect(QTest::qWaitFor([&] { return w.playback && w.playback->play->isEnabled(); }),
+           "Missing audio after switching back");
+    const auto path = qgetenv("PATH");
+    qputenv("PATH", dir.absolutePath().toUtf8());
+    w.playback->play->click();
+    const bool playing = QTest::qWaitFor([&] {
+        const auto trace = w.playback->canvas->scope;
+        return w.playback->position > .15 && !trace->ready && !trace->timer.isActive() &&
+               trace->decoder && trace->decoder->error() == QProcess::FailedToStart;
+    });
+    qputenv("PATH", path);
+    expect(playing, "Audio stopped working without the optional FFmpeg command");
     select(clip);
     expect(QTest::qWaitFor([&] {
                return w.playback && w.playback->timeline->isEnabled() &&
@@ -169,6 +205,7 @@ static void testMedia(const QString &base) {
            }),
            "Video did not load");
     auto v = w.playback;
+    expect(!v->canvas->scope, "Video started an audio visualizer");
     expect(v->paused && v->position == 0 && has("Duration", "00:05") && has("Dimensions", "320 × 180 px") &&
                v->mute->isHidden(),
            "Video should start paused with correct metadata");

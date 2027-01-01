@@ -155,13 +155,13 @@ Press **F11** to open the Inspector. Select a recording and click **Play** or th
 
 ![Portiko showing a FLAC recording paused at 45 seconds with embedded artwork, track tags, playback controls and audio details](docs/screenshots/audio.png)
 
-- **Audio** shows embedded cover art, title, artist, album, date and genre when available, plus duration, codec, channels, sample rate and bit rate.
+- **Audio** draws a live oscilloscope waveform as you play. Pause to freeze the trace. The Inspector also shows embedded cover art, title, artist, album, date and genre when available, plus duration, codec, channels, sample rate and bit rate.
 - **Video** uses the same controls. Click **Full screen** to expand the picture and press **Esc** to return.
 - **Images** show the original dimensions and available camera settings, including lens, shutter speed and ISO.
 
 **Configure Portiko → Inspector → GPU acceleration** lets you choose hardware video decoding, direct OpenGL rendering, or software playback. [See the rendering benchmarks](docs/benchmarks/rendering.md) for CPU time, preview latency and memory use.
 
-Playback uses libmpv. ExifTool reads camera settings. See [media dependencies](INSTALL.md#requirements-and-storage) for your distribution.
+Playback uses libmpv. The waveform uses FFmpeg. ExifTool reads camera settings. See [media dependencies](INSTALL.md#requirements-and-storage) for your distribution.
 
 ## Batch rename
 

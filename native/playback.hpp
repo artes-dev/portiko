@@ -108,6 +108,7 @@ struct Mpv {
 };
 
 #include "video_surface.hpp"
+#include "audio_scope.hpp"
 
 inline QString playTime(double seconds) {
     const int t = int(qBound(0.0, seconds, double(INT_MAX)));
@@ -122,14 +123,24 @@ struct MediaCanvas : QAbstractButton {
     QImage frame;
     QSize aspect;
     QString audioLabel;
+    AudioScope *scope = nullptr;
     int rotation = 0;
     bool dirty = false, converting = false;
 
+    QRect scopeRect() const {
+        const int h = audioLabel.isEmpty() ? qMin(height() / 3, 96)
+                                           : qMin(height() - 2 * fontMetrics().height(), width() / 2);
+        const int top = audioLabel.isEmpty() ? height() - h : (height() - h - fontMetrics().height()) / 2;
+        return QRect(12, top, width() - 24, h);
+    }
     QRect targetRect() const {
         auto target = rect();
+        if (scope && scope->ready)
+            target.setBottom(scopeRect().top() - 6);
         if (!aspect.isEmpty()) {
-            target.setSize(aspect.scaled(size(), Qt::KeepAspectRatio));
-            target.moveCenter(rect().center());
+            const auto center = target.center();
+            target.setSize(aspect.scaled(target.size(), Qt::KeepAspectRatio));
+            target.moveCenter(center);
         }
         return target;
     }
@@ -166,19 +177,26 @@ struct MediaCanvas : QAbstractButton {
         if (gpu)
             return;
         QPainter painter(this);
+        const bool tracing = scope && scope->ready;
+        if (tracing)
+            scope->paint(painter, scopeRect());
         if (!audioLabel.isEmpty()) {
-            const int side = qBound(40, height() / 3, 80);
-            auto center = rect().center() - QPoint(0, fontMetrics().height());
-            painter.setRenderHint(QPainter::Antialiasing);
-            auto color = palette().highlight().color();
-            color.setAlpha(isDown() ? 85 : 45);
-            painter.setBrush(color);
-            painter.setPen(Qt::NoPen);
-            painter.drawEllipse(center, side / 2, side / 2);
-            ::icon("music", accent)
-                .paint(&painter, QRect(center.x() - side / 4, center.y() - side / 4, side / 2, side / 2));
+            int y = scopeRect().bottom();
+            if (!tracing) {
+                const int side = qBound(40, height() / 3, 80);
+                auto center = rect().center() - QPoint(0, fontMetrics().height());
+                painter.setRenderHint(QPainter::Antialiasing);
+                auto color = palette().highlight().color();
+                color.setAlpha(isDown() ? 85 : 45);
+                painter.setBrush(color);
+                painter.setPen(Qt::NoPen);
+                painter.drawEllipse(center, side / 2, side / 2);
+                ::icon("music", accent)
+                    .paint(&painter, QRect(center.x() - side / 4, center.y() - side / 4, side / 2, side / 2));
+                y = center.y() + side / 2;
+            }
             painter.setPen(palette().windowText().color());
-            painter.drawText(QRect(0, center.y() + side / 2 + 8, width(), fontMetrics().height()),
+            painter.drawText(QRect(0, y + 8, width(), fontMetrics().height()),
                              Qt::AlignCenter,
                              fontMetrics().elidedText(audioLabel, Qt::ElideMiddle, width() - 12));
             return;
@@ -294,6 +312,7 @@ struct MediaPreview : QWidget {
         : QWidget(parent), fields(info), file(path), audioFile(audioFormats().contains(entry.ext())),
           bytes(entry.size), modified(entry.modified) {
         if (audioFile) {
+            canvas->scope = new AudioScope(canvas, file);
             canvas->setAccessibleName("Play or pause audio");
             timeline->setAccessibleName("Seek audio");
             status->setText("Loading audio…");
@@ -548,6 +567,8 @@ struct MediaPreview : QWidget {
         release();
     }
     void release() {
+        if (canvas->scope)
+            canvas->scope->stop();
         if (!player)
             return;
         const auto &mpv = Mpv::api();
@@ -588,6 +609,7 @@ struct MediaPreview : QWidget {
             return;
         const auto &mpv = Mpv::api();
         bool changed = false;
+        bool updateScope = false;
         while (true) {
             auto ev = mpv.wait_event(player.get(), 0);
             if (ev->event_id == MPV_EVENT_NONE)
@@ -603,6 +625,10 @@ struct MediaPreview : QWidget {
                 loaded = true;
                 changed = true;
             }
+            if (canvas->scope && ev->event_id == MPV_EVENT_SEEK)
+                canvas->scope->seek();
+            if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART)
+                updateScope = true;
             if (ev->event_id != MPV_EVENT_PROPERTY_CHANGE)
                 continue;
             auto p = static_cast<mpv_event_property *>(ev->data);
@@ -610,21 +636,26 @@ struct MediaPreview : QWidget {
                 continue;
             const auto key = QString::fromLatin1(p->name);
             const auto value = QString::fromUtf8(*static_cast<char **>(p->data));
-            if (key == "time-pos")
+            if (key == "time-pos") {
                 position = value.toDouble();
-            else if (key == "pause") {
+                updateScope = true;
+            } else if (key == "pause") {
                 paused = value == "yes";
+                updateScope = true;
                 control(play, paused ? QStyle::SP_MediaPlay : QStyle::SP_MediaPause,
                         paused ? "Play" : "Pause");
-            } else if (key == "eof-reached")
+            } else if (key == "eof-reached") {
                 ended = value == "yes";
-            else {
+                updateScope = true;
+            } else {
                 metadata[key] = value.left(160);
                 changed = true;
             }
         }
         if (changed && loaded)
             updateInfo();
+        if (canvas->scope && updateScope)
+            canvas->scope->sync(position, loaded && !paused && !ended && !timeline->isSliderDown());
         // The seek indicator needs much less frequent updates than the video.
         if (!timeline->isSliderDown() &&
             (changed || paused || ended || !lastPosition.isValid() || lastPosition.hasExpired(40))) {

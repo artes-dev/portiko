@@ -36,11 +36,11 @@ if $deps; then
     fi
     $source_install && packages+=(curl ca-certificates tar gzip)
     if command -v pacman >/dev/null; then
-        packages+=(python python-pillow glib2 qt6-base qt6-svg gcc-libs poppler mpv perl-image-exiftool)
+        packages+=(python python-pillow glib2 qt6-base qt6-svg gcc-libs poppler mpv ffmpeg perl-image-exiftool)
         $source_install && packages+=(make pkgconf gcc clang)
         "${root[@]}" pacman -S --needed "${packages[@]}"
     elif command -v apt-get >/dev/null; then
-        packages+=(python3 python3-pil libglib2.0-bin qt6-qpa-plugins qt6-wayland poppler-utils libmpv2 libimage-exiftool-perl)
+        packages+=(python3 python3-pil libglib2.0-bin qt6-qpa-plugins qt6-wayland poppler-utils libmpv2 ffmpeg libimage-exiftool-perl)
         # Some releases, including Ubuntu 24.04, use a t64 suffix.
         for lib in libqt6widgets6 libqt6openglwidgets6 libqt6concurrent6 libqt6dbus6 libqt6svg6; do
             if apt-cache show "${lib}t64" 2>/dev/null | grep '^Package:' >/dev/null; then
@@ -53,6 +53,7 @@ if $deps; then
         "${root[@]}" apt-get install "${packages[@]}"
     elif command -v dnf >/dev/null; then
         packages+=(python3 python3-pillow glib2 qt6-qtbase-gui qt6-qtsvg qt6-qtwayland poppler-utils mpv-libs perl-Image-ExifTool)
+        command -v ffmpeg >/dev/null || packages+=(ffmpeg-free)
         $source_install && packages+=(make gcc-c++ clang pkgconf-pkg-config qt6-qtbase-devel qt6-qtsvg-devel mpv-devel)
         "${root[@]}" dnf install "${packages[@]}"
     else

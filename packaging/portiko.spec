@@ -8,6 +8,7 @@ ExclusiveArch: x86_64
 Requires: glibc >= 2.36
 Requires: /usr/bin/python3, /usr/bin/git, /usr/bin/gio
 Requires: bash, coreutils, gzip, tar, xdg-utils
+Recommends: /usr/bin/ffmpeg
 Suggests: kio-fuse, kio-extras, kde-cli-tools, udisks2, xdg-desktop-portal
 %if "%{flavor}" == "suse"
 Recommends: libmpv2, exiftool
