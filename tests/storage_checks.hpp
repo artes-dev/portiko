@@ -147,6 +147,30 @@ static void testStorage(const QString &base) {
                Locations::normalize("file:///tmp/a%20b") == "/tmp/a b" &&
                Locations::child(url, "file #1%") == url + "file%20%231%25" && Locations::parent(url) == url,
            "URL validation or encoding failed");
+    const QString placesPath = QDir(qEnvironmentVariable("XDG_DATA_HOME")).filePath("user-places.xbel");
+    const QString shareUrl = "smb://user@server.invalid:5445/subfolder";
+    auto savePlaces = [&](QString title) {
+        const auto xbel = QString(R"(<?xml version="1.0"?>
+<!DOCTYPE xbel>
+<xbel>
+    <bookmark href="smb://user:secret@server.invalid:5445/subfolder"><title>%2</title></bookmark>
+    <bookmark href="%1/"><title>Duplicate</title></bookmark>
+    <bookmark href="smb://host/hidden"><info><metadata owner="http://www.kde.org">
+        <IsHidden>true</IsHidden></metadata></info></bookmark>
+    <bookmark href="sftp://host/private"><info><metadata owner="http://www.kde.org">
+        <OnlyInApp>other-app</OnlyInApp></metadata></info></bookmark>
+    <bookmark href="file:///tmp"/>
+    <bookmark href="remote:/"/>
+    <bookmark href="trash:/"/>
+    <bookmark href="https://host/document"/>
+</xbel>)")
+                              .arg(shareUrl, title)
+                              .toUtf8();
+        QSaveFile file(placesPath);
+        expect(file.open(QIODevice::WriteOnly) && file.write(xbel) == xbel.size() && file.commit(),
+               "Cannot save KDE Places fixture");
+    };
+    savePlaces("Windows");
     Window w(url);
     w.show();
     auto ready = [&] {
@@ -205,6 +229,49 @@ static void testStorage(const QString &base) {
     w.navigate(base + "/subfolder");
     ready();
     expect(QTest::qWaitFor([&] { return w.driveRequest > 0; }, 2000), "No drive discovery");
+    auto shareButton = [&](QString section, QString name) -> QPushButton * {
+        QPushButton *found = nullptr;
+        for (int i = 0; i < w.places->count(); ++i) {
+            auto b = qobject_cast<QPushButton *>(w.places->itemAt(i)->widget());
+            if (!b || b->property("folder").toString() != shareUrl)
+                continue;
+            expect(!found, "Duplicate KDE share in sidebar");
+            found = b;
+        }
+        return found && found->property("placeId").toString().startsWith(section + "/") &&
+                       found->property("placeName") == name
+                   ? found
+                   : nullptr;
+    };
+    auto windows = shareButton("Drives", "Windows");
+    expect(w.networkPlaces.size() == 1 && windows && windows->accessibleName() == "Windows" &&
+               windows->accessibleDescription() == shareUrl && windows->toolTip() == shareUrl &&
+               !windows->property("placeId").toString().contains("secret"),
+           "KDE network places missing, unfiltered or retaining credentials at startup");
+    const auto previousUrl = service.lastUrl;
+    savePlaces("Work &amp; home");
+    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Work & home"); }, 2000),
+           "Did not follow KDE bookmark replacement");
+    savePlaces("Windows");
+    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Windows"); }, 2000) &&
+               service.lastUrl == previousUrl,
+           "Replaced KDE bookmark stopped updating or mounted eagerly");
+    shareButton("Drives", "Windows")->click();
+    ready();
+    expect(service.lastUrl == shareUrl && w.currentFolder() == shareUrl && w.path == base + "/subfolder",
+           "Clicking a KDE network place did not open the SMB location via KIO");
+    w.favorite();
+    expect(shareButton("Pinned", "Windows"), "Pinning a KDE share lost its name");
+    w.favorite();
+    expect(shareButton("Drives", "Windows"), "Unpinning a KDE share lost the drive");
+    w.navigate(QUrl::fromLocalFile(base + "/subfolder").toString());
+    ready();
+    expect(QFile::remove(placesPath) && QTest::qWaitFor([&] { return w.networkPlaces.isEmpty(); }, 2000),
+           "Deleted KDE network places still present");
+    savePlaces("Restored");
+    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Restored"); }, 2000),
+           "Did not pick up newly created KDE places file");
+    puts("KDE share discovery, live updates, pinning and on-demand SMB navigation passed");
     service.inserted = true;
     auto signal = QDBusMessage::createSignal(Devices::objectRoot, Devices::manager, "InterfacesAdded");
     signal << QDBusObjectPath(service.block) << QVariant::fromValue(Devices::Interfaces{});

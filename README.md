@@ -147,7 +147,7 @@ Drag files onto a folder to move or copy them. To open a file in a different app
 
 ![Porcelain Light showing twelve landscape prints and the selected image’s dimensions and color model](docs/screenshots/porcelain.png)
 
-**Network folders and drives.** Press **Ctrl+L** and enter a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share’s Trash separately from your local files. See [Places and drives](docs/guide.md#places-and-drives) for setup.
+**Network folders and drives.** Mounted shares and network bookmarks saved in Dolphin appear automatically under **Drives**. Press **Ctrl+L** and enter a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share’s Trash separately from your local files. See [Places and drives](docs/guide.md#places-and-drives) for setup.
 
 ## Media previews
 

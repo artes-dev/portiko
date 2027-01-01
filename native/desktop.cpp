@@ -15,6 +15,7 @@
 #include "thumbnails.hpp"
 #include "inspector.hpp"
 #include "locations.hpp"
+#include "kde_places.hpp"
 #include "sidebar_place.hpp"
 #include "activation.hpp"
 using Fn = std::function<void()>;

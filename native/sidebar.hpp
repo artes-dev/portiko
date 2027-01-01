@@ -32,10 +32,14 @@ static QList<Place> drives() {
 }
 
 Devices::Volumes mountable;
+KdePlaces::Shares networkPlaces;
+KdePlaces::Watcher *placesWatcher = nullptr;
 QTimer driveRefresh;
 int driveRequest = 0;
 QStringList knownMounts;
 void refreshDrives(bool explicitRequest = false) {
+    if (explicitRequest && placesWatcher)
+        placesWatcher->refresh(networkPlaces);
     Devices::discover(
         this, [this, request = ++driveRequest, explicitRequest](Devices::Volumes next, QString error) {
             if (request != driveRequest)
@@ -46,7 +50,6 @@ void refreshDrives(bool explicitRequest = false) {
             for (const auto &drive : drives())
                 ids << drive.mountId;
             if (explicitRequest || knownMounts != ids || next != mountable) {
-                knownMounts = ids;
                 mountable = std::move(next);
                 sidebar();
             }
@@ -56,8 +59,19 @@ void watchDrives() {
     driveRefresh.setSingleShot(true);
     driveRefresh.setInterval(200);
     connect(&driveRefresh, &QTimer::timeout, this, [this] { refreshDrives(); });
-    for (const auto &drive : drives())
-        knownMounts << drive.mountId;
+    // Linux signals POLLPRI for changes to the mount table, including FUSE
+    // and CIFS mounts created by tools outside UDisks.
+    auto events = new QFile("/proc/self/mountinfo", this);
+    if (events->open(QIODevice::ReadOnly)) {
+        auto notifier = new QSocketNotifier(events->handle(), QSocketNotifier::Exception, events);
+        connect(notifier, &QSocketNotifier::activated, this, [this] { driveRefresh.start(); });
+    }
+    auto updatePlaces = [this] {
+        if (placesWatcher->refresh(networkPlaces))
+            sidebar();
+    };
+    placesWatcher = new KdePlaces::Watcher(this, updatePlaces);
+    updatePlaces();
     auto bus = QDBusConnection::systemBus();
     for (auto signal : {"InterfacesAdded", "InterfacesRemoved"})
         bus.connect(Devices::service, Devices::objectRoot, Devices::manager, signal, &driveRefresh,
@@ -289,7 +303,7 @@ void sidebarMenu(QPoint global, Place item) {
                        [this, item] { mountDrive(item, MountAction::Split); });
         menu.addSeparator();
     } else if (!folder.isEmpty()) {
-        if (item.drive()) {
+        if (item.drive() && !Locations::isUrl(folder)) {
             if (item.symbol == "cloud")
                 menu.addAction(icon("trash"), "Browse Remote Trash…", this,
                                [this, folder] { openTrash(false, folder); });
@@ -457,6 +471,8 @@ void sidebar() {
                     highlight();
                 },
                 "sideBtn");
+            b->setAccessibleDescription(b->accessibleName());
+            b->setAccessibleName(item.name);
             b->setProperty("folder", item.folder);
             b->setProperty("placeName", item.name);
             b->setProperty("placeId", item.id);
@@ -495,10 +511,29 @@ void sidebar() {
     defaults << Place("Places", "Trash", "trash", "trash:/");
     group("Places", defaults);
     QList<Place> bookmarks;
-    for (const auto &folder : pinned())
-        bookmarks << Place("Pinned", labelOf(folder), "pin", folder);
+    auto shares = networkPlaces;
+    for (const auto &folder : pinned()) {
+        auto name = labelOf(folder);
+        if (Locations::isUrl(folder)) {
+            const auto url = KdePlaces::address(folder);
+            for (int i = 0; i < shares.size(); ++i)
+                if (shares.at(i).url == url) {
+                    name = shares.takeAt(i).name;
+                    break;
+                }
+        }
+        bookmarks << Place("Pinned", name, "pin", folder);
+    }
     group("Pinned", bookmarks);
     auto devices = drives();
+    knownMounts.clear();
+    for (const auto &drive : std::as_const(devices))
+        knownMounts << drive.mountId;
+    int afterNetwork = 1; // File System, mounted shares, KDE shares, then local volumes.
+    while (afterNetwork < devices.size() && devices.at(afterNetwork).symbol == "cloud")
+        ++afterNetwork;
+    for (const auto &share : std::as_const(shares))
+        devices.insert(afterNetwork++, Place("Drives", share.name, "cloud", share.url));
     for (const auto &volume : mountable) {
         if (std::any_of(devices.cbegin(), devices.cend(),
                         [&](const Place &p) { return p.device == volume.device; }))

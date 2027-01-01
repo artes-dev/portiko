@@ -137,6 +137,10 @@ Right-click a place, pinned folder or drive to open it in a new tab, window or s
 
 Portiko supports KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
 
+**Drives** updates automatically when you mount or unmount a share. It also shows visible network bookmarks from KDE Places, including SMB, SFTP and WebDAV folders saved in Dolphin. Adding, renaming or removing a bookmark in Dolphin updates open Portiko windows. Pin a share in Portiko to move it to **Pinned**. Unpin it to return it to **Drives**.
+
+Portiko reads KDE Places locally and connects when you open a bookmark. It strips embedded passwords from bookmark addresses and lets KDE handle sign-in. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
+
 For a mounted share, Portiko requests a small first batch before fetching more metadata in parallel. When you return within 30 seconds, you may see the previous results with **Refreshing…** while Portiko reads the share again. Portiko always checks the server on a revisit, subject to the mount's own caching. Press **F5** for a fresh listing if a change on another computer hasn't appeared. On mounted paths the automatic Git check waits for the listing to finish.
 
 Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
