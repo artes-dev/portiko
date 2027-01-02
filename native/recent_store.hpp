@@ -79,7 +79,7 @@ inline bool change(Change op, const QStringList &paths = {}) {
     } else {
         // Two opens can share a millisecond, including a reopen just after clear.
         auto latest = after;
-        for (auto it = opened.cbegin(); it != opened.cend(); ++it)
+        for (auto it = opened.constBegin(); it != opened.constEnd(); ++it)
             latest = qMax(latest, it.value().toInteger());
         opened.insert(paths.first(), qMax(now, qMin(latest, now + 999) + 1));
         hidden.remove(key(paths.first()));

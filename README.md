@@ -16,12 +16,12 @@ Review changes on your Git branch, listen to a recording, or browse photos in a 
 
 ## Install
 
-**[Download Portiko 0.5.0 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.5.0)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
+**[Download Portiko 0.5.1 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.5.1)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
 
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-You can try Portiko alongside your current file manager. [Portiko 0.5.0](https://github.com/artes-dev/portiko/releases/tag/0.5.0) adds Google Drive integration, network share discovery, drive space indicators and Recent Files.
+You can try Portiko alongside your current file manager. [Portiko 0.5.1](https://github.com/artes-dev/portiko/releases/tag/0.5.1) adds Google Drive integration, network share discovery, drive space indicators and Recent Files.
 
 ### Install from an archive or source
 
