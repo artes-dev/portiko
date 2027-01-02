@@ -43,7 +43,7 @@ struct ExtensionCommand {
 struct Extension {
     QString name, program, key;
     QStringList suffixes;
-    bool bundled = false;
+    bool bundled = false, enabledByDefault = true;
     QByteArray digest;
     QList<ExtensionCommand> commands;
     QByteArray commandManifest;
@@ -63,7 +63,9 @@ struct Extension {
         command.menus = {"context", "actions", "tools"};
         return {command};
     }
-    bool enabled(const QSettings &prefs) const { return prefs.value(key, bundled || !renderer()).toBool(); }
+    bool enabled(const QSettings &prefs) const {
+        return prefs.value(key, bundled ? enabledByDefault : !renderer()).toBool();
+    }
     QStringList types(const QSettings &prefs) const {
         return prefs.value(key + "/types", suffixes).toStringList();
     }
@@ -129,7 +131,7 @@ struct Extension {
         return true;
     }
     static bool parseCommands(const QJsonObject &obj, Extension &e) {
-        static const QSet<QString> locations{"context", "actions", "new", "file",
+        static const QSet<QString> locations{"sidebar", "context", "actions", "new", "file",
                                              "edit",    "view",    "go",  "tools"};
         static const QSet<QString> conditions{"always", "background", "selection", "file",
                                               "files",  "folder",     "folders",   "files-or-background"};
@@ -177,6 +179,10 @@ struct Extension {
                 c.menus << place.toString();
             }
             c.menus.removeDuplicates();
+            if (c.menus.contains("sidebar") &&
+                (c.when != "always" || c.repository || c.viewFiles || record.contains("extensions") ||
+                 !c.inputs.isEmpty() || c.result != "status"))
+                return false;
             if (c.menus.isEmpty())
                 return false;
             if (record.contains("extensions")) {
@@ -195,6 +201,7 @@ struct Extension {
         e.name = obj["name"].toString().trimmed();
         if (obj["version"].toInt() != 1 || !validLabel(e.name))
             return false;
+        e.enabledByDefault = obj["enabledByDefault"].toBool(true);
         if (obj.contains("commands"))
             return parseCommands(obj, e);
         if (!obj["extensions"].isArray())

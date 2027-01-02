@@ -181,6 +181,17 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 [Write an extension](EXTENSIONS.md) in any language that can read stdin and write stdout. Add native menu items, request input, show a review list or render a preview.
 
+### Google Drive
+
+Enable **Cloud Drives** in **Extensions** (Ctrl+Shift+E). Open **Remote → Cloud Drives…** in the sidebar and choose **Add Google Drive**. Give the drive a name, choose whether to mount it at login, then sign in through your browser. For a Shared Drive, check the Shared Drive option before signing in. Repeat for additional accounts.
+
+Use your distribution’s package manager to install rclone, FUSE 3 and PyQt6. On CachyOS or Arch, run `sudo pacman -S rclone fuse3 python-pyqt6`. Cloud Drives requires a systemd user session and access to `/dev/fuse`.
+
+- Mounted drives appear under **Remote** and at `~/Cloud Drives/<name>`. Use **Cloud Drives…** to mount or unmount them. Close files and let pending uploads finish before unmounting. Change cache size, login and access settings while unmounted.
+- **Import…** references a Google Drive remote in an existing unencrypted rclone configuration. It creates a separate mount and leaves existing services alone. Avoid editing the same files through two mounts. rclone may refresh tokens in the original configuration.
+- New accounts use a private rclone configuration under `~/.config/portiko/cloud-drives`. Choosing **Read only** during sign-in requests read-only Google access. Switching an existing mount to read-only limits local writes and keeps its original Google permissions.
+- Each drive runs as a systemd user service. Closing Portiko or disabling the extension leaves services running. To disconnect, unmount the drive and choose **Remove** before disabling the extension. This removes its service and private configuration. Google files, imported configurations and cached files under `~/.cache/portiko/cloud-drives` remain. Revoke Google access separately in your Google Account.
+
 ## Contributing
 
 Portiko uses [Blood](https://github.com/anomalyco/blood) for directory scans, search, Git operations and file management. The desktop interface uses C++20 and Qt 6.

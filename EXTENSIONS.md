@@ -75,6 +75,12 @@ else:
     sys.exit("Unknown command")
 ```
 
+### Sidebar commands
+
+Add `sidebar` to a command’s `menus` to show a launcher under **Remote**. Use `when: always` and `result: status`. Sidebar commands cannot require inputs, a repository, visible files or suffix filters. Sidebar clicks send an empty directory and selection along with the command ID and settings. A bundled action can set the top-level field `enabledByDefault` to `false` to require explicit activation. User preferences take precedence.
+
+Cloud Drives uses this placement to start a separate manager window. Its launcher returns immediately so Google sign-in and the lifetime of each systemd user service are independent of the command timeout.
+
 ### Command fields
 
 | Field | Contract |

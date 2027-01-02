@@ -32,6 +32,22 @@ static void testBundled(const QString &base) {
     Window w(dir.path());
     w.show();
     loaded(w);
+    const QString cloudKey = "actions/bundled/" + Extension::id("cloud-drives.py");
+    auto hasCloudLauncher = [&] {
+        for (int i = 0; i < w.places->count(); ++i) {
+            auto widget = w.places->itemAt(i)->widget();
+            if (widget && widget->property("extensionKey").toString() == cloudKey)
+                return true;
+        }
+        return false;
+    };
+    expect(!hasCloudLauncher(), "Cloud Drives must be opt-in");
+    w.prefs.setValue(cloudKey, true);
+    w.sidebar();
+    expect(hasCloudLauncher(), "Missing Cloud Drives launcher");
+    w.prefs.remove(cloudKey);
+    w.sidebar();
+    expect(!hasCloudLauncher(), "Disabled Cloud Drives launcher still visible");
     expect(!w.branchName.isEmpty(), "Missing Git status");
     auto invoke = [&](QString command, std::function<void(QWidget *)> configure = {}) {
         QMenu menu;

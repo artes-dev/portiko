@@ -6,7 +6,7 @@ CXXFLAGS += -std=c++20 -fPIC -Wall -Wextra -fvisibility=hidden
 TARGET := build/bloodfile
 VIEW := build/libbloodfile-qt.so
 MD := build/plugins/inspectors/markdown
-TOOLS := archive-inspector.py duplicate-finder git-companion.py image-tools.py
+TOOLS := archive-inspector.py duplicate-finder git-companion.py image-tools.py cloud-drives.py
 PREFIX ?= $(HOME)/.local
 
 all: build/portiko $(VIEW) bundled
@@ -56,6 +56,7 @@ check: all build/test-inspector build/test-preferences build/test-extension-mani
 	python3 tests/context.py
 	python3 tests/duplicates.py
 	python3 tests/image_tools.py
+	python3 tests/cloud_drives.py
 	python3 tests/git_companion.py
 	python3 tests/archive_inspector.py
 	bash tests/ui.sh

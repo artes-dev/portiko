@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Cloud Drives",
+  "description": "Connect Google accounts, mount Shared Drives and manage login mounts. Requires Python 3, PyQt6, rclone, FUSE 3 and systemd.",
+  "enabledByDefault": false,
+  "commands": [
+    {
+      "id": "cloud-drives",
+      "label": "Cloud Drives…",
+      "icon": "cloud",
+      "menus": ["sidebar", "tools", "actions"],
+      "result": "status"
+    }
+  ]
+}

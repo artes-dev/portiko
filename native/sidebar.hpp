@@ -351,8 +351,23 @@ void sidebarMenu(QPoint global, Place item) {
             if (item.symbol == "cloud")
                 menu.addAction(icon("trash"), "Browse Remote Trash…", this,
                                [this, folder] { openTrash(false, folder); });
-            auto unmount = menu.addAction("Unmount", this, [this, item] { releaseDrive(item, false); });
-            unmount->setEnabled(item.canUnmount);
+            // Managed mounts must check the VFS upload queue before unmounting.
+            if (item.fs == "fuse.rclone" &&
+                item.device.contains(QRegularExpression("^portiko-[a-f0-9]{32}$"))) {
+                menu.addAction("Manage in Cloud Drives…", this, [this, item] {
+                    for (const auto &e : Extension::actions(pluginPath, prefs)) {
+                        if (e.bundled && e.enabled(prefs) &&
+                            QFileInfo(e.program).fileName() == "cloud-drives.py" && !e.commands.isEmpty()) {
+                            launchSidebarCommand(e, e.commands.first(), item.device.mid(8));
+                            return;
+                        }
+                    }
+                    problem("Enable Cloud Drives in Extensions to manage this drive.");
+                });
+            } else {
+                auto unmount = menu.addAction("Unmount", this, [this, item] { releaseDrive(item, false); });
+                unmount->setEnabled(item.canUnmount);
+            }
             if (item.canUnmount && (item.fs == "iso9660" || item.fs == "udf"))
                 menu.addAction("Eject", this, [this, item] { releaseDrive(item, true); });
             auto manager = QStandardPaths::findExecutable("partitionmanager");
@@ -447,7 +462,7 @@ void resizePlaces() {
     int count = 0, overhead = 0;
     for (int i = 0; i < places->count(); ++i) {
         auto item = places->itemAt(i);
-        if (item->widget() && item->widget()->property("folder").isValid())
+        if (item->widget() && item->widget()->property("placeName").isValid())
             ++count;
         else
             overhead += item->minimumSize().height();
@@ -459,7 +474,7 @@ void resizePlaces() {
     const int size = configured ? qBound(16, configured, 48) : qBound(16, available / count - 10, 22);
     for (int i = 0; i < places->count(); ++i) {
         auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget());
-        if (!b || !b->property("folder").isValid())
+        if (!b || !b->property("placeName").isValid())
             continue;
         b->setFixedHeight(qMax(fontMetrics().height(), size) + 10);
         b->setIconSize({size, size});
@@ -635,6 +650,26 @@ void sidebar() {
             remoteEntries << Place("Remote", it->name, "cloud", it.key());
     }
     group("Remote", remoteEntries);
+    // Sidebar launchers are independent of the active folder and selection.
+    if (!sectionHidden("Remote") || showAllPlaces) {
+        if (!actionCache)
+            actionCache = Extension::actions(pluginPath, prefs);
+        for (const auto &e : *actionCache) {
+            if (!e.enabled(prefs) || !e.showCommands(prefs))
+                continue;
+            for (const auto &cmd : e.commands) {
+                if (!cmd.menus.contains("sidebar"))
+                    continue;
+                auto launch = button(
+                    strokes.contains(cmd.icon) ? cmd.icon : "plugin", cmd.label, e.name,
+                    [this, e, cmd] { launchSidebarCommand(e, cmd); }, "sideBtn");
+                launch->setProperty("placeName", cmd.label);
+                launch->setAccessibleName(cmd.label);
+                launch->setProperty("extensionKey", e.key);
+                places->addWidget(launch);
+            }
+        }
+    }
     for (const auto &volume : detection.mountable) {
         if (std::any_of(devices.cbegin(), devices.cend(),
                         [&](const Place &p) { return p.device == volume.device; }))

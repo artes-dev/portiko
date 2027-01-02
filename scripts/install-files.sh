@@ -35,7 +35,7 @@ if [[ -z ${DESTDIR:-} && -d "$app" ]]; then
         done
     )
 fi
-for name in archive-inspector.py duplicate-finder git-companion.py image-tools.py; do
+for name in archive-inspector.py duplicate-finder git-companion.py image-tools.py cloud-drives.py; do
     install -Dm755 "build/plugins/$name" "$app/plugins/$name"
     install -Dm644 "build/plugins/$name.json" "$app/plugins/$name.json"
 done

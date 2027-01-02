@@ -55,6 +55,14 @@ void addExtensionActions(QMenu &menu, const QString &placement, const ExtensionC
     }
 }
 
+void launchSidebarCommand(const Extension &e, const ExtensionCommand &cmd, QString drive = {}) {
+    QJsonObject request{{"version", 1}, {"command", cmd.id}, {"directory", ""},
+                        {"selection", QJsonArray()}, {"settings", e.settings(prefs)}};
+    if (!drive.isEmpty())
+        request["drive"] = drive;
+    dispatchExtension(e, cmd, {}, request);
+}
+
 void plugins() {
     auto ctx = extensionContext();
     ExtensionManager manager(this, prefs, pluginPath, ctx);
@@ -64,6 +72,7 @@ void plugins() {
     host->actionCache.reset();
     if (host->other)
         host->other->actionCache.reset();
+    host->sidebar();
     if (manager.refreshPreviews) {
         host->inspectors = Extension::inspectors(pluginPath, prefs);
         host->inspect();

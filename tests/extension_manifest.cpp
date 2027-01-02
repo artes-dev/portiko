@@ -64,6 +64,7 @@ int main(int argc, char **argv) {
     rejects("inputs", "bad");
     rejects("repository", "true");
     rejects("viewFiles", 1);
+    rejects("menus", QJsonArray{"sidebar"});
     rejects("next", "do-anything");
     rejects("inputs", QJsonArray{QJsonObject{{"id", "n"},
                                              {"label", "Value"},
