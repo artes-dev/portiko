@@ -9,6 +9,7 @@ cleanup(){
 trap cleanup EXIT
 export TMP_FIXTURE="$work"
 export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache"
+export XDG_STATE_HOME="$work/state"
 export MESA_SHADER_CACHE_DISABLE=true QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR=1 QT_STYLE_OVERRIDE=Fusion LC_ALL=C.UTF-8
 unset WAYLAND_DISPLAY
 mkdir -p "$work/sample" "$work/config/Bloodfile" "$work/drop/Alpha" "$work/drop/Beta"

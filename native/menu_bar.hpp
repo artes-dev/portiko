@@ -65,7 +65,7 @@ void menuBarToggle(QMenu &menu) {
 }
 void populateMenuBar(QMenu &m, const QString &location) {
     const auto ctx = extensionContext();
-    const auto &names = ctx.names;
+    const auto names = showingRecent() ? selection() : ctx.names;
     if (location == "file") {
         m.addAction(icon("plus"), "New Tab\tCtrl+T", this, [this] { addTab(currentFolder()); });
         auto create = m.addMenu(icon("folder"), "Create New");
@@ -95,9 +95,17 @@ void populateMenuBar(QMenu &m, const QString &location) {
                     [this, names] { copyLocation(names); });
         m.addSeparator();
         m.addAction("Select All\tCtrl+A", this, [this] { active()->selectAll(); });
+        if (showingRecent()) {
+            m.addSeparator();
+            if (!names.isEmpty())
+                m.addAction("Remove from Recent Files", this, [this, names] { changeRecent(names); });
+            m.addAction("Clear Recent Files…", this, [this] { changeRecent(); });
+        }
     } else if (location == "view") {
-        fillViewMenu(m);
-        fillSortMenu(*m.addMenu("Sort By"));
+        if (!showingRecent()) {
+            fillViewMenu(m);
+            fillSortMenu(*m.addMenu("Sort By"));
+        }
         m.addAction(icon("refresh"), "Refresh\tF5", this, [this] { load(true); });
     } else if (location == "go") {
         m.addAction(icon("back"), "Back\tAlt+Left", this, [this] {
@@ -106,8 +114,9 @@ void populateMenuBar(QMenu &m, const QString &location) {
         m.addAction(icon("next"), "Forward\tAlt+Right", this, [this] {
              travel(1);
          })->setEnabled(forward->isEnabled());
-        m.addAction(icon("up"), "Parent Folder\tAlt+Up", this, [this] { up(); });
+        m.addAction(icon("up"), "Parent Folder\tAlt+Up", this, [this] { up(); })->setEnabled(!showingRecent());
         m.addAction(icon("home"), "Home\tAlt+Home", this, [this] { navigate(home()); });
+        m.addAction(icon("recent"), "Recent Files", this, [this] { navigate(RecentTree::location); });
         m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
         m.addAction(icon("trash"), "Trash", this, [this] { openTrash(); });
         m.addAction("Edit Location\tCtrl+L", this, [this] { editPath(); });

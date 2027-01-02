@@ -305,7 +305,15 @@ void sidebarMenu(QPoint global, Place item) {
         action->setChecked(value);
         connect(action, &QAction::triggered, this, change);
     };
-    if (item.trash()) {
+    if (item.id == "Places/recent") {
+        menu.addAction(icon("recent"), "Open Recent Files", target, [target, folder] { target->navigate(folder); });
+        menu.addAction(icon("plus"), "Open in New Tab", target, [target, folder] { target->addTab(folder); });
+        menu.addAction("Open in New Window", this, [this, folder] { launch(bin, {folder}, home()); });
+        menu.addAction(icon("panel"), "Open in Split View", this, [this, folder, target] { openSplit(folder, target); });
+        menu.addSeparator();
+        menu.addAction("Clear Recent Files…", target, [target] { target->changeRecent(); });
+        menu.addSeparator();
+    } else if (item.trash()) {
         menu.addAction(icon("trash"), "Open Trash", this, [this] { openTrash(); });
         menu.addAction(icon("cloud"), "Browse KDE Trash", target,
                        [target] { target->navigate("trash:/"); });
@@ -476,7 +484,7 @@ void sidebar() {
             bool hiddenItem = prefs.value(prefix + "hidden").toBool();
             if (!showAllPlaces && hiddenItem)
                 continue;
-            if (!item.drive() && !item.trash()) {
+            if (!item.drive() && !item.trash() && item.id != "Places/recent") {
                 item.name = prefs.value(prefix + "name", item.name).toString();
                 item.symbol = prefs.value(prefix + "symbol", item.symbol).toString();
                 if (!item.bookmark())
@@ -486,6 +494,7 @@ void sidebar() {
                 item.symbol, item.name,
                 item.offline   ? "Mount and open " + item.device
                 : item.trash() ? "View and empty Trash"
+                : item.folder == RecentTree::location ? "Browse recently opened files by date"
                                : item.folder,
                 [this, item] {
                     if (item.offline) {
@@ -536,6 +545,7 @@ void sidebar() {
     standard("image", "Pictures", P::PicturesLocation);
     standard("music", "Music", P::MusicLocation);
     standard("video", "Videos", P::MoviesLocation);
+    defaults << Place("Places", "Recent Files", "recent", RecentTree::location);
     defaults << Place("Places", "Network", "cloud", "remote:/");
     defaults << Place("Places", "Trash", "trash", "trash:/");
     group("Places", defaults);

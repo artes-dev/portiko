@@ -120,6 +120,10 @@ See the [rendering measurements and reproduction steps](benchmarks/rendering.md)
 
 ## Places and drives
 
+Open **Places → Recent Files** or **Go → Recent Files** to see local files grouped by **Today**, **Yesterday** and earlier dates. The most recently opened files come first. Collapse a date with its arrow, filter by name or path, or press **F5** to refresh. Right-click a file and choose **Open Containing Folder** to select it in its original folder.
+
+Portiko combines its own opens with available desktop history, including the current Plasma activity. It shows up to 200 files from the last 90 days, skipping missing files and network mounts. **Remove from Recent Files** hides selected entries. Right-click **Recent Files** in Places and choose **Clear Recent Files…** to clear the list for Portiko. Both actions leave the files and other applications’ history intact. To stop recording and displaying recent files, turn off **Remember and show recently opened files** under **Configure Portiko → Behavior**.
+
 **Drives** lists mounted data volumes by filesystem label, including internal disks mounted at custom paths such as `/data`. For an unlabeled volume, Portiko uses the desktop’s suggested name, partition name, disk model or mount folder. If a volume has several mount points, click its name to open the main one or right-click it and choose **Mount Points** to pick another. Portiko prefers the filesystem root, then the shortest path by directory depth.
 
 Click **Trash** in Places or choose **Go → Trash** to review deleted items. Filter by name or original location, sort by deletion date or size, and press **F5** to refresh. **Restore** returns selected items to their original folders if those folders exist and the names are available.

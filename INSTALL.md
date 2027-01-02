@@ -127,6 +127,7 @@ For the [network and drive features](docs/guide.md#network-folders-and-kio), ins
 | --- | --- |
 | `~/.local/lib/bloodfile/` | Application, desktop library and bundled extensions |
 | `~/.config/Bloodfile/Bloodfile.conf` | Settings under `XDG_CONFIG_HOME` |
+| `~/.local/state/portiko/recent.json` | Portiko’s private Recent Files list and removal preferences under `XDG_STATE_HOME` |
 | `~/.cache/bloodfile/` | Private build compiler under `XDG_CACHE_HOME`, when needed |
 
 For source builds on x86-64 or AArch64, `scripts/bootstrap.py` verifies the [Blood v0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) archive against the pinned SHA-256 digest. To provide the archive locally, point `BLOODFILE_ARTIFACT_DIR` at an absolute directory containing the original release filename.

@@ -134,7 +134,7 @@ void applyTheme() {
         preview->setTheme(lightTheme);
         auto index = inspectedIndex();
         if (index.isValid())
-            pic->setPixmap(files.rows.at(sorted.mapToSource(index).row()).symbol().pixmap(22, 22));
+            pic->setPixmap(inspectedEntry(index).symbol().pixmap(22, 22));
     }
     active()->viewport()->update();
     if (other)

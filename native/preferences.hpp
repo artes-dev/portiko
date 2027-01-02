@@ -81,7 +81,10 @@ void applyPreferences(bool refreshPreview = false) {
     const bool reloadHidden = hidden != prefs.value("hidden", false).toBool();
     hidden = prefs.value("hidden", false).toBool();
     hiddenBtn->setChecked(hidden);
-    if (!path.isEmpty()) {
+    if (showingRecent()) {
+        updateAddress();
+        load(true);
+    } else if (!path.isEmpty()) {
         updateAddress();
         if (reloadHidden)
             updateHidden();
@@ -252,6 +255,7 @@ void settings() {
     group("Navigation");
     choice("singleClick", "Open items", {"Double-click", "Single-click icon or row"}, {false, true});
     v->addWidget(check("doubleClickUp", "Double-click empty space to go up one folder", true));
+    v->addWidget(check("recentFiles", "Remember and show recently opened files", true));
     group("Ask Before");
     v->addWidget(check("confirmTrash", "Moving items to the Trash", true));
     v->addWidget(check("confirmMove", "Moving items to a different folder", true));

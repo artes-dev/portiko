@@ -166,9 +166,14 @@ void setupInspector() {
     pageControls->hide();
     paper->hide();
 }
+Entry inspectedEntry(const QModelIndex &idx) const {
+    if (showingRecent())
+        return RecentTree::entry(recent->file(idx));
+    return files.rows.at(sorted.mapToSource(idx).row());
+}
 QModelIndex inspectedIndex() {
-    auto selected = list->selectionModel()->selectedRows();
-    if (selected.size() != 1 || QDir(path).filePath(selected.front().data().toString()) != inspectedFile)
+    auto selected = active()->selectionModel()->selectedRows();
+    if (selected.size() != 1 || QDir(path).filePath(inspectedEntry(selected.front()).name.toString()) != inspectedFile)
         return {};
     return selected.front();
 }
@@ -340,7 +345,7 @@ void inspect() {
     if (playback && !pane->isHidden()) {
         const auto index = inspectedIndex();
         if (index.isValid()) {
-            const auto item = files.rows.at(sorted.mapToSource(index).row());
+            const auto item = inspectedEntry(index);
             if (!playback->failed && item.kind == 0 && item.size == playback->bytes &&
                 item.modified == playback->modified)
                 return; // A directory refresh should not restart the same file.
@@ -363,14 +368,14 @@ void inspect() {
     if (pane->isHidden())
         return;
     inspectionScroll->verticalScrollBar()->setValue(0);
-    auto ids = list->selectionModel()->selectedRows();
+    auto ids = active()->selectionModel()->selectedRows();
     details->show();
     if (ids.size() != 1) {
         details->setText(ids.isEmpty() ? "Select a file to inspect" : info->text());
         return;
     }
-    auto e = files.rows.at(sorted.mapToSource(ids.first()).row());
-    if (path.isEmpty()) {
+    auto e = inspectedEntry(ids.first());
+    if (path.isEmpty() && !showingRecent()) {
         details->setText(Locations::child(remote, e.name.toString()));
         return;
     }

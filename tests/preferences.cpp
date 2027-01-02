@@ -34,6 +34,8 @@ static void loaded(Window &window) {
 #include "bundled_checks.hpp"
 #include "rename_checks.hpp"
 #include "media_checks.hpp"
+#include "recent_store_checks.hpp"
+#include "recent_checks.hpp"
 
 static void testNameOrder() {
     DirectoryRows rows;
@@ -550,7 +552,7 @@ int main(int argc, char **argv) {
     }
     QTemporaryDir root;
     expect(root.isValid(), "Missing temporary directory");
-    for (const auto &name : {"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"})
+    for (const auto &name : {"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"})
         qputenv(name, root.path().toUtf8());
     QApplication app(argc, argv);
     app.setApplicationName("Bloodfile");
@@ -763,6 +765,8 @@ int main(int argc, char **argv) {
            "Custom startup or forgetting session failed");
     custom.close();
     testDesign(root.path());
+    testRecentStore(root.path());
+    testRecentFiles(root.path());
     testExtensions(root.path());
     testBundled(root.path());
     testListingMemory();

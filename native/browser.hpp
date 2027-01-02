@@ -4,6 +4,8 @@ QAbstractItemView *active() {
     return static_cast<QAbstractItemView *>(views->currentWidget());
 }
 void view(bool icons) {
+    if (showingRecent())
+        return;
     if (!icons && active() == grid)
         thumbnails->reset();
     gridSurface(icons);
@@ -26,6 +28,8 @@ void layoutDetails() {
     }
 }
 void refilter(const QString &text) {
+    if (showingRecent())
+        return presentRecent(recent->entries, 0);
     ++previewId;
     auto selection = list->selectionModel();
     const auto current = sorted.mapToSource(selection->currentIndex());
@@ -67,6 +71,8 @@ void updateHidden() {
         say(sorted.rowCount() ? "" : "No items here");
 }
 void toggleHidden() {
+    if (showingRecent())
+        return;
     hidden = !hidden;
     hiddenBtn->setChecked(hidden);
     rememberView("hidden", hidden);
@@ -139,7 +145,7 @@ void crumbsForPath() {
                 h->addWidget(label("/", "meta"));
             }
         }
-        auto current = button(remote.isEmpty() ? "" : "cloud",
+        auto current = button(showingRecent() ? "recent" : remote.isEmpty() ? "" : "cloud",
                               fontMetrics().elidedText(labelOf(folder), Qt::ElideMiddle, 118), folder,
                               [this] { editPath(); });
         current->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -293,6 +299,8 @@ void travel(int n) {
         scanner->waitForFinished(1);
 }
 void up() {
+    if (showingRecent())
+        return;
     navigate(remote.isEmpty() ? QDir::cleanPath(path + "/..") : Locations::parent(remote));
 }
 void activate() {
@@ -305,7 +313,8 @@ void activate() {
         startupScan = startListing(path, this);
     if (tabs->count() > 1) {
         for (int i = 0; i < tabs->count(); ++i)
-            tabs->setTabIcon(i, icon("folder", i == tabs->currentIndex() ? accent : iconInk));
+            tabs->setTabIcon(i, icon(pages[i].history[pages[i].pos].path == RecentTree::location ? "recent" : "folder",
+                                     i == tabs->currentIndex() ? accent : iconInk));
     }
     tabs->setTabText(tabs->currentIndex(), labelOf(folder).replace("&", "&&"));
     tabs->setTabToolTip(tabs->currentIndex(), folder.toHtmlEscaped());
@@ -324,6 +333,8 @@ void activate() {
     active()->setFocus();
 }
 QStringList selection() {
+    if (showingRecent())
+        return recent->paths();
     QStringList names;
     for (auto i : list->selectionModel()->selectedRows())
         names << i.data().toString();
@@ -347,6 +358,15 @@ bool selectNames(const QStringList &names, bool reveal = false, bool requireAll 
     return !matches.empty();
 }
 void counts() {
+    if (showingRecent()) {
+        auto text = QString("%1 recent file%2").arg(recent->visibleFiles).arg(recent->visibleFiles == 1 ? "" : "s");
+        const int selected = recent->selectedItems().size();
+        if (selected)
+            text += QString("   ·   %1 selected").arg(selected);
+        info->setText(text);
+        info->setToolTip(text);
+        return;
+    }
     const auto indexes = list->selectionModel()->selectedRows();
     QStringList stats{QLocale().toString(sorted.rowCount()) +
                       (search.isEmpty() ? sorted.rowCount() == 1 ? " item" : " items" : " matches")};
@@ -436,6 +456,7 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
         searchIndex.reset();
     if (keep)
         scroll = active()->verticalScrollBar()->value();
+    recentMode(showingRecent());
     if (!keep) {
         ++previewId;
         if (!files.rows.isEmpty())
@@ -455,6 +476,8 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
         say("Reading…");
     else if (!notice->text().isEmpty())
         say("");
+    if (showingRecent())
+        return loadRecent(scroll);
     // A plain listing includes dotfiles so changing visibility is a local projection.
     // Recursive search still prunes hidden subtrees in the worker.
     const QString query = search.isEmpty() ? filter->text() : QString();

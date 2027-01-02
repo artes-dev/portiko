@@ -66,7 +66,7 @@ void shortcuts() {
             cancel(scanner);
             say("Stopped · F5 to reload");
         } else
-            list->clearSelection();
+            active()->clearSelection();
         active()->setFocus();
     });
 }
@@ -80,6 +80,7 @@ void openFile(const QString &file) {
     const auto request = ++openRequest;
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(file)))
         return problem("No application could open this file.");
+    rememberFile(file);
     if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
         return;
 
@@ -108,6 +109,15 @@ void openFile(const QString &file) {
 void open(QModelIndex idx) {
     if (!idx.isValid())
         return;
+    if (showingRecent()) {
+        if (idx.model() != recent->model())
+            return;
+        if (idx.parent().isValid())
+            openFile(recent->file(idx).path);
+        else if (recent->model()->hasChildren(idx))
+            recent->setExpanded(idx, !recent->isExpanded(idx));
+        return;
+    }
     auto e = files.rows.at(sorted.mapToSource(idx).row());
     if (path.isEmpty())
         return openVirtual(e.name.toString());
@@ -181,7 +191,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
             return true;
         }
     }
-    if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid))
+    if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid || obj == recent))
         return false;
     auto k = static_cast<QKeyEvent *>(ev);
     // QLineEdit leaves Return unaccepted while the delegate queues the commit.
@@ -418,7 +428,7 @@ void trash() {
 void copy(bool cut) {
     if (readOnlyLocation() && cut)
         return;
-    if (path.isEmpty())
+    if (path.isEmpty() && !showingRecent())
         return copyLocation(selection());
     auto names = selection();
     if (names.isEmpty())

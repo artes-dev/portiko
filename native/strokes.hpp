@@ -35,6 +35,7 @@ static const QHash<QString, QString> strokes = {
     {"link", "M10 7l2-2a5 5 0 017 7l-2 2M14 17l-2 2a5 5 0 01-7-7l2-2M8 16l8-8"},
     {"eye", "M2 12q10-16 20 0-10 16-20 0M15 12a3 3 0 11-6 0 3 3 0 016 0"},
     {"trash", "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"},
+    {"recent", "M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"},
     {"recover", "M3 10l5-5m-5 5 5 5M3 10h11a6 6 0 0 1 6 6v3"},
     {"pin", "M8 3h8l-1 6 4 5H5l4-5zM12 14v7"},
     {"more", "M4 12h1M11.5 12h1M19 12h1"},

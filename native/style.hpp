@@ -101,6 +101,7 @@ static QIcon icon(QString name, QString color = iconInk) {
                                                {"link", "edit-link"},
                                                {"eye", "view-hidden"},
                                                {"trash", "user-trash"},
+                                               {"recent", "document-open-recent"},
                                                {"recover", "edit-undo"},
                                                {"pin", "bookmark-new"},
                                                {"more", "view-more-symbolic"},

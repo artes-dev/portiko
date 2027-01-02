@@ -18,12 +18,15 @@
 #include "kde_places.hpp"
 #include "sidebar_place.hpp"
 #include "activation.hpp"
+#include "recent_tree.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
 static QString home() {
     return QDir::homePath();
 }
 static QString labelOf(QString path) {
+    if (path == RecentTree::location)
+        return "Recent Files";
     if (Locations::isUrl(path))
         return Locations::title(path);
     return path == "/" ? path : QFileInfo(path).fileName();
@@ -373,6 +376,10 @@ struct Window : QWidget {
             refilter(v);
         });
         connect(filter, &QLineEdit::returnPressed, this, [this] {
+            if (showingRecent()) {
+                recent->setFocus();
+                return;
+            }
             if (!filter->text().trimmed().isEmpty()) {
                 search = filter->text();
                 sorted.filter("", hidden);
@@ -436,6 +443,7 @@ struct Window : QWidget {
     }
 #include "navigation.hpp"
 #include "grid.hpp"
+#include "recent.hpp"
 #include "inspection.hpp"
 #include "search.hpp"
 #include "browser.hpp"

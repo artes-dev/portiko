@@ -92,7 +92,9 @@ void openWith(const QString &file) {
     }));
 }
 void properties(const QStringList &names) {
-    if (path.isEmpty()) {
+    if (showingRecent() && names.isEmpty())
+        return;
+    if (path.isEmpty() && !showingRecent()) {
         if (!kioClient().isEmpty() && names.size() <= 1)
             launch(kioClient(),
                    {"openProperties", names.isEmpty() ? remote : Locations::child(remote, names.first())},
@@ -294,6 +296,11 @@ void pasteAction(QMenu &menu, QString target, QString title) {
 }
 void menu(QPoint point) {
     QMenu m(this);
+    if (showingRecent()) {
+        recentMenu(m);
+        m.exec(point);
+        return;
+    }
     const auto ctx = extensionContext();
     const auto &names = ctx.names;
     if (readOnlyLocation()) {

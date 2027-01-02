@@ -93,5 +93,5 @@ build/test-extension-manifest: tests/extension_manifest.cpp native/extensions.hp
 build/test-trash: tests/trash.cpp native/trash_store.hpp | build
 	$(CXX) $(CXXFLAGS) $< -o $@ $$(pkg-config --cflags --libs Qt6Core)
 
-build/test-preferences: tests/preferences.cpp tests/browse_checks.hpp tests/storage_checks.hpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp tests/media_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
+build/test-preferences: tests/preferences.cpp tests/browse_checks.hpp tests/storage_checks.hpp tests/sidebar_checks.hpp tests/design_checks.hpp tests/extension_checks.hpp tests/bundled_checks.hpp tests/rename_checks.hpp tests/media_checks.hpp tests/recent_store_checks.hpp tests/recent_checks.hpp build/brand.cpp $(wildcard native/*.hpp native/*.cpp) | build
 	$(CXX) $(CXXFLAGS) -O0 $< build/brand.cpp -o $@ $$(pkg-config --cflags mpv) $$(pkg-config --cflags --libs $(QT) Qt6Test)
