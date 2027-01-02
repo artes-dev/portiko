@@ -2,6 +2,8 @@
 
 **Portiko is a high-performance alternative to Dolphin for KDE Plasma and other Linux desktops.**
 
+**[Mount Google Drive in Portiko](#google-drive)** with the optional Cloud Drives extension. Sign in through your browser, browse multiple accounts and Shared Drives alongside local folders, and choose which drives mount at login.
+
 | Porcelain Light | Graphite Dark |
 | :---: | :---: |
 | [![Portiko showing a grid of landscape prints and the selected image’s details](docs/screenshots/porcelain.png)](docs/screenshots/porcelain.png) | [![Portiko showing the feature/contours Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)](docs/screenshots/graphite.png) |
@@ -10,16 +12,16 @@
 
 Review changes on your Git branch, listen to a recording, or browse photos in a thumbnail grid. Portiko runs on Wayland and X11.
 
-[Install](#install) · [Portiko vs Dolphin](#performance) · [Media previews](#media-previews) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
+[Install](#install) · [Google Drive](#google-drive) · [Portiko vs Dolphin](#performance) · [Media previews](#media-previews) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
 
 ## Install
 
-**[Download Portiko 0.4.0 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.4.0)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
+**[Download Portiko 0.5.0 for Linux](https://github.com/artes-dev/portiko/releases/tag/0.5.0)** · [Verify the OpenPGP signature](INSTALL.md#verify-a-download) · [Install](INSTALL.md#linux-packages)
 
 - **x86-64** — Choose the Arch package for CachyOS or Arch, the DEB for Debian or Ubuntu, or the matching RPM for Fedora, openSUSE or Enterprise Linux 10. An AppImage and a per-user archive are also available.
 - **ARM64** — Choose the `arm64.deb` for Debian or Ubuntu, or the `aarch64.AppImage` to run with bundled Qt.
 
-You can try Portiko alongside your current file manager. [Portiko 0.4.0](https://github.com/artes-dev/portiko/releases/tag/0.4.0) adds a live audio waveform to the Inspector and makes folders easier to see on light backgrounds.
+You can try Portiko alongside your current file manager. [Portiko 0.5.0](https://github.com/artes-dev/portiko/releases/tag/0.5.0) adds Google Drive integration, network share discovery, drive space indicators and Recent Files.
 
 ### Install from an archive or source
 
@@ -43,6 +45,25 @@ You can now launch **Portiko** from your desktop's application menu.
 - **Source builds** may download the Blood compiler and locked Markdown dependencies. With dependencies installed, the current binary archive installs without network access.
 
 See the [installation guide](INSTALL.md) for prerequisites, upgrades and how to make Portiko your default file manager.
+
+## Google Drive
+
+1. Install **rclone**, **FUSE 3** and **PyQt6** from your distribution’s package manager. On CachyOS or Arch, run `sudo pacman -S rclone fuse3 python-pyqt6`. Cloud Drives needs a systemd user session and access to `/dev/fuse`.
+2. Press **Ctrl+Shift+E**, select **Cloud Drives** and check **Enabled**.
+3. In the sidebar, open **Remote → Cloud Drives… → Add Google Drive…**. Name the drive and choose **Mount at login**, **Read only** or **Choose a Shared Drive after sign-in** as needed.
+4. Select **Sign in with Google** and finish in your browser. Open the drive under **Remote**. Repeat for additional accounts.
+
+Already use rclone? Choose **Import…** in Cloud Drives and select your configuration file.
+
+<details>
+<summary>Mounts, permissions and local storage</summary>
+
+- Mounted drives appear under **Remote** and at `~/Cloud Drives/<name>`. Use **Cloud Drives…** to mount or unmount them. Close files and let pending uploads finish before unmounting. Change cache size, login and access settings while unmounted.
+- **Import…** references a Google Drive remote in an existing unencrypted rclone configuration. It creates a separate mount and leaves existing services alone. Avoid editing the same files through two mounts. rclone may refresh tokens in the original configuration.
+- New accounts use a private rclone configuration under `~/.config/portiko/cloud-drives`. Choosing **Read only** during sign-in requests read-only Google access. Switching an existing mount to read-only limits local writes and keeps its original Google permissions.
+- Each drive runs as a systemd user service. Closing Portiko or disabling the extension leaves services running. To disconnect, unmount the drive and choose **Remove** before disabling the extension. This removes its service and private configuration. Google files, imported configurations and cached files under `~/.cache/portiko/cloud-drives` remain. Revoke Google access separately in your Google Account.
+
+</details>
 
 ## Performance
 
@@ -180,17 +201,6 @@ Portiko also includes **Image Tools** for resizing and converting images, **Git 
 Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove extensions. Commands run when you choose them, with your account's permissions. Install only code you trust.
 
 [Write an extension](EXTENSIONS.md) in any language that can read stdin and write stdout. Add native menu items, request input, show a review list or render a preview.
-
-### Google Drive
-
-Enable **Cloud Drives** in **Extensions** (Ctrl+Shift+E). Open **Remote → Cloud Drives…** in the sidebar and choose **Add Google Drive**. Give the drive a name, choose whether to mount it at login, then sign in through your browser. For a Shared Drive, check the Shared Drive option before signing in. Repeat for additional accounts.
-
-Use your distribution’s package manager to install rclone, FUSE 3 and PyQt6. On CachyOS or Arch, run `sudo pacman -S rclone fuse3 python-pyqt6`. Cloud Drives requires a systemd user session and access to `/dev/fuse`.
-
-- Mounted drives appear under **Remote** and at `~/Cloud Drives/<name>`. Use **Cloud Drives…** to mount or unmount them. Close files and let pending uploads finish before unmounting. Change cache size, login and access settings while unmounted.
-- **Import…** references a Google Drive remote in an existing unencrypted rclone configuration. It creates a separate mount and leaves existing services alone. Avoid editing the same files through two mounts. rclone may refresh tokens in the original configuration.
-- New accounts use a private rclone configuration under `~/.config/portiko/cloud-drives`. Choosing **Read only** during sign-in requests read-only Google access. Switching an existing mount to read-only limits local writes and keeps its original Google permissions.
-- Each drive runs as a systemd user service. Closing Portiko or disabling the extension leaves services running. To disconnect, unmount the drive and choose **Remove** before disabling the extension. This removes its service and private configuration. Google files, imported configurations and cached files under `~/.cache/portiko/cloud-drives` remain. Revoke Google access separately in your Google Account.
 
 ## Contributing
 
