@@ -570,8 +570,8 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
             listVirtual(scroll);
             return;
         }
-        Locations::mount(
-            this, KdePlaces::mountUrl(remote),
+        mountLocation(
+            remote,
             [this, gen, keep, scroll](QString mounted, QString error, bool unavailable) {
                 if (gen != generation)
                     return;
@@ -589,7 +589,7 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
                 newButton->setEnabled(!readOnlyLocation());
                 say("Reading…");
                 scanFolder(keep, scroll, gen);
-            });
+            }, true);
         return;
     }
     scanFolder(keep, scroll, gen);
@@ -670,7 +670,7 @@ void scanFolder(bool keep, int scroll, int gen) {
             if (network && remote.isEmpty())
                 gitDelay.start();
         },
-        [this, gen, network, key](QString msg) {
+        [this, gen, network, key, scroll](QString msg) {
             scanner = nullptr;
             if (network) {
                 folderCache().forgetPreview(key);
@@ -683,6 +683,11 @@ void scanFolder(bool keep, int scroll, int gen) {
                 files.base.clear();
                 files.replace({});
                 newButton->setEnabled(false);
+                // Some FUSE workers defer access checks until opendir.
+                if (search.isEmpty() && QUrl(remote).scheme() == "smb" &&
+                    (msg.endsWith("(errno 13)") || msg.endsWith("(errno 1)")) &&
+                    !kioClient().isEmpty())
+                    return listVirtual(scroll, true);
                 // A URL can name a document. Reveal it without auto-launching a downloaded file.
                 if (Locations::parent(remote) != remote && search.isEmpty()) {
                     auto check = new QFutureWatcher<bool>(this);

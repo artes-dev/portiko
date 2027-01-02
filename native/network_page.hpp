@@ -103,7 +103,7 @@ struct NetworkPage final : QWidget {
                 auto hint = item.url.toHtmlEscaped();
                 if (discovery && discovery->failed.contains(item.url)) {
                     row->setIcon(1, QIcon::fromTheme("dialog-warning", icon("info")));
-                    hint += "\nCould not list shares. Open the server to retry or sign in.";
+                    hint += "\n" + discovery->reason(item.url);
                 }
                 for (int col = 0; col < 3; ++col)
                     row->setToolTip(col, hint);

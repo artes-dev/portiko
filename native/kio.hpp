@@ -45,6 +45,37 @@ static QString kioClient() {
     }
     return {};
 }
+// KIO Fuse may run a worker without a UI delegate. When that worker denies
+// access, let KDE handle the credentials, then try the original request once.
+// Never put a password from a bookmark on a process command line.
+void mountLocation(const QString &address, std::function<void(QString, QString, bool)> done,
+                   bool navigation = false) {
+    const auto url = KdePlaces::mountUrl(address);
+    Locations::mount(this, url, [this, url, navigation, gen = generation, done](QString path, QString error,
+                                                                                bool unavailable) {
+        if (navigation && gen != generation)
+            return;
+        if (!path.isEmpty() || unavailable || url.scheme() != "smb" || !url.password().isEmpty() ||
+            !Network::loginRequired(error) || kioClient().isEmpty())
+            return done(path, error, unavailable);
+        say("Waiting for KDE sign-in…");
+        auto auth = job(
+            {"--interactive", "stat", url.toString(QUrl::FullyEncoded | QUrl::RemovePassword)}, {},
+            [this, url, navigation, done](QByteArray) {
+                if (navigation)
+                    scanner = nullptr;
+                Locations::mount(this, url, done);
+            },
+            [this, navigation, done](QString) {
+                if (navigation)
+                    scanner = nullptr;
+                done({}, "Sign-in cancelled or access denied.", false);
+            },
+            kioClient());
+        if (navigation)
+            scanner = auth;
+    });
+}
 void transferToShare(QStringList names, QString dest, bool move) {
     if (mutation)
         return say("Wait for the current file operation to finish");
@@ -83,22 +114,61 @@ void transferToShare(QStringList names, QString dest, bool move) {
             },
             failed, client);
     };
-    Locations::mount(this, KdePlaces::mountUrl(dest), connected);
+    mountLocation(dest, connected);
 }
 bool virtualArchive() const {
     const auto scheme = QUrl(remote).scheme();
     return (scheme == "zip" || scheme == "tar" || scheme == "ar" || scheme == "archive") &&
            !kioClient().isEmpty();
 }
-void listVirtual(int scroll) {
+void unavailableServer() {
+    const auto name = QUrl(remote).host();
+    say("Cannot reach " + name + ". Check the server and your network connection.");
+    auto client = QStandardPaths::findExecutable("tailscale");
+    if (client.isEmpty() || !Network::localServer(remote))
+        return;
+    scanner = job(
+        {"status", "--json"}, {},
+        [this, name, gen = generation](QByteArray status) {
+            scanner = nullptr;
+            auto alternative = Network::alternativeServer(remote, status);
+            if (alternative.isEmpty() || gen != generation)
+                return;
+            QMessageBox box(QMessageBox::Question, "Server Unreachable", {}, QMessageBox::Cancel, this);
+            box.setTextFormat(Qt::PlainText);
+            box.setText("Cannot reach " + name + " on this network.");
+            box.setInformativeText("A device with the same name is online on Tailscale. "
+                                   "Connect to this address instead?\n\n" + alternative);
+            auto retry = box.addButton("Try Tailscale", QMessageBox::AcceptRole);
+            box.setDefaultButton(QMessageBox::Cancel);
+            box.button(QMessageBox::Cancel)->setFocus();
+            box.exec();
+            if (gen != generation || box.clickedButton() != retry)
+                return;
+            // Replace the failed visit so Back returns to the Network page.
+            tab().history[tab().pos].path = alternative;
+            activate();
+        },
+        [this](QString) { scanner = nullptr; }, client);
+    QTimer::singleShot(2500, scanner, [proc = scanner] { proc->kill(); });
+}
+void listVirtual(int scroll, bool authenticate = false) {
     connecting = false;
     files.base.clear();
     const QString key = "virtual:" + remote;
     if (files.rows.isEmpty())
         showRemotePreview(key, scroll);
     QStringList args{"ls", remote};
-    if (Network::server(remote))
+    // A noninteractive LAN error carries the connection diagnostic. KDE's
+    // interactive command can exit with no message when a host is offline.
+    const bool checkLan = !authenticate && Network::localServer(remote);
+    const bool interactive = !checkLan && QUrl(remote).scheme() == "smb";
+    if (checkLan)
+        args.prepend("--noninteractive");
+    else if (interactive) {
         args.prepend("--interactive");
+        say("Connecting · Sign in if requested by KDE");
+    }
     scanner = job(
         args, {},
         [this, scroll, key](QByteArray output) {
@@ -125,11 +195,17 @@ void listVirtual(int scroll) {
             else
                 say(pasteTarget().isEmpty() ? "KIO · Read-only browsing" : "KIO · Network folder");
         },
-        [this, key](QString error) {
+        [this, key, scroll, checkLan, interactive](QString error) {
             scanner = nullptr;
+            if (checkLan && !Network::unreachable(error))
+                return listVirtual(scroll, true);
             folderCache().forgetPreview(key);
             files.replace({});
             info->setText("Unable to connect");
+            if (checkLan)
+                return unavailableServer();
+            if (interactive && (error.isEmpty() || error == "Unknown error"))
+                return say("Sign-in cancelled or the server could not be reached. Press F5 to retry.");
             say(error);
         },
         kioClient());

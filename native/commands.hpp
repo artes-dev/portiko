@@ -64,6 +64,7 @@ void shortcuts() {
             say("Stopped · F5 to refresh");
         } else if (connecting) {
             ++generation;
+            cancel(scanner);
             connecting = false;
             say("Stopped · F5 to reconnect");
         } else if (scanner) {

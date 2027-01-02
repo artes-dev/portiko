@@ -21,7 +21,7 @@ struct StorageService : QDBusVirtualObject {
     QVariantMap windowInfo;
     QString root, uuid = "test-uuid", lastUrl, chooserFile;
     QString diskLabel = "Test disk";
-    int mounts = 0;
+    int mounts = 0, protectedMounts = 0;
     bool inserted = false;
     const QString block = Devices::objectRoot + "/block_devices/pk_test";
     QString introspect(const QString &) const override { return {}; }
@@ -62,6 +62,9 @@ struct StorageService : QDBusVirtualObject {
             if (url.host() == "denied.invalid")
                 return bus.send(
                     m.createErrorReply("org.kde.KIOFuse.VFS.Error.CannotMount", "Access denied"));
+            if (url.host() == "login.local" && ++protectedMounts == 1)
+                return bus.send(
+                    m.createErrorReply("org.kde.KIOFuse.VFS.Error.CannotMount", "Permission denied"));
             auto dest = QDir::cleanPath(root + url.path());
             if (url.host() == "slow.invalid") {
                 QTimer::singleShot(80, this, [bus, m, dest] { bus.send(m.createReply(dest)); });

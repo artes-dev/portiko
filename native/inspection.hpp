@@ -379,7 +379,7 @@ void inspect() {
         if (url.isEmpty())
             text = "Select a network location";
         else if (network->discovery && network->discovery->failed.contains(url))
-            text += "\n\nCould not list shares. Open the server to retry or sign in.";
+            text += "\n\n" + network->discovery->reason(url);
         else if (Network::server(url))
             text += "\n\nOpen the server to browse its shares.";
         else if (!local.isEmpty() && local != url)

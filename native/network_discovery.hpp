@@ -12,6 +12,60 @@ inline bool server(const QString &address) {
     const QUrl url(address);
     return url.scheme() == "smb" && !url.host().isEmpty() && (url.path().isEmpty() || url.path() == "/");
 }
+inline bool loginRequired(const QString &error) {
+    static const QRegularExpression denied(
+        "access denied|permission denied|authentication (required|failed)|login failed|logon_failure|"
+        "operation not permitted|not authorized",
+        QRegularExpression::CaseInsensitiveOption);
+    return denied.match(error).hasMatch();
+}
+inline bool unreachable(const QString &error) {
+    static const QRegularExpression offline(
+        "host unreachable|network is unreachable|host is unreachable|no route to host|unknown host|"
+        "could not resolve|connection (timed out|refused)",
+        QRegularExpression::CaseInsensitiveOption);
+    return offline.match(error).hasMatch();
+}
+inline bool localServer(const QString &address) {
+    const QUrl url(address);
+    return server(address) && url.userInfo().isEmpty() && url.port(445) == 445 && !url.hasQuery() &&
+           !url.hasFragment() &&
+           (url.host().endsWith(".local") || (!url.host().contains('.') && !url.host().contains(':')));
+}
+// A local service name is only a hint. Never forward a login, share path or
+// port, and require the user to confirm a single unambiguous online peer.
+inline QString alternativeServer(const QString &address, const QByteArray &status) {
+    if (!localServer(address) || status.size() > 4 * 1024 * 1024)
+        return {};
+    auto name = QUrl(address).host();
+    if (name.endsWith(".local"))
+        name.chop(6);
+    const auto root = QJsonDocument::fromJson(status).object();
+    const auto suffix = root.value("MagicDNSSuffix").toString().toLower();
+    if (root.value("BackendState") != "Running" || !suffix.endsWith(".ts.net"))
+        return {};
+    QString match;
+    const auto peers = root.value("Peer").toObject();
+    for (auto it = peers.begin(); it != peers.end(); ++it) {
+        const auto peer = it.value().toObject();
+        if (!peer.value("Online").toBool() ||
+            peer.value("HostName").toString().compare(name, Qt::CaseInsensitive))
+            continue;
+        auto host = peer.value("DNSName").toString().toLower();
+        if (host.endsWith('.'))
+            host.chop(1);
+        if (!match.isEmpty() || host.section('.', 1) != suffix)
+            return {};
+        QUrl url;
+        url.setScheme("smb");
+        url.setHost(host, QUrl::StrictMode);
+        url.setPath("/");
+        if (!url.isValid() || url.host() != host)
+            return {};
+        match = url.toString(QUrl::FullyEncoded);
+    }
+    return match;
+}
 inline QString type(QString protocol) {
     if (protocol.startsWith("fuse."))
         protocol.remove(0, 5);
@@ -90,11 +144,18 @@ struct Discovery final : QObject {
     QString client;
     QList<Item> items;
     QSet<QString> seen, hosts;
-    QSet<QString> failed;
+    QSet<QString> failed, protectedServers, offline;
     QStringList pending;
     QSet<QProcess *> workers;
     std::function<void()> changed;
     bool busy() const { return !workers.isEmpty() || !pending.isEmpty(); }
+    QString reason(const QString &url) const {
+        if (protectedServers.contains(url))
+            return "Sign in with KDE to list this server’s shares.";
+        if (offline.contains(url))
+            return "The server is unreachable on this network. Open it to retry.";
+        return "Could not list shares. Open the server to retry or sign in.";
+    }
     void stop() {
         changed = {};
         pending.clear();
@@ -126,15 +187,22 @@ struct Discovery final : QObject {
                const QString &serverUrl = {}) {
         auto proc = new QProcess(this);
         workers.insert(proc);
-        proc->setStandardErrorFile(QProcess::nullDevice());
+        if (serverUrl.isEmpty())
+            proc->setStandardErrorFile(QProcess::nullDevice());
         auto finish = [this, proc, receive, serverUrl](bool success) {
             if (!workers.remove(proc))
                 return;
             proc->deleteLater();
             if (success)
                 receive(proc->readAllStandardOutput());
-            else if (!serverUrl.isEmpty())
+            else if (!serverUrl.isEmpty()) {
                 failed.insert(serverUrl);
+                const auto error = QString::fromUtf8(proc->readAllStandardError());
+                if (loginRequired(error))
+                    protectedServers.insert(serverUrl);
+                else if (unreachable(error))
+                    offline.insert(serverUrl);
+            }
             pump();
         };
         connect(proc, &QProcess::readyReadStandardOutput, this, [proc] {

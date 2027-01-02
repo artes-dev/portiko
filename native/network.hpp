@@ -43,7 +43,7 @@ void mountShare(const QString &url, const QString &name) {
         host->sidebar();
         host->sidebarTarget()->say("Mounted at " + path);
     };
-    Locations::mount(host, KdePlaces::mountUrl(key), [host, finish](QString path, QString error, bool) {
+    host->mountLocation(key, [host, finish](QString path, QString error, bool) {
         if (path.isEmpty())
             return finish({}, error);
         // KIO Fuse can return a directory before the backend has connected.
@@ -94,6 +94,10 @@ void networkMenu(QMenu &menu) {
 void networkSelection() {
     const auto url = network->selected();
     network->open->setEnabled(!url.isEmpty());
+    const bool login = network->discovery && network->discovery->protectedServers.contains(url);
+    network->open->setText(login ? "Sign In…" : "Open");
+    network->open->setAccessibleName(login ? "Sign in with KDE" : "Open selected location");
+    network->open->setToolTip(network->open->accessibleName());
     auto host = owner ? owner : this;
     const bool mounted = !mountPath(url).isEmpty();
     network->mount->setText(mounted ? "Copy Path" : "Mount");
@@ -135,6 +139,10 @@ void loadNetwork(int scroll) {
         presentNetwork(busy ? -1 : scroll);
         if (busy)
             say("Looking for network shares…");
+        else if (!network->discovery->offline.isEmpty())
+            say("Some servers are unreachable. Open a server to retry.");
+        else if (!network->discovery->protectedServers.isEmpty())
+            say("Select a protected server to sign in.");
         else if (!network->discovery->failed.isEmpty())
             say("Could not list all shares. Open a server to retry.");
         else if (network->discovery->items.isEmpty())
