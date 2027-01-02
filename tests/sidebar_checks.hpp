@@ -160,6 +160,40 @@ static void testLocalDrives() {
             expect(!item.canUnmount, "Non-removable system mount can be unmounted");
 }
 
+static StorageMeter *meterAfter(Window &w, QWidget *row) {
+    const auto index = row ? w.places->indexOf(row) : -1;
+    if (index < 0 || index + 1 >= w.places->count())
+        return nullptr;
+    return dynamic_cast<StorageMeter *>(w.places->itemAt(index + 1)->widget());
+}
+
+static void testDriveSpace(Window &w, const QString &dir) {
+    StorageMeter sample;
+    sample.setSpace(1, 4, 1024 * 1024);
+    expect(sample.used == .75 && sample.summary.contains("MiB") &&
+               sample.accessibleName() == sample.summary && sample.toolTip() == sample.summary,
+           "Bar doesn't show the used fraction or describe a small volume");
+    sample.setSpace(0, 4, 4096);
+    expect(sample.used == 1, "Full drive displayed as empty");
+    sample.setSpace(0, 0, 4096);
+    expect(sample.used == 0 && sample.summary == "Space unavailable", "Invented usage for zero capacity");
+
+    Window::Place aux("Devices", "AUXSSD", "drive", dir);
+    aux.otherFolders = {dir + "/missing"};
+    QScopedPointer local(w.driveMeter(aux));
+    QScopedPointer missing(w.driveMeter({"Devices", "Detached", "drive", dir + "/missing"}));
+    QScopedPointer share(w.driveMeter({"Remote", "Share", "cloud", dir}));
+    expect(local && missing && share && !w.driveMeter({"Places", "Home", "home", dir}) &&
+               !w.driveMeter({"Remote", "Network", "network", Network::location}) &&
+               !w.driveMeter({"Remote", "Bookmark", "cloud", "smb://example.invalid/share"}),
+           "Wrong sidebar entries were probed for capacity");
+    expect(QTest::qWaitFor([&] {
+        return local->summary.contains(" free of ") && share->summary.contains(" free of ") &&
+               missing->summary == "Space unavailable";
+    }, 3000), "Mounted drives did not report space, or a missing path reported its parent's free space");
+    puts("Local, grouped, remote and unavailable drive capacity checks passed");
+}
+
 static void testSidebar(const QString &base) {
     testLocalDrives();
     QSettings().clear();
@@ -180,6 +214,9 @@ static void testSidebar(const QString &base) {
     const auto driveId = Window::Place("Devices", {}, "drive", "/").id;
     auto homeRow = [&] { return find(w, homeId); };
     auto drive = [&] { return find(w, driveId); };
+    testDriveSpace(w, dir);
+    expect(meterAfter(w, drive()) && meterAfter(w, drive())->summary.contains(" free of "),
+           "File System lost its disk space bar");
     auto blank = w.placeScroll->widget();
     auto choose = [&](QWidget *row, QString label, Fn next = {}) {
         expect(row, "Missing sidebar row");
@@ -254,7 +291,8 @@ static void testSidebar(const QString &base) {
     expect(!find(reopened, homeId) && !find(reopened, driveId), "Hidden items were not remembered");
     reopened.close();
     choose(blank, "Show All Entries");
-    expect(homeRow() && drive() && homeRow()->graphicsEffect() && drive()->graphicsEffect(),
+    expect(homeRow() && drive() && homeRow()->graphicsEffect() && drive()->graphicsEffect() &&
+               meterAfter(w, drive()) && meterAfter(w, drive())->graphicsEffect(),
            "Show All did not reveal hidden items");
     choose(homeRow(), "Hide");
     choose(drive(), "Hide Section 'Devices'");

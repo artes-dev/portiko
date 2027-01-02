@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <optional>
+#include <sys/statvfs.h>
 #include <sys/xattr.h>
 #include <QtConcurrent>
 #include <QSvgRenderer>

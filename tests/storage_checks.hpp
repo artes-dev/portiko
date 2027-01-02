@@ -77,6 +77,7 @@ struct StorageService : QDBusVirtualObject {
             if (inserted) {
                 QVariantMap info{{"Device", QByteArray("/dev/pk_test").append('\0')},
                                  {"IdLabel", diskLabel},
+                                 {"Size", 1048576},
                                  {"HintSystem", true},
                                  {"IdUUID", uuid},
                                  {"IdType", "ext4"},
@@ -379,6 +380,9 @@ static void testStorage(const QString &base) {
             drive = b;
     }
     expect(drive, "Unmounted drive missing from sidebar");
+    auto meter = meterAfter(w, drive);
+    expect(meter && meter->summary == QLocale().formattedDataSize(1048576, 1) + " · Unmounted" &&
+               !service.mounts, "Unmounted drive should show its size without mounting");
     drive->click();
     expect(QTest::qWaitFor([&] { return w.path == base && !w.mutation && w.detection.mountable.isEmpty(); },
                            3000) &&

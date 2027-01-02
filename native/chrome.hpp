@@ -147,20 +147,31 @@ struct FileRow : NameDelegate {
 };
 
 struct StorageMeter : QWidget {
-    double used;
+    double used = 0;
     QString summary;
-    StorageMeter(qint64 free, qint64 total) : used(1.0 - double(free) / total) {
-        const double gib = 1024. * 1024. * 1024.;
-        const auto unit = total >= 1024 * gib ? "TiB" : "GiB";
-        const double scale = total >= 1024 * gib ? 1024 * gib : gib;
-        summary = QString("%1 %3 free of %2 %3")
-                      .arg(free / scale, 0, 'f', 1)
-                      .arg(total / scale, 0, 'f', 1)
-                      .arg(unit);
-        setToolTip(summary);
-        setAccessibleName(summary);
+    StorageMeter() {
+        auto small = font();
+        if (small.pointSizeF() > 0)
+            small.setPointSizeF(small.pointSizeF() * .9);
+        setFont(small);
         setFixedHeight(fontMetrics().height() + 12);
         setAttribute(Qt::WA_TransparentForMouseEvents);
+        setSummary("Checking space…");
+    }
+    void setSummary(QString text, double fraction = 0) {
+        used = fraction;
+        summary = std::move(text);
+        setToolTip(summary);
+        setAccessibleName(summary);
+        update();
+    }
+    void setSpace(quint64 available, quint64 total, quint64 unit) {
+        if (!total || !unit || available > total || total > quint64(INT64_MAX) / unit)
+            return setSummary("Space unavailable");
+        const QLocale locale;
+        setSummary(locale.formattedDataSize(available * unit, 1) + " free of " +
+                       locale.formattedDataSize(total * unit, 1),
+                   1.0 - double(available) / total);
     }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);

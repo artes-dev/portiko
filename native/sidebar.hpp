@@ -469,6 +469,53 @@ void resizePlaces() {
     }
 }
 
+StorageMeter *driveMeter(const Place &item) {
+    if (!item.drive())
+        return nullptr;
+    if (item.offline) {
+        auto meter = new StorageMeter;
+        const auto size = item.offline->size;
+        meter->setSummary(size ? QLocale().formattedDataSize(size, 1) + " · Unmounted" : "Unmounted");
+        return meter;
+    }
+    const auto folder = mountPath(item.folder);
+    if (folder.isEmpty())
+        return nullptr; // Network and saved URLs have no mounted filesystem.
+    auto meter = new StorageMeter;
+    if (item.section == "Remote" || Mounts::slow(folder)) {
+        // A disconnected share can block statvfs indefinitely. Let the sidebar
+        // settle, then isolate each remote query from Qt's file worker pool.
+        QTimer::singleShot(500, meter, [this, folder, meter] {
+            auto done = [target = QPointer(meter)](QByteArray output) {
+                if (!target)
+                    return;
+                const auto fields = output.trimmed().split(' ');
+                if (fields.size() != 3)
+                    return target->setSummary("Space unavailable");
+                target->setSpace(fields[0].toULongLong(), fields[1].toULongLong(), fields[2].toULongLong());
+            };
+            auto probe = job({"-f", "-c", "%a %b %S", "--", folder}, {}, done,
+                             [done](QString) { done({}); }, "stat");
+            connect(meter, &QObject::destroyed, probe, &QProcess::kill);
+            QTimer::singleShot(5000, probe, &QProcess::kill);
+        });
+    } else {
+        auto probe = new QFutureWatcher<struct statvfs>(meter);
+        connect(probe, &QFutureWatcherBase::finished, meter, [meter, probe] {
+            auto space = probe->result();
+            probe->deleteLater();
+            meter->setSpace(space.f_bavail, space.f_blocks, space.f_frsize);
+        });
+        probe->setFuture(QtConcurrent::run([path = QFile::encodeName(folder)] {
+            struct statvfs space{};
+            if (::statvfs(path.constData(), &space) != 0)
+                space = {};
+            return space;
+        }));
+    }
+    return meter;
+}
+
 void sidebar() {
     if (owner)
         return;
@@ -536,15 +583,10 @@ void sidebar() {
                 dim(b);
             bind(b, item);
             places->addWidget(b);
-            // Avoid probing free space on network mounts while building the sidebar.
-            if (item.drive() && item.folder == "/") {
-                QStorageInfo disk("/");
-                if (disk.isReady() && disk.bytesTotal() > 0 && disk.bytesAvailable() >= 0) {
-                    auto meter = new StorageMeter(disk.bytesAvailable(), disk.bytesTotal());
-                    if (hiddenItem || hiddenGroup)
-                        dim(meter);
-                    places->addWidget(meter);
-                }
+            if (auto meter = driveMeter(item)) {
+                if (hiddenItem || hiddenGroup)
+                    dim(meter);
+                places->addWidget(meter);
             }
         }
     };
