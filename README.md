@@ -149,7 +149,9 @@ Drag files onto a folder to move or copy them. To open a file in a different app
 
 **Recent Files.** Choose **Recent Files** under **Places** to browse files by the day you opened them. Filter by name or path, preview a file in the Inspector, or right-click it and choose **Open Containing Folder**.
 
-**Network folders and drives.** Local data volumes appear by name under **Drives**, alongside mounted shares and network bookmarks saved in Dolphin. Right-click a volume with several mounts and choose **Mount Points** to browse them. Press **Ctrl+L** and enter a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share’s Trash separately from your local files. See [Places and drives](docs/guide.md#places-and-drives) for setup.
+**Devices and Remote.** Find local disks by name under **Devices**. Right-click a volume with several mounts and choose **Mount Points** to browse them. **Remote** groups mounted network drives and shares saved in Dolphin.
+
+Open **Remote → Network** to discover servers and shares. Choose **Open** to browse or **Mount** to get a local path through KIO Fuse. Use **Connect to Server…** for a known address such as `smb://server/share/`. See [Places and drives](docs/guide.md#places-and-drives) for setup and remote Trash.
 
 ## Media previews
 

@@ -9,6 +9,7 @@ depends=('glibc>=2.36' 'qt6-base>=6.4' qt6-svg qt6-wayland glib2 python
          python-pillow poppler mpv ffmpeg perl-image-exiftool git bash coreutils tar gzip xdg-utils)
 optdepends=('ark: archive context menu' 'konsole: terminal shortcut'
             'kio-fuse: browse KDE URLs' 'kio-extras: network protocol support' 'kde-cli-tools: virtual folders'
+            'avahi: discover network file services with DNS-SD'
             'xdg-desktop-portal: native Open With chooser' 'xdg-desktop-portal-kde: Plasma chooser'
             'udisks2: discover and mount drives')
 options=(!strip !debug)

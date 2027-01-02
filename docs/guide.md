@@ -124,11 +124,11 @@ Open **Places → Recent Files** or **Go → Recent Files** to see local files g
 
 Portiko combines its own opens with available desktop history, including the current Plasma activity. It shows up to 200 files from the last 90 days, skipping missing files and network mounts. **Remove from Recent Files** hides selected entries. Right-click **Recent Files** in Places and choose **Clear Recent Files…** to clear the list for Portiko. Both actions leave the files and other applications’ history intact. To stop recording and displaying recent files, turn off **Remember and show recently opened files** under **Configure Portiko → Behavior**.
 
-**Drives** lists mounted data volumes by filesystem label, including internal disks mounted at custom paths such as `/data`. For an unlabeled volume, Portiko uses the desktop’s suggested name, partition name, disk model or mount folder. If a volume has several mount points, click its name to open the main one or right-click it and choose **Mount Points** to pick another. Portiko prefers the filesystem root, then the shortest path by directory depth.
+**Devices** lists mounted data volumes by filesystem label, including internal disks mounted at custom paths such as `/data`. For an unlabeled volume, Portiko uses the desktop’s suggested name, partition name, disk model or mount folder. If a volume has several mount points, click its name to open the main one or right-click it and choose **Mount Points** to pick another. Portiko prefers the filesystem root, then the shortest path by directory depth.
 
 Click **Trash** in Places or choose **Go → Trash** to review deleted items. Filter by name or original location, sort by deletion date or size, and press **F5** to refresh. **Restore** returns selected items to their original folders if those folders exist and the names are available.
 
-Use **Empty Trash…** in the window or right-click the sidebar icon. The confirmation covers the entire listing, including items hidden by the filter. Emptying permanently deletes those items and their folder contents. Portiko reads the freedesktop Trash in your home data directory and on local block devices shown under Drives.
+Use **Empty Trash…** in the window or right-click the sidebar icon. The confirmation covers the entire listing, including items hidden by the filter. Emptying permanently deletes those items and their folder contents. Portiko reads the freedesktop Trash in your home data directory and on local block devices shown under **Devices**.
 
 Right-click a place, pinned folder or drive to open it in a new tab, window or split view. The menu also offers Properties, Copy Location, Paste into Folder and a terminal. In split view, each side has its own tabs and history. The accent line marks the active pane. **F3** closes the right pane.
 
@@ -141,19 +141,26 @@ Right-click a place, pinned folder or drive to open it in a new tab, window or s
 
 Portiko supports KIO, drive mounting and remote Trash. See [optional desktop services](../INSTALL.md#optional-desktop-services) for dependencies. Existing rclone, NFS, SSHFS and CIFS mounts continue to work by path.
 
-**Drives** updates automatically when you mount or unmount a share. It also shows visible network bookmarks from KDE Places, including SMB, SFTP and WebDAV folders saved in Dolphin. Adding, renaming or removing a bookmark in Dolphin updates open Portiko windows. Pin a share in Portiko to move it to **Pinned**. Unpin it to return it to **Drives**.
+**Remote → Network** opens the network browser. You can also choose **Go → Network** or enter `network:/` in the location bar. The browser shows mounted locations and saved shares first. While the page is open, Portiko asks KDE to list advertised SMB servers and their visible shares. With Avahi it also reads local service announcements for SMB, SFTP, WebDAV, FTP, NFS and AFP. Availability depends on the installed desktop workers and server permissions. Discovery does not mount anything.
 
-Portiko reads KDE Places locally and connects when you open a bookmark or paste into it. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
+- Filter the results by name, type or address. **F5** repeats discovery and **Esc** stops it.
+- Select a share and choose **Open** to browse. If a server appears without shares, open the server to retry or sign in. An advertisement can remain visible even when a server is unreachable.
+- Select **Mount** to request a local path through KIO Fuse without leaving Network. After mounting, **Copy Path** copies the local path for use in other applications. The share appears in **Remote** for this window. Use **Pin to Sidebar** to keep the address for later. Mounting does not change system startup settings.
+- Choose **Connect to Server…** to enter a known address, including shares that are not advertised. **KDE Locations** opens KDE’s other network shortcuts. On narrow windows you can find it in the right-click menu.
+
+**Remote** updates automatically when you mount or unmount a share. It also shows visible network bookmarks from KDE Places, including SMB, SFTP and WebDAV folders saved in Dolphin. Adding, renaming or removing a bookmark in Dolphin updates open Portiko windows. Pin a share in Portiko to move it to **Pinned**. Unpin it to return it to **Remote**.
+
+Portiko reads KDE Places locally and connects when you open a bookmark, mount it or paste into it. **Hide** affects only Portiko. To change the shared bookmark, edit it in Dolphin.
 
 If an SMB bookmark in KDE Places already includes a password, Portiko passes it directly to KIO Fuse when connecting to that share or a folder inside it. The server, port and username must match. Portiko keeps the password out of the sidebar, copied addresses, history and error messages. It leaves the original KDE bookmark unchanged.
 
-To copy from Downloads to a Windows share, select files or folders and press **Ctrl+C**. Right-click the share under **Drives** and choose **Paste into Folder** to stay in Downloads. You can also open the share and press **Ctrl+V** or right-click empty space and choose **Paste**. Right-clicking a file offers **Paste Here**, which targets the folder containing that file.
+To copy from Downloads to a Windows share, select files or folders and press **Ctrl+C**. Right-click the share under **Remote** and choose **Paste into Folder** to stay in Downloads. You can also open the share and press **Ctrl+V** or right-click empty space and choose **Paste**. Right-clicking a file offers **Paste Here**, which targets the folder containing that file.
 
 Portiko highlights the copied items in the open destination. Copies to SMB mounts and KIO Fuse use the destination’s rules for permissions and timestamps. A name conflict stops the copy without replacing the existing item.
 
 For a mounted share, Portiko requests a small first batch before fetching more metadata in parallel. When you return within 30 seconds, you may see the previous results with **Refreshing…** while Portiko reads the share again. Portiko always checks the server on a revisit, subject to the mount's own caching. Press **F5** for a fresh listing if a change on another computer hasn't appeared. On mounted paths the automatic Git check waits for the listing to finish.
 
-Choose **Network** in Places for KDE's network shortcuts. To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
+To specify a server, press **Ctrl+L** or choose **Go → Connect to Server…**. The same locations work from a terminal.
 
 ```sh
 portiko 'sftp://user@host/home/user/'
@@ -172,7 +179,7 @@ Without KIO Fuse, Portiko can use `kioclient` to browse a network folder and pas
 
 ### Mount a drive
 
-Click a filesystem marked **Mount** under **Drives** to mount it and open the folder. Right-click for **Mount** without navigating, **Open in New Tab** or **Open in Split View**. UDisks2 handles authorization. Plugging in a device only refreshes the list. To rescan, right-click the Drives heading and choose **Refresh Drives**. Unlock encrypted volumes through the desktop first.
+Click a filesystem marked **Mount** under **Devices** to mount it and open the folder. Right-click for **Mount** without navigating, **Open in New Tab** or **Open in Split View**. UDisks2 handles authorization. Plugging in a device only refreshes the list. To rescan, right-click the Devices heading and choose **Refresh Devices**. Unlock encrypted volumes through the desktop first.
 
 ### Browse remote Trash
 

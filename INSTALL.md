@@ -121,6 +121,8 @@ Install Ark for archive actions and a terminal emulator for the terminal shortcu
 
 For the [network and drive features](docs/guide.md#network-folders-and-kio), install **KIO Fuse**, the relevant **KIO workers**, **kioclient** and **UDisks2** on the host. On CachyOS or Arch, use `sudo pacman -S --needed kio-fuse kio-extras kde-cli-tools udisks2`. On Debian or Ubuntu, use `sudo apt install kio-fuse kio-extras kde-cli-tools udisks2`. Use a desktop session with a D-Bus session bus and an authorization agent for protected mounts. Local browsing and existing Linux mounts work without these services.
 
+**Network discovery** uses `kioclient` and the SMB worker for Windows shares. For additional DNS-SD discovery, install `avahi-browse` and run the Avahi daemon. The packages are `avahi` on CachyOS or Arch and `avahi-utils` and `avahi-daemon` on Debian or Ubuntu. Discovery runs when you open **Remote → Network**. You can also connect directly to a known server address.
+
 ### Local files
 
 | Default path | Contents |
