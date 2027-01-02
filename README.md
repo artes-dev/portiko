@@ -2,13 +2,15 @@
 
 **Portiko is a high-performance alternative to Dolphin for KDE Plasma and other Linux desktops.**
 
+| Porcelain Light | Graphite Dark |
+| :---: | :---: |
+| [![Portiko showing a grid of landscape prints and the selected image’s details](docs/screenshots/porcelain.png)](docs/screenshots/porcelain.png) | [![Portiko showing the feature/contours Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)](docs/screenshots/graphite.png) |
+
 [In 20 paired rounds](#performance), Portiko 0.3.0 displayed filenames sooner than Dolphin 26.12.0 in all ten tasks. Entering a folder with 10,000 files took **10.6 ms vs 185.6 ms**. With 100,000 files open, Portiko used **85.7% less proportional memory**. These are medians from one CachyOS desktop with a warm filesystem cache.
 
 Review changes on your Git branch, listen to a recording, or rename a folder of photos by creation date. Portiko runs on Wayland and X11.
 
 [Install](#install) · [Portiko vs Dolphin](#performance) · [Media previews](#media-previews) · [Batch rename](#batch-rename) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
-
-![Portiko in Graphite Dark showing the feature/contours Git branch, changed files and a syntax-highlighted TOML preview](docs/screenshots/graphite.png)
 
 ## Install
 
@@ -144,8 +146,6 @@ The [earlier KDE study](docs/benchmarks/kde/stream/README.md) covers rendering, 
 **Desktop integration.** On Plasma, KWin draws the title bar and window controls. Portiko follows the desktop’s colors, fonts, icons and widget style by default. Open **Configure Portiko…** from the main menu or press **Ctrl+,** to choose **Graphite Dark** or **Porcelain Light** under **Appearance**. The screenshots show these optional palettes.
 
 Drag files onto a folder to move or copy them. To open a file in a different app, right-click it and choose **Open With…**. Press **F9** to toggle Places or **Ctrl+M** to show the menu bar.
-
-![Porcelain Light showing twelve landscape prints and the selected image’s dimensions and color model](docs/screenshots/porcelain.png)
 
 **Network folders and drives.** Mounted shares and network bookmarks saved in Dolphin appear automatically under **Drives**. Press **Ctrl+L** and enter a KIO URL such as `sftp://user@host/` or `smb://server/share/`. Mount a drive from the sidebar or browse a share’s Trash separately from your local files. See [Places and drives](docs/guide.md#places-and-drives) for setup.
 
