@@ -95,12 +95,6 @@ void populateMenuBar(QMenu &m, const QString &location) {
                     [this, names] { copyLocation(names); });
         m.addSeparator();
         m.addAction("Select All\tCtrl+A", this, [this] { active()->selectAll(); });
-        m.addAction(QIcon::fromTheme("edit-rename"), "Batch Rename…\tCtrl+Shift+R", this, [this] {
-             batchRename();
-         })->setEnabled(!readOnlyLocation() && search.isEmpty());
-        m.addAction(QIcon::fromTheme("edit-undo"), "Undo Batch Rename\tCtrl+Z", this, [this] {
-             undoBatch();
-         })->setEnabled(!undo.isEmpty());
     } else if (location == "view") {
         fillViewMenu(m);
         fillSortMenu(*m.addMenu("Sort By"));

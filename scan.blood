@@ -3,6 +3,15 @@ namespace bloodfile
 priv const CHUNK_BYTES: u64 = 16384
 priv const BATCH_CHUNKS: u64 = 16
 
+priv struct Candidate {
+    name: str
+    st: std.os.StatxBuf
+}
+
+priv fn identity(st: std.os.StatxBuf) -> str {
+    "${st.dev_major}:${st.dev_minor}:${st.ino}:${st.ctime_sec}:${st.ctime_nsec}"
+}
+
 // Both paths pass NUL-terminated names relative to the same open directory.
 // Avoid following symlinks or forcing network metadata revalidation.
 priv fn metadata_in(dir: std.os.DirFd, buf: std.bytes.Bytes, off: u64, len: u64) -> std.os.StatxBuf needs { std.os.Libc } {

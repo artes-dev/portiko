@@ -36,7 +36,6 @@ void shortcuts() {
         filter->setFocus();
         filter->selectAll();
     });
-    bind("Ctrl+Shift+R", [this] { batchRename(); });
     bind("Ctrl+H", [this] { toggleHidden(); });
     bind("F5", [this] { load(true); });
     bind("Ctrl+R", [this] { load(true); });
@@ -220,10 +219,6 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
         paste(QApplication::clipboard()->mimeData(), pasteTarget());
         return true;
     }
-    if (k->matches(QKeySequence::Undo)) {
-        undoBatch();
-        return true;
-    }
     if (k->key() == Qt::Key_Backspace) {
         up();
         return true;
@@ -249,12 +244,10 @@ void keyboardHelp() {
             "folder\nCtrl+F   Filter · Enter searches subfolders\nEsc   Clear / stop search\nAlt+Left "
             "/ Right / Up   Back / forward / parent\nAlt+Home   Home\nCtrl+1 / 2   List / grid\nCtrl++ / "
             "Ctrl+- / Ctrl+wheel   Resize grid thumbnails\nCtrl+0   Reset grid size\nCtrl+H "
-            "  Hidden files\nCtrl+Shift+R   Batch Rename\nCtrl+,   Settings\nF3   Toggle split view\nF9   Places\nShift+F10   Context "
-            "menu\nCtrl+Shift+P   "
-            "Actions\nCtrl+Shift+E   Extensions\nCtrl+M   Menu bar\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
+            "  Hidden files\nCtrl+,   Settings\nF3   Toggle split view\nF9   Places\nShift+F10   Context "
+            "menu\nCtrl+Shift+P   Actions\nCtrl+Shift+E   Extensions\nCtrl+M   Menu bar\nCtrl+Shift+G   Git\nCtrl+Shift+N   "
             "New folder\nCtrl+C / X / V   Copy / cut / paste\nCtrl+Shift+C   Copy location\nAlt+Enter   "
-            "Properties\nCtrl+Z   Undo batch rename (file "
-            "view)\nDel   Trash\nSpace / F11   Inspector\nF2   Rename\nF4   Terminal\nF5   Refresh");
+            "Properties\nDel   Trash\nSpace / F11   Inspector\nF2   Rename one item\nF4   Terminal\nF5   Refresh");
 }
 void fillNewMenu(QMenu &m, const ExtensionContext &ctx) {
     m.addAction(QIcon::fromTheme("folder-new", icon("folder")), "Folder…\tCtrl+Shift+N", this, [this] { create("mkdir"); });
@@ -361,9 +354,7 @@ void renameSelected() {
     renameDelay.stop();
     auto view = active();
     const auto selected = view->selectionModel()->selectedRows();
-    if (selected.size() > 1)
-        return batchRename();
-    if (selected.isEmpty() || !search.isEmpty()) {
+    if (selected.size() != 1 || !search.isEmpty()) {
         say("Select one item in the current folder");
         return;
     }

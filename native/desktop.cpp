@@ -144,9 +144,8 @@ struct Window : QWidget {
     QStackedWidget *views = new QStackedWidget;
     QTabBar *tabs = new QTabBar;
     QVector<Tab> pages;
-    QString path, remote, search, branchName, undoFolder;
+    QString path, remote, search, branchName;
     bool connecting = false;
-    QByteArray undo;
     QLineEdit *location = new QLineEdit, *filter = new QLineEdit;
     QStackedWidget *address = new QStackedWidget;
     QFrame *crumbs = new QFrame;
@@ -446,7 +445,6 @@ struct Window : QWidget {
 #include "drops.hpp"
 #include "extension_actions.hpp"
 #include "menu_bar.hpp"
-#include "batch_rename.hpp"
 #include "preferences.hpp"
 };
 extern "C" __attribute__((visibility("default"))) int bf_run(const char *folder) {

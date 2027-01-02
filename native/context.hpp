@@ -277,8 +277,6 @@ void fileContext(QMenu &m, const QStringList &names) {
     if (direct) {
         if (one)
             m.addAction("Rename\tF2", this, [this] { renameSelected(); });
-        else
-            m.addAction("Batch Rename…\tF2", this, [this] { batchRename(); });
         m.addAction(QIcon::fromTheme("edit-delete", icon("trash")), "Move to Trash\tDel", this, [this] { trash(); });
         archiveActions(
             m, paths,
@@ -333,14 +331,8 @@ void menu(QPoint point) {
     }
     addExtensionActions(m, "context", ctx);
     m.addSeparator();
-    if (search.isEmpty()) {
-        if (background && !readOnlyLocation())
-            m.addAction("Batch Rename…\tCtrl+Shift+R", this, [this] { batchRename(); });
-        if (!branchName.isEmpty())
-            fillGitMenu(*m.addMenu(icon("git"), "Git"));
-    }
-    if (!undo.isEmpty())
-        m.addAction("Undo batch rename\tCtrl+Z", this, [this] { undoBatch(); });
+    if (search.isEmpty() && !branchName.isEmpty())
+        fillGitMenu(*m.addMenu(icon("git"), "Git"));
     if (background) {
         m.addAction(icon("plugin"), "Extensions\tCtrl+Shift+E", this, [this] { plugins(); });
         m.addAction("Keyboard Shortcuts", this, [this] { keyboardHelp(); });

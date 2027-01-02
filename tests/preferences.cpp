@@ -707,6 +707,8 @@ int main(int argc, char **argv) {
             expect(menu && w.selection().size() == count, "Wrong menu target");
             bool found = false, hasManager = false;
             for (auto entry : menu->actions()) {
+                expect(count == 1 || !entry->text().contains("Rename", Qt::CaseInsensitive),
+                       "Rename offered without a single selected item");
                 found |= entry->text().startsWith(action);
                 hasManager |= entry->text().startsWith("Extensions");
             }
@@ -717,7 +719,7 @@ int main(int argc, char **argv) {
         QContextMenuEvent event(QContextMenuEvent::Mouse, pt, w.list->viewport()->mapToGlobal(pt));
         QApplication::sendEvent(w.list->viewport(), &event);
     };
-    menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Batch Rename");
+    menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 2, "Move to Trash");
     menuAt(w.list->visualRect(w.sorted.index(0, 0)).center(), 1, "Open in New Tab");
     menuAt(w.list->visualRect(w.sorted.index(1, 0)).center(), 1, "Open With");
     menuAt(QPoint(5, 240), 0, "Create New");

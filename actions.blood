@@ -25,6 +25,19 @@ priv fn run(path: str, argv: Vec<str>, timeout: u64) -> Result<str, str> needs {
     .Ok(std.text.from_utf8_lossy(out.stdout))
 }
 
+priv fn leaf(name: str) -> bool {
+    !name.is_empty() && name.len() <= 255 && name != "." && name != ".." &&
+        !name.contains("/") && !name.contains("\0")
+}
+
+priv fn exclusive(dir: std.os.DirFd, from: str, to: str) -> bool needs { Linux, std.os.Libc } {
+    provide { std.mem.Arena } {
+        let a = std.ffi.CStr.from_str(from) catch { std.Malformed { .. } => { return false } }
+        let b = std.ffi.CStr.from_str(to) catch { std.Malformed { .. } => { return false } }
+        Linux.rename(dir.raw_fd(), a, b) == 0
+    }
+}
+
 priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
     let dir = std.os.DirFd.open_dir(path) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
     defer dir.close_quiet()
@@ -98,4 +111,9 @@ priv fn operation(path: str, a: Action) -> u8 needs { Linux, std.os.Libc, std.sy
     }
     if run(path, argv, 0) is .Err(message) { return error(message) }
     0
+}
+
+test "reject unsafe targets" {
+    assert !leaf("..") && !leaf("a/b") && !leaf("") && !leaf("a\0b")
+    assert leaf("a.txt")
 }

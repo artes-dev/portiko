@@ -4,7 +4,6 @@ import os
 import struct
 import subprocess as sp
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -38,72 +37,24 @@ class WorkerTest(unittest.TestCase):
             self.assertTrue(p.stderr)
         return p.stdout
 
-    def plan(self, names, fail=False, intent=None):
-        if intent is None:
-            intent = dict(action="number", order="created")
-        result = self.execute("plan", dict(files=names, intent=intent), fail)
-        return None if fail else json.loads(result)
-
-    def test_birth_order_extension_undo(self):
-        (self.path / "z.dat").write_text("first")
-        time.sleep(0.04)
-        (self.path / "a.tar.gz").write_text("second")
-        os.utime(self.path / "a.tar.gz", (1, 1))
-        (self.path / "dir").mkdir()
-        (self.path / "link").symlink_to("z.dat")
-        steps = self.plan(["dir", "link", "a.tar.gz", "z.dat"])
-        self.assertEqual([s["after"] for s in steps], ["z_1.dat", "a.tar_2.gz"])
-        back = json.loads(self.execute("apply", steps))
-        self.assertEqual((self.path / "a.tar_2.gz").read_text(), "second")
-        self.execute("apply", back)
-        self.assertEqual((self.path / "z.dat").read_text(), "first")
-        self.assertTrue((self.path / "link").is_symlink())
-        self.assertTrue((self.path / "dir").is_dir())
-
-    def test_batch_options(self):
-        files = ["A.jpg", "Z.jpg"]
-        for name in files:
-            (self.path / name).touch()
-        for options, expected in [
-            (dict(action="number", descending=True), ["Z_1.jpg", "A_2.jpg"]),
-            (dict(action="prefix", text="pre-"), ["pre-A.jpg", "pre-Z.jpg"]),
-            (dict(action="suffix", text="-draft"), ["A-draft.jpg", "Z-draft.jpg"]),
-            (dict(action="replace", text=".jpg", replacement=".jpeg"), ["A.jpeg", "Z.jpeg"]),
-            (dict(action="lowercase"), ["a.jpg", "z.jpg"]),
-        ]:
-            with self.subTest(options=options):
-                plan = self.plan(files, intent=options)
-                self.assertEqual([step["after"] for step in plan], expected)
-
     def test_ranked_find(self):
         (self.path / "a").write_text("small")
         (self.path / "b").write_text("much larger")
         (self.path / "dir").mkdir()
         req = dict(action="find", order="size", descending=True, limit=1)
-        found = self.plan(["a", "b", "dir"], intent=req)
+        found = json.loads(self.execute("plan", dict(files=["a", "b", "dir"], intent=req)))
         self.assertEqual([f["before"] for f in found], ["b"])
 
-    def test_races(self):
-        for name in ("a", "b"):
-            (self.path / name).write_text("keep")
-        steps = self.plan(["a", "b"])
-        (self.path / steps[-1]["after"]).write_text("existing")
-        self.execute("apply", steps, True)
-        self.assertEqual((self.path / "a").read_text(), "keep")
-        self.assertEqual((self.path / steps[-1]["after"]).read_text(), "existing")
-        self.plan(["a", "b"], True)
-        steps = self.plan(["a"], intent=dict(action="prefix", text="X"))
-        (self.path / "a").write_text("changed")
-        self.execute("apply", steps, True)
-        self.assertFalse((self.path / "Xa").exists())
-
-    def test_reject_untrusted_intents(self):
-        (self.path / "file").touch()
-        self.plan(["file"], True, dict(action="shell", text="true"))
-        self.plan(["file"], True, dict(action="prefix", text="../"))
-        self.plan(["../file"], True, dict(action="number"))
-        self.plan(["file"], True, dict(action="replace", text=""))
-        self.execute("apply", [dict(before="file", after="../file", identity="")], True)
+    def test_rename_requires_one_item(self):
+        names = ["one.txt", "two.txt"]
+        for name in names:
+            (self.path / name).write_text(name)
+        self.execute("op", dict(verb="rename", files=names, name="new.txt"), fail=True)
+        self.execute("plan", dict(files=names, intent=dict(action="number")), fail=True)
+        self.execute("apply", [], fail=True)
+        self.assertEqual(sorted(f.name for f in self.path.iterdir()), names)
+        for name in names:
+            self.assertEqual((self.path / name).read_text(), name)
 
     def test_ops(self):
         def op(verb, files=(), name="", fail=False):

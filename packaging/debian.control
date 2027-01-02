@@ -11,4 +11,4 @@ Recommends: libimage-exiftool-perl, ffmpeg
 Suggests: ark, konsole, kio-fuse, kio-extras, kde-cli-tools, udisks2, xdg-desktop-portal, xdg-desktop-portal-kde
 Description: High-performance alternative to Dolphin for Linux desktops
  Browse and filter large folders, preview documents and review Git changes.
- Includes extensions, batch renaming with preview and undo, and split views.
+ Includes extensions, inline renaming, media previews and split views.

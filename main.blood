@@ -32,9 +32,9 @@ priv fn dispatch(args: Vec<str>) -> u8 needs { std.os.Libc, Linux, std.sys.Stdio
         if cmd == "--git" { return git(args[1], a)? }
         return operation(args[1], a)?
     }
-    if cmd == "--plan" || cmd == "--apply" {
+    if cmd == "--plan" && args.len() == 2 {
         let body = std.sys.Stdio.read_all_bytes(67108864)?.to_str() ?? ""
-        return edits(cmd, args.get_cloned(1) ?? "", body)?
+        return ranked_find(args[1], body)?
     }
     if cmd.starts_with("--") { return error("Unknown command or missing argument") }
     provide { std.mem.Arena } {

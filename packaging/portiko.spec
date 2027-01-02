@@ -28,7 +28,7 @@ Requires: python3dist(pillow)
 
 %description
 Browse and filter large folders, preview documents and review Git changes.
-Includes extensions, batch renaming with preview and undo, and split views.
+Includes extensions, inline renaming, media previews and split views.
 
 %install
 mkdir -p %{buildroot}

@@ -1,0 +1,82 @@
+namespace bloodfile
+
+@derive(std.Json)
+priv struct FindOptions {
+    action: str
+    order: str = "name"
+    descending: bool = false
+    contains: str = ""
+    extension: str = ""
+    limit: u64 = 0
+}
+
+priv fn matches(name: str, intent: FindOptions) -> bool {
+    let lower = std.text.ascii_lower_str(name)
+    let ext = std.text.ascii_lower_str(intent.extension)
+    (ext.is_empty() || lower.ends_with(".$ext")) && lower.contains(std.text.ascii_lower_str(intent.contains))
+}
+
+@derive(std.Json)
+priv struct FindRequest {
+    intent: FindOptions
+    files: Vec<str>
+}
+
+@derive(std.Json)
+priv struct FindResult {
+    before: str
+    after: str
+    identity: str
+}
+
+priv fn compare(a: Candidate, b: Candidate, order: str, reverse: bool) -> Ordering {
+    let x = a.st
+    let y = b.st
+    let result: Ordering = match order {
+        "created" => x.btime_sec.cmp(y.btime_sec).then(x.btime_nsec.cmp(y.btime_nsec))
+        "modified" => x.mtime_sec.cmp(y.mtime_sec).then(x.mtime_nsec.cmp(y.mtime_nsec))
+        "size" => x.size.cmp(y.size)
+        "name" => std.text.cmp(a.name, b.name)
+        _ => .Equal
+    }
+    let tie = std.text.cmp(a.name, b.name)
+    if reverse { result.reverse().then(tie) } else { result.then(tie) }
+}
+
+// Keep the read-only ranked search supported by the original worker protocol.
+priv fn ranked_find(path: str, body: str) -> u8 needs { std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+    let req = std.json.decode<FindRequest>(body) catch { std.json.Bad { .. } => { return error("Invalid search") } }
+    let i = req.intent
+    if i.action != "find" { return error("Expected a find request") }
+    if !["created", "modified", "size", "name"].to_vec().contains(i.order) { return error("Unknown ordering") }
+    let dir = std.os.DirFd.open_dir(path) catch { std.os.Errno { .. } => { return error("Cannot open folder") } }
+    defer dir.close_quiet()
+    let scratch = std.bytes.Bytes.new()
+    let candidates: Vec<Candidate> = []
+    for name in req.files {
+        if !leaf(name) { return error("Only direct children of this folder are supported") }
+        if !matches(name, i) { continue }
+        let st = metadata(dir, name, mut scratch)
+        if st.mask == 0 { return error("Cannot inspect $name. Refresh and try again.") }
+        if i.limit > 0 && (st.mode & 61440) != 32768 { continue }
+        if i.order == "created" && (st.mask & std.os.STATX_BTIME) == 0 {
+            return error("No creation time for $name. Choose modified date instead.")
+        }
+        candidates.push(Candidate { name: name.clone(), st })
+    }
+    candidates.sort_by { a, b => compare(a, b, i.order, i.descending) }
+    let results: Vec<FindResult> = []
+    for c in candidates {
+        if i.limit > 0 && results.len() >= i.limit { break }
+        results.push(FindResult { before: c.name.clone(), after: c.name.clone(), identity: identity(c.st) })
+    }
+    std.sys.Stdio.write_out(std.json.encode(results))?
+    0
+}
+
+test "literal filters" {
+    let filter = FindOptions { action: "find", extension: "jpg" }
+    assert matches("Photo.JPG", filter)
+    assert !matches("Photo.jpg.tmp", filter)
+    assert matches("Spare", FindOptions { action: "find", contains: "par" })
+}

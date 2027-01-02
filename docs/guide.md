@@ -1,6 +1,6 @@
 # Portiko user guide
 
-[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [Batch rename](#batch-rename) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#desktop-benchmarks)
+[Overview](../README.md) · [Installation](../INSTALL.md) · [Shortcuts](#shortcuts) · [Inspector](#inspector) · [Places and drives](#places-and-drives) · [Git](#git) · [Extensions](#extensions) · [Benchmark](#desktop-benchmarks)
 
 ## Shortcuts
 
@@ -23,8 +23,6 @@
 | Ctrl+Shift+G | Git menu for the working tree |
 | Ctrl+Shift+E | Manage extensions or run an action |
 | Ctrl+M | Show or hide the menu bar |
-| Ctrl+Shift+R | Batch rename selected files or all visible files |
-| Ctrl+Z | Review the original names before undoing the last batch rename in the file view |
 | F3 | Toggle split view |
 | F4 / F5 | Terminal here or reload |
 | F9 | Show or hide Places |
@@ -51,11 +49,11 @@ Hold **Ctrl** as you release to copy or **Shift** to move without opening the me
 
 ## Rename in place
 
-In details or grid view, click a filename to select it. Once the item is highlighted, pause and click the name again to edit it in place. Press **F2** or choose **Rename** from the right-click menu to edit the selected item immediately.
+In details or grid view, click a filename to select it. Once the item is highlighted, pause and click the name again to edit it in place. With one item selected, press **F2** or choose **Rename** from the right-click menu to edit it immediately.
 
 For files, Portiko selects the name before the final extension. It selects the full name for folders and names such as `.env`. Press **Ctrl+A** to include the extension. **Enter** or moving focus away saves the edit. **Esc** cancels it.
 
-Double-click the name to open the item. If you use single-click opening, click the icon or elsewhere on the row to open it. To rename a recursive search result, open its containing folder first. For multiple files, use [batch rename](#batch-rename).
+Double-click the name to open the item. If you use single-click opening, click the icon or elsewhere on the row to open it. To rename a recursive search result, open its containing folder first.
 
 ## Grid thumbnails
 
@@ -83,7 +81,7 @@ Adjust row density, icon size, location bar, title, sort order and detail column
 
 **Startup and Tabs** opens Home, a custom folder or the previous window's tabs. Restoration is opt-in. Opening a specific path takes precedence. **Behavior** controls click navigation, confirmation prompts and the terminal executable. **Inspector** controls text previews and the maximum size for image previews.
 
-Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file to copy, move, duplicate, create a symbolic link, rename, move to Trash or view properties. Multiple files offer batch rename. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
+Right-click empty space to create, paste, change view or sorting and open a terminal. Right-click a folder to pin it, open a new tab or window, or paste inside. Right-click a file to copy, move, duplicate, create a symbolic link, rename, move to Trash or view properties. Ark enables compression and extraction. KDE uses kioclient for single-item properties when available.
 
 To open a file with a different app, right-click it and select **Open With…**. On Plasma, the desktop’s **Choose Application** window lists suggested apps. Use **Show All Installed Applications** for more choices. **Open** still uses your default app.
 
@@ -176,24 +174,6 @@ Right-click a mounted network drive and choose **Browse Remote Trash…**. Alter
 
 Portiko reads freedesktop Trash directories (`.Trash-$UID`, `.Trash/$UID` and `.local/share/Trash`) on the selected share. The server must expose those directories and permit access. Provider-specific recycle bins outside the filesystem are not included. Remote listings are read-only. **Restore** and **Empty Trash** act only on Local Trash. A failed Trash request never falls back to permanent deletion.
 
-## Batch rename
-
-Select two or more files and press **F2**, or use **Edit → Batch Rename…** (**Ctrl+Shift+R**). With nothing selected, Portiko uses the regular files visible in the current folder. To narrow the list, type a name filter with **Ctrl+F** first. Leave recursive search before starting a batch.
-
-| Operation | Example |
-| --- | --- |
-| Number before extension | `trip.jpg` → `trip_1.jpg` |
-| Add prefix | `notes.md` → `draft-notes.md` |
-| Add suffix before extension | `notes.md` → `notes-old.md` |
-| Replace text | Replace `draft` with `final` anywhere in the name, including the extension. An empty replacement removes matching text. |
-| Convert to lowercase | `Photo.JPG` → `photo.jpg`. Only ASCII letters change. |
-
-Choose name, creation date, modified date or size for numbering. Check **Descending order** to reverse the order. Click **Preview** to compare the original and proposed names. Use **Cancel** to leave the files untouched or **Apply Rename** to proceed.
-
-Numbering starts at 1 and inserts an underscore and integer before the last extension. Linux birth timestamps include nanoseconds. Equal timestamps sort by name. If the filesystem omits birth times, choose **Modified date**. Only regular files are eligible for batch edits.
-
-The Blood planner checks names, detects destination conflicts, records file identity and revalidates it before applying. Each rename uses Linux `RENAME_NOREPLACE`. A midway failure triggers best-effort rollback. Other processes can still race file operations. Batch edits and transfers are not crash-atomic. Press **Ctrl+Z** in the same pane to review and restore the previous names. Portiko keeps one undo plan per pane until you use it, apply another batch or close the pane.
-
 ## Git
 
 The branch badge shows the current branch and the count of changed entries at this level. The Git column marks untracked files with `??`, modifications with `M`, staged-only changes with a leading `+` and nested changes with `••`. Open the badge to inspect the log, working diff or staged diff, stage or unstage selected paths, or switch local branches in a clean worktree. Staging a directory includes its children. Diff output is capped at 16 MiB. The app uses the local Git client and repository settings. Use trusted checkouts.
@@ -253,7 +233,7 @@ By default, return plain text on stdout or exit nonzero with a diagnostic on std
 
 ## Implementation
 
-The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, validation, batch planning, rollback and inventory. The native Qt 6 view is C++ and handles painting, interaction and desktop integration. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
+The Blood executable owns the command entry point, directory enumeration, recursive search, metadata, Git protocol, file actions, validation and inventory. The native Qt 6 view is C++ and handles painting, interaction and desktop integration. A small C bridge loads the view only for desktop launches and provides Linux no-replace rename. Worker processes never initialize Qt.
 
 On Linux the [Blood scanner](benchmarks/kde/stream/README.md) reads ordinary listings in 16 KiB chunks. It passes the names directly to `statx` using the open folder descriptor and sends the first 256 entries before finishing a large scan. Up to eight workers fetch metadata in parallel. A single writer preserves directory order, and a slow scan can show an early preview. Both views share one listing. Portiko packs filenames into a single string, shares sort indices for unfiltered results and generates icons and date strings on demand. New navigation cancels old work. Recursive search matches UTF-8 names with ASCII case folding, skips symlink traversal and stops at 50,000 hits. Blood's directory iterator skips non-UTF-8 names.
 

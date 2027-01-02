@@ -196,7 +196,7 @@ Portiko disables action commands in `trash:/` and in read-only virtual listings 
 
 **Configure** offers **Folder and selection**, **Require a selection** and **Folder only**. Requiring a selection disables **Run** when nothing is selected. All modes include the directory. A user-installed action can also take a JSON object such as `{"format":"short"}`. Read it with `request.get("settings", {})`. The host stores settings in plain text, so keep secrets out of this field.
 
-Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Portiko's batch review, collision checks and undo do not apply to extension writes.
+Treat each name as data. Filenames may contain spaces, quotes, newlines, leading dashes or Unicode. Handle directories, symlinks, permissions and disappearing files deliberately. Extensions that write files must check for naming conflicts and handle failures themselves.
 
 With the default text result, exit zero to display UTF-8 plain text. Empty output displays “No output”. A short stderr message on success appears in the status area. On failure, exit nonzero and describe the problem on stderr. Keep stdout within **4 MiB** and finish within the configured time limit of **1–30 seconds** (default 30). Exceeding these limits can terminate the process. There is no streaming results UI.
 

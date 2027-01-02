@@ -58,45 +58,21 @@ static void testRename(const QString &base) {
         loaded(w);
     };
 
-    // Multi-selection F2 opens the native form. Preview only the selected
-    // regular files and leave all names untouched when the review is cancelled.
-    expect(w.selectNames({"photo.raw.jpg", "other.jpg", "Kit.v2"}), "Cannot select batch files");
-    QTimer::singleShot(0, &w, [&] {
-        auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        expect(dialog && dialog->windowTitle() == "Batch Rename", "F2 did not open batch rename");
-        auto operation = dialog->findChild<QComboBox *>();
-        operation->setCurrentIndex(operation->findData("replace"));
-        auto submit = dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
-        auto fields = dialog->findChildren<QLineEdit *>();
-        expect(fields.size() == 2 && fields[1]->isVisible() && !submit->isEnabled(),
-               "Missing or invalid replacement fields");
-        fields[0]->setText(".jpg");
-        fields[1]->setText(".jpeg");
-        submit->click();
-    });
-    QTest::keyClick(w.list, Qt::Key_F2);
-    bool reviewed = false;
-    QTimer review;
-    QObject::connect(&review, &QTimer::timeout, &w, [&] {
-        auto dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        auto table = dialog->findChild<QTableView *>();
-        expect(table && table->model()->rowCount() == 2 &&
-                   table->model()->index(0, 0).data() == "other.jpg" &&
-                   table->model()->index(1, 1).data() == "photo.raw.jpeg",
-               "Batch preview included an unrelated item or lost a name");
-        reviewed = true;
-        dialog->reject();
-    });
-    review.start(10);
-    expect(QTest::qWaitFor([&] { return reviewed; }, 3000), "Missing batch review dialog");
-    review.stop();
-    expect(dir.exists("other.jpg") && dir.exists("photo.raw.jpg") && w.undo.isEmpty(),
-           "Cancelled batch changed files or undo history");
-    w.activateWindow();
+    // Rename requires exactly one selected item.
     w.list->setFocus();
-    expect(QTest::qWaitFor([&] { return w.isActiveWindow(); }), "Window did not regain focus");
+    expect(w.selectNames({"photo.raw.jpg", "other.jpg", "Kit.v2"}), "Cannot select several items");
+    const auto selected = w.selection();
+    QMenu menu;
+    w.populateMenuBar(menu, "edit");
+    for (auto action : menu.actions())
+        expect(!action->text().contains("Rename", Qt::CaseInsensitive), "Unexpected group rename action");
+    for (auto shortcut : w.findChildren<QShortcut *>())
+        expect(shortcut->key() != QKeySequence("Ctrl+Shift+R"), "Removed rename shortcut still registered");
+    QTest::keyClick(w.list, Qt::Key_F2);
+    expect(w.selection() == selected && !w.mutation && !w.renameDelay.isActive(),
+           "F2 changed a multi-selection");
+    for (const auto &name : selected)
+        expect(!w.list->indexWidget(index(name)) && dir.exists(name), "F2 edited a multi-selected item");
 
     w.list->clearSelection();
     selectByName("other.jpg");

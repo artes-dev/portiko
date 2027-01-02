@@ -8,9 +8,9 @@
 
 [In 20 paired rounds](#performance), Portiko 0.3.0 displayed filenames sooner than Dolphin 26.12.0 in all ten tasks. Entering a folder with 10,000 files took **10.6 ms vs 185.6 ms**. With 100,000 files open, Portiko used **85.7% less proportional memory**. These are medians from one CachyOS desktop with a warm filesystem cache.
 
-Review changes on your Git branch, listen to a recording, or rename a folder of photos by creation date. Portiko runs on Wayland and X11.
+Review changes on your Git branch, listen to a recording, or browse photos in a thumbnail grid. Portiko runs on Wayland and X11.
 
-[Install](#install) · [Portiko vs Dolphin](#performance) · [Media previews](#media-previews) · [Batch rename](#batch-rename) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
+[Install](#install) · [Portiko vs Dolphin](#performance) · [Media previews](#media-previews) · [Extensions](#extensions) · [User guide](docs/guide.md) · [Contributing](#contributing)
 
 ## Install
 
@@ -163,14 +163,6 @@ Press **F11** to open the Inspector. Select a recording and click **Play** or th
 
 Playback uses libmpv. The waveform uses FFmpeg. ExifTool reads camera settings. See [media dependencies](INSTALL.md#requirements-and-storage) for your distribution.
 
-## Batch rename
-
-To number photos by file creation time, select the files and press **F2**. Choose **Number before extension** and **Creation date**, then click **Preview**. Portiko shows each proposed change, such as `Alpine.png` to `Alpine_1.png`. Check the list and click **Apply Rename**.
-
-Press **Ctrl+Shift+R** with nothing selected to work on all visible files. Use **Ctrl+F** first to narrow the list. You can also add a prefix or suffix, replace text or convert names to lowercase.
-
-Portiko refuses to overwrite files. Press **Ctrl+Z** in the same pane to review and undo the last batch. See [batch rename](docs/guide.md#batch-rename) for ordering and conflict handling.
-
 ## Extensions
 
 Right-click a file to see commands that match your selection. **Archive Inspector** extracts individual entries into a new folder. **Duplicate Finder** lets you review matching files and select extra copies without deleting them.
@@ -187,7 +179,7 @@ Open **Extensions** with **Ctrl+Shift+E** to add, configure, disable or remove e
 
 ## Contributing
 
-Portiko uses [Blood](https://github.com/anomalyco/blood) for directory scans, search, Git operations and rename planning. The desktop interface uses C++20 and Qt 6.
+Portiko uses [Blood](https://github.com/anomalyco/blood) for directory scans, search, Git operations and file management. The desktop interface uses C++20 and Qt 6.
 
 Install the [build dependencies](INSTALL.md#requirements-and-storage), put Blood 0.0.28 on your `PATH` and run the following commands from a source checkout.
 

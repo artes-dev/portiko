@@ -15,7 +15,6 @@ mkdir -p "$work/sample" "$work/config/Bloodfile" "$work/drop/Alpha" "$work/drop/
 printf 'nested\n' >"$work/drop/Beta/child"
 printf 'payload\n' >"$work/drop/a file.txt"
 touch "$work/sample/zeta.txt"
-sleep .05
 touch "$work/sample/alpha.txt"
 xvfb-run -a -s '-screen 0 1280x1024x24 -dpi 96' bash -euo pipefail <<'CHECK'
 work="$TMP_FIXTURE"
@@ -50,32 +49,18 @@ xdotool getwindowname "$main" | grep -F "sample"
 xdotool key ctrl+t ctrl+2 ctrl+1 ctrl+w ctrl+h ctrl+h
 sleep .4
 focus
-preview() {
-    local dialog
-    xdotool key ctrl+shift+r
-    dialog=$(window '^Batch Rename')
-    xdotool windowfocus "$dialog" key alt+b Down alt+p
-}
-preview
-review=$(window 'Review changes')
-xdotool windowfocus "$review" key Escape
+# Rename a single item in place. The original extension should survive.
+xdotool key Home F2
 sleep .2
+xdotool type --delay 10 "renamed"
+xdotool key Return
+for _ in {1..30}; do
+    [[ -f "$work/sample/renamed.txt" ]] && break
+    sleep .1
+done
+test -f "$work/sample/renamed.txt"
+test ! -e "$work/sample/alpha.txt"
 test -f "$work/sample/zeta.txt"
-focus
-preview
-confirm() {
-    local dialog
-    dialog=$(window 'Review changes')
-    xdotool windowfocus "$dialog" key "$1"
-    sleep .5
-}
-confirm alt+a
-test -f "$work/sample/zeta_1.txt" && test -f "$work/sample/alpha_2.txt" || exit 1
-focus
-xdotool key ctrl+z
-confirm alt+r
-test -f "$work/sample/zeta.txt"
-test -f "$work/sample/alpha.txt"
 # Exercise the native X drag, including Qt's selection, MIME data and hit testing.
 # With Fusion at 96 dpi the default details rows are 30 px and grid cells 132 px.
 focus
@@ -127,5 +112,5 @@ grep -qx nested "$work/drop/Alpha/Beta/child"
 focus
 xdotool key ctrl+w
 wait "$pid"
-echo 'Desktop navigation, tabs, batch rename, undo and file and folder drops passed'
+echo 'Desktop navigation, tabs, inline rename and file and folder drops passed'
 CHECK
