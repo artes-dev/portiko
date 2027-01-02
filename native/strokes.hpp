@@ -13,6 +13,7 @@ static const QHash<QString, QString> strokes = {
     {"close", "M6 6l12 12M6 18L18 6"},
     {"copy", "M8 8h12v13H8zM5 16H3V3h12v2"},
     {"drive", "M3 13l3-9h12l3 9v7H3zM3 13h18M16 16.5h1"},
+    {"network", "M8 3h8v6H8ZM2 15h8v6H2ZM14 15h8v6h-8ZM12 9v3M6 15v-3h12v3"},
     {"cloud", "M7 19a5 5 0 01-1-10 6 6 0 0112 1 4.5 4.5 0 010 9Z"},
     {"folder", "M3 6q0-2 2-2h5l3 3h6q2 0 2 2v9q0 2-2 2H5q-2 0-2-2zM3 10h18"},
     {"file", "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6M9 17h4"},

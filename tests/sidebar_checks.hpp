@@ -177,7 +177,7 @@ static void testSidebar(const QString &base) {
         return nullptr;
     };
     const auto homeId = QString("Places/home");
-    const auto driveId = Window::Place("Drives", {}, "drive", "/").id;
+    const auto driveId = Window::Place("Devices", {}, "drive", "/").id;
     auto homeRow = [&] { return find(w, homeId); };
     auto drive = [&] { return find(w, driveId); };
     auto blank = w.placeScroll->widget();
@@ -245,8 +245,9 @@ static void testSidebar(const QString &base) {
     expect(!w.other && w.path == dir, "F3 did not restore the original pane");
     choose(homeRow(), "Hide");
     expect(!homeRow() && drive(), "Hide did not isolate the clicked place");
-    choose(drive(), "Hide Section 'Drives'");
-    expect(!drive(), "Drive section still visible");
+    choose(drive(), "Hide Section 'Devices'");
+    expect(!drive() && find(w, Window::Place("Remote", {}, "cloud", Network::location).id),
+           "Hiding Devices also hid Network or failed to hide the drive");
     Window reopened(dir);
     reopened.show();
     loaded(reopened);
@@ -256,7 +257,7 @@ static void testSidebar(const QString &base) {
     expect(homeRow() && drive() && homeRow()->graphicsEffect() && drive()->graphicsEffect(),
            "Show All did not reveal hidden items");
     choose(homeRow(), "Hide");
-    choose(drive(), "Hide Section 'Drives'");
+    choose(drive(), "Hide Section 'Devices'");
     choose(blank, "Show All Entries");
     expect(homeRow() && drive() && !drive()->graphicsEffect(), "Could not restore hidden places");
     choose(blank, "32 px");
@@ -285,10 +286,17 @@ static void testSidebar(const QString &base) {
                                              "11 1 0:2 / /mnt/root-copy rw - btrfs /dev/system rw\n"
                                              "12 1 0:3 / /media/Music\\040disk rw - vfat /dev/sdb1 rw\n"
                                              "13 1 0:4 / /mnt/Network rw - fuse.rclone remote rw\n");
-    expect(mounts.size() == 3 && !mounts[0].canUnmount && mounts[1].canUnmount &&
+    expect(mounts.size() == 3 && mounts[0].section == "Devices" && mounts[1].section == "Remote" &&
+               mounts[2].section == "Devices" && !mounts[0].canUnmount && mounts[1].canUnmount &&
                mounts[1].folder == "/mnt/Network" && mounts[2].canUnmount &&
                mounts[2].folder == "/media/Music disk",
            "Wrong drive capabilities");
+    const auto legacyKey = "sidebar/entries/Drives/%2Fmnt%2FNetwork/hidden";
+    w.prefs.setValue(legacyKey, true);
+    expect(mounts[1].hidden(w.prefs), "Splitting the Drives section revived a hidden share");
+    w.prefs.setValue(mounts[1].key() + "hidden", false);
+    expect(!mounts[1].hidden(w.prefs), "The new Remote setting could not override an old hide preference");
+    w.prefs.remove(legacyKey);
     QTimer::singleShot(0, [] {
         auto msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
         expect(msg && msg->defaultButton() == msg->button(QMessageBox::Cancel),
@@ -297,7 +305,7 @@ static void testSidebar(const QString &base) {
     });
     w.releaseDrive(mounts[1], false);
     expect(w.path == dir, "Unmount cancellation changed folders");
-    Window::Place grouped("Drives", "AUXSSD", "drive", dir);
+    Window::Place grouped("Devices", "AUXSSD", "drive", dir);
     const auto alternate = dir + "/another volume";
     expect(QDir().mkpath(alternate), "Cannot create an alternate mount fixture");
     grouped.otherFolders = {alternate, dir + "/missing"};

@@ -96,14 +96,20 @@ void listVirtual(int scroll) {
     const QString key = "virtual:" + remote;
     if (files.rows.isEmpty())
         showRemotePreview(key, scroll);
+    QStringList args{"ls", remote};
+    if (Network::server(remote))
+        args.prepend("--interactive");
     scanner = job(
-        {"ls", remote}, {},
+        args, {},
         [this, scroll, key](QByteArray output) {
             scanner = nullptr;
             DirectoryRows rows;
+            const bool server = Network::server(remote);
             for (const auto &line : output.split('\n')) {
                 if (line.isEmpty() || line == "." || line == ".." || line.contains('/') ||
                     line.contains('\0'))
+                    continue;
+                if (server && (!Network::validName(QString::fromUtf8(line)) || (line.endsWith('$') && !hidden)))
                     continue;
                 rows.append(line, 0, 0, 0, 4);
             }
@@ -114,7 +120,10 @@ void listVirtual(int scroll) {
             if (selectedAfter.isEmpty() || !selectNames(selectedAfter, true))
                 active()->verticalScrollBar()->setValue(scroll);
             selectedAfter.clear();
-            say(pasteTarget().isEmpty() ? "KIO · Read-only browsing" : "KIO · Network folder");
+            if (server)
+                say(sorted.rowCount() ? "Open a share or right-click to mount" : "No visible shares");
+            else
+                say(pasteTarget().isEmpty() ? "KIO · Read-only browsing" : "KIO · Network folder");
         },
         [this, key](QString error) {
             scanner = nullptr;
@@ -127,6 +136,8 @@ void listVirtual(int scroll) {
 }
 void openVirtual(const QString &name) {
     auto url = Locations::child(remote, name);
+    if (Network::server(remote))
+        return navigate(url);
     auto client = kioClient();
     if (client.isEmpty())
         return say("Install kioclient to open this item");

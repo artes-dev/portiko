@@ -19,12 +19,15 @@
 #include "sidebar_place.hpp"
 #include "activation.hpp"
 #include "recent_tree.hpp"
+#include "network_discovery.hpp"
 using Fn = std::function<void()>;
 using Reply = std::function<void(QByteArray)>;
 static QString home() {
     return QDir::homePath();
 }
 static QString labelOf(QString path) {
+    if (path == Network::location)
+        return "Network";
     if (path == RecentTree::location)
         return "Recent Files";
     if (Locations::isUrl(path))
@@ -130,6 +133,8 @@ static QProcess *startListing(const QString &path, QObject *parent) {
     process->closeWriteChannel();
     return process;
 }
+
+#include "network_page.hpp"
 
 struct Window : QWidget {
     QSettings prefs;
@@ -376,8 +381,8 @@ struct Window : QWidget {
             refilter(v);
         });
         connect(filter, &QLineEdit::returnPressed, this, [this] {
-            if (showingRecent()) {
-                recent->setFocus();
+            if (specialView()) {
+                active()->setFocus();
                 return;
             }
             if (!filter->text().trimmed().isEmpty()) {
@@ -444,6 +449,7 @@ struct Window : QWidget {
 #include "navigation.hpp"
 #include "grid.hpp"
 #include "recent.hpp"
+#include "network.hpp"
 #include "inspection.hpp"
 #include "search.hpp"
 #include "browser.hpp"

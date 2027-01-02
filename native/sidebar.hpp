@@ -275,7 +275,7 @@ void editPlace(Place item) {
                 entries << dest;
             else
                 entries[pos] = dest;
-            const bool hiddenEntry = !adding && prefs.value(item.key() + "hidden").toBool();
+            const bool hiddenEntry = !adding && item.hidden(prefs);
             if (!adding && dest != item.folder)
                 prefs.remove("sidebar/entries/" + item.id);
             item = Place("Pinned", {}, "pin", dest);
@@ -295,6 +295,11 @@ void editPlace(Place item) {
         sidebar();
 }
 
+bool sectionHidden(const QString &section) const {
+    const bool legacy = (section == "Devices" || section == "Remote") &&
+                        prefs.value("sidebar/sections/Drives").toBool();
+    return prefs.value("sidebar/sections/" + section, legacy).toBool();
+}
 void sidebarMenu(QPoint global, Place item) {
     QMenu menu(this);
     auto target = sidebarTarget();
@@ -328,6 +333,10 @@ void sidebarMenu(QPoint global, Place item) {
                        [this, item] { mountDrive(item, MountAction::Split); });
         menu.addSeparator();
     } else if (!folder.isEmpty()) {
+        if (folder == Network::location)
+            menu.addAction(icon("cloud"), "Connect to Server…", target, [target] { target->connectToServer(); });
+        else if (Locations::isUrl(folder))
+            target->shareMountAction(menu, folder, item.name);
         if (item.drive() && !Locations::isUrl(folder)) {
             if (!item.otherFolders.isEmpty()) {
                 auto points = menu.addMenu(icon("drive"), "Mount Points");
@@ -373,7 +382,7 @@ void sidebarMenu(QPoint global, Place item) {
                            [=, this] { favorite(folder); });
     }
     if (!folder.isEmpty()) {
-        check("Hide", prefs.value(item.key() + "hidden").toBool(), [=, this](bool hide) {
+        check("Hide", item.hidden(prefs), [=, this](bool hide) {
             prefs.setValue(item.key() + "hidden", hide);
             sidebar();
         });
@@ -384,7 +393,7 @@ void sidebarMenu(QPoint global, Place item) {
     }
     if (!item.section.isEmpty()) {
         auto key = "sidebar/sections/" + item.section;
-        check("Hide Section '" + item.section + "'", prefs.value(key).toBool(), [=, this](bool hide) {
+        check("Hide Section '" + item.section + "'", sectionHidden(item.section), [=, this](bool hide) {
             prefs.setValue(key, hide);
             sidebar();
         });
@@ -406,7 +415,14 @@ void sidebarMenu(QPoint global, Place item) {
             action->setCheckable(true);
             action->setChecked(size == current);
         }
-        menu.addAction("Refresh Drives", this, [this] { refreshDrives(true); });
+        if (item.section == "Remote")
+            menu.addAction("Refresh Remote", this, [this, target] {
+                refreshDrives(true);
+                if (target->showingNetwork())
+                    target->load(true);
+            });
+        else
+            menu.addAction("Refresh Devices", this, [this] { refreshDrives(true); });
         const bool locked = prefs.value("sidebar/locked", true).toBool();
         menu.addAction(locked ? "Unlock Panels" : "Lock Panels", this, [this, locked] {
             prefs.setValue("sidebar/locked", !locked);
@@ -468,7 +484,7 @@ void sidebar() {
         widget->setGraphicsEffect(effect);
     };
     auto group = [&](QString section, const QList<Place> &entries) {
-        const bool hiddenGroup = prefs.value("sidebar/sections/" + section).toBool();
+        const bool hiddenGroup = sectionHidden(section);
         if (entries.isEmpty() || (hiddenGroup && !showAllPlaces))
             return;
         if (places->count())
@@ -481,7 +497,7 @@ void sidebar() {
         places->addWidget(title);
         for (auto item : entries) {
             const auto prefix = item.key();
-            bool hiddenItem = prefs.value(prefix + "hidden").toBool();
+            bool hiddenItem = item.hidden(prefs);
             if (!showAllPlaces && hiddenItem)
                 continue;
             if (!item.drive() && !item.trash() && item.id != "Places/recent") {
@@ -546,7 +562,6 @@ void sidebar() {
     standard("music", "Music", P::MusicLocation);
     standard("video", "Videos", P::MoviesLocation);
     defaults << Place("Places", "Recent Files", "recent", RecentTree::location);
-    defaults << Place("Places", "Network", "cloud", "remote:/");
     defaults << Place("Places", "Trash", "trash", "trash:/");
     group("Places", defaults);
     QList<Place> bookmarks;
@@ -564,26 +579,31 @@ void sidebar() {
         bookmarks << Place("Pinned", name, "pin", folder);
     }
     group("Pinned", bookmarks);
-    auto devices = drives();
+    QList<Place> devices, remoteEntries{{"Remote", "Network", "network", Network::location}};
     knownMounts.clear();
-    for (const auto &drive : std::as_const(devices))
+    for (const auto &drive : drives()) {
         knownMounts << drive.mountId << drive.otherFolders;
-    int afterNetwork = 1; // File System, mounted shares, KDE shares, then local volumes.
-    while (afterNetwork < devices.size() && devices.at(afterNetwork).symbol == "cloud")
-        ++afterNetwork;
+        (drive.section == "Remote" ? remoteEntries : devices) << drive;
+    }
     for (const auto &share : std::as_const(shares))
-        devices.insert(afterNetwork++, Place("Drives", share.name, "cloud", share.url));
+        remoteEntries << Place("Remote", share.name, "cloud", share.url);
+    for (auto it = sessionShares.cbegin(); it != sessionShares.cend(); ++it) {
+        if (!pinned().contains(it.key()) &&
+            std::none_of(shares.cbegin(), shares.cend(), [&](const auto &share) { return share.url == it.key(); }))
+            remoteEntries << Place("Remote", it->name, "cloud", it.key());
+    }
+    group("Remote", remoteEntries);
     for (const auto &volume : detection.mountable) {
         if (std::any_of(devices.cbegin(), devices.cend(),
                         [&](const Place &p) { return p.device == volume.device; }))
             continue;
-        Place item("Drives", volume.label + " · Mount", "drive",
+        Place item("Devices", volume.label + " · Mount", "drive",
                    "udisks:" + (volume.uuid.isEmpty() ? volume.object : volume.uuid));
         item.device = volume.device;
         item.offline = volume;
         devices << item;
     }
-    group("Drives", devices);
+    group("Devices", devices);
     if (!places->count())
         places->addWidget(button(
             "eye", "Show All Entries", "Show hidden sidebar entries",
@@ -595,6 +615,9 @@ void sidebar() {
     places->addStretch();
     resizePlaces();
     highlight();
+    for (auto pane : {this, other})
+        if (pane && pane->showingNetwork() && pane->network)
+            pane->presentNetwork();
 }
 
 void highlight(QString selected = {}) {

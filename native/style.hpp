@@ -82,6 +82,7 @@ static QIcon icon(QString name, QString color = iconInk) {
                                                {"copy", "edit-copy"},
                                                {"drive", "drive-harddisk"},
                                                {"cloud", "network-server"},
+                                               {"network", "network-workgroup"},
                                                {"folder", "folder"},
                                                {"file", "text-plain"},
                                                {"music", "audio-x-generic"},

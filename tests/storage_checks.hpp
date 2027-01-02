@@ -137,6 +137,7 @@ static void testActivation(StorageService &service, const QString &base) {
     puts("Minimized document activation and ambiguous window safeguards passed");
 }
 
+#include "network_checks.hpp"
 static void testStorage(const QString &base) {
     expect(!qgetenv("DBUS_SESSION_BUS_ADDRESS").isEmpty() &&
                qgetenv("DBUS_SYSTEM_BUS_ADDRESS") == qgetenv("DBUS_SESSION_BUS_ADDRESS"),
@@ -267,7 +268,7 @@ static void testStorage(const QString &base) {
                    ? found
                    : nullptr;
     };
-    auto windows = shareButton("Drives", "Windows");
+    auto windows = shareButton("Remote", "Windows");
     expect(w.networkPlaces.size() == 1 && windows && windows->accessibleName() == "Windows" &&
                windows->accessibleDescription() == shareUrl && windows->toolTip() == shareUrl &&
                !windows->property("placeId").toString().contains("secret"),
@@ -279,10 +280,10 @@ static void testStorage(const QString &base) {
            "Failed SMB connection exposed the saved password or left a writable location");
     const auto previousUrl = service.lastUrl;
     savePlaces("Work &amp; home");
-    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Work & home"); }, 2000),
+    expect(QTest::qWaitFor([&] { return shareButton("Remote", "Work & home"); }, 2000),
            "Did not follow KDE bookmark replacement");
     savePlaces("Windows");
-    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Windows"); }, 2000) &&
+    expect(QTest::qWaitFor([&] { return shareButton("Remote", "Windows"); }, 2000) &&
                service.lastUrl == previousUrl,
            "Replaced KDE bookmark stopped updating or mounted eagerly");
     QTemporaryDir downloads;
@@ -302,7 +303,7 @@ static void testStorage(const QString &base) {
     ready();
     expect(w.selectNames({first}), "Cannot select copy fixture");
     QTest::keyClick(w.active(), Qt::Key_C, Qt::ControlModifier);
-    auto row = shareButton("Drives", "Windows");
+    auto row = shareButton("Remote", "Windows");
     QTimer::singleShot(0, [] {
         auto popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
         expect(popup, "Missing Windows drive context menu");
@@ -323,7 +324,7 @@ static void testStorage(const QString &base) {
     expect(w.path == downloads.path() && copied(first), "Sidebar paste changed folders or lost the copy");
     expect(w.selectNames({second}), "Cannot select second copy fixture");
     QTest::keyClick(w.active(), Qt::Key_C, Qt::ControlModifier);
-    shareButton("Drives", "Windows")->click();
+    shareButton("Remote", "Windows")->click();
     ready();
     expect(service.lastUrl == shareUrl && w.currentFolder() == shareUrl && w.path == base + "/subfolder",
            "Clicking a KDE network place did not open the SMB location via KIO");
@@ -344,16 +345,17 @@ static void testStorage(const QString &base) {
     w.copyLocation({});
     expect(QApplication::clipboard()->text() == shareUrl, "Copied SMB address contained a password");
     w.favorite();
-    expect(shareButton("Drives", "Windows"), "Unpinning a KDE share lost the drive");
+    expect(shareButton("Remote", "Windows"), "Unpinning a KDE share lost the drive");
     w.navigate(QUrl::fromLocalFile(base + "/subfolder").toString());
     ready();
     expect(QFile::remove(placesPath) && QTest::qWaitFor([&] { return w.networkPlaces.isEmpty(); }, 2000),
            "Deleted KDE network places still present");
     expect(KdePlaces::mountUrl(shareUrl).password().isEmpty(), "Removed bookmark still supplies a password");
     savePlaces("Restored");
-    expect(QTest::qWaitFor([&] { return shareButton("Drives", "Restored"); }, 2000),
+    expect(QTest::qWaitFor([&] { return shareButton("Remote", "Restored"); }, 2000),
            "Did not pick up newly created KDE places file");
     puts("KDE share discovery, live updates, pinning and on-demand SMB navigation passed");
+    testNetwork(w, service, base, shareUrl);
     service.inserted = true;
     auto signal = QDBusMessage::createSignal(Devices::objectRoot, Devices::manager, "InterfacesAdded");
     signal << QDBusObjectPath(service.block) << QVariant::fromValue(Devices::Interfaces{});

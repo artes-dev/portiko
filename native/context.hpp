@@ -92,6 +92,11 @@ void openWith(const QString &file) {
     }));
 }
 void properties(const QStringList &names) {
+    if (showingNetwork()) {
+        if (!names.isEmpty() && !kioClient().isEmpty())
+            launch(kioClient(), {"openProperties", names.first()}, home());
+        return;
+    }
     if (showingRecent() && names.isEmpty())
         return;
     if (path.isEmpty() && !showingRecent()) {
@@ -226,6 +231,8 @@ void fileContext(QMenu &m, const QStringList &names) {
                 openFile(first);
         });
         if (folder) {
+            if (Network::server(remote))
+                shareMountAction(m, publicLocation(first), names.first());
             m.addAction("Open in New Tab", this, [this, first] { addTab(first); });
             m.addAction("Open in New Window", this,
                         [this, first] { launch(bin, {publicLocation(first)}, home()); });
@@ -296,8 +303,11 @@ void pasteAction(QMenu &menu, QString target, QString title) {
 }
 void menu(QPoint point) {
     QMenu m(this);
-    if (showingRecent()) {
-        recentMenu(m);
+    if (specialView()) {
+        if (showingNetwork())
+            networkMenu(m);
+        else
+            recentMenu(m);
         m.exec(point);
         return;
     }
@@ -306,6 +316,8 @@ void menu(QPoint point) {
     if (readOnlyLocation()) {
         if (names.size() == 1)
             m.addAction("Open", this, [this] { open(active()->currentIndex()); });
+        if (names.size() == 1 && Network::server(remote))
+            shareMountAction(m, Locations::child(remote, names.first()), names.first());
         if (!pasteTarget().isEmpty())
             pasteAction(m, pasteTarget(), "Paste\tCtrl+V");
         m.addAction(icon("link"), "Copy Location", this, [this, names] { copyLocation(names); });

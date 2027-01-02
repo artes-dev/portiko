@@ -172,6 +172,8 @@ Entry inspectedEntry(const QModelIndex &idx) const {
     return files.rows.at(sorted.mapToSource(idx).row());
 }
 QModelIndex inspectedIndex() {
+    if (showingNetwork())
+        return {};
     auto selected = active()->selectionModel()->selectedRows();
     if (selected.size() != 1 || QDir(path).filePath(inspectedEntry(selected.front()).name.toString()) != inspectedFile)
         return {};
@@ -370,6 +372,21 @@ void inspect() {
     inspectionScroll->verticalScrollBar()->setValue(0);
     auto ids = active()->selectionModel()->selectedRows();
     details->show();
+    if (showingNetwork()) {
+        const auto url = network->selected();
+        const auto local = mountPath(url);
+        QString text = Locations::isUrl(url) ? QUrl(url).toDisplayString() : url;
+        if (url.isEmpty())
+            text = "Select a network location";
+        else if (network->discovery && network->discovery->failed.contains(url))
+            text += "\n\nCould not list shares. Open the server to retry or sign in.";
+        else if (Network::server(url))
+            text += "\n\nOpen the server to browse its shares.";
+        else if (!local.isEmpty() && local != url)
+            text += "\n\nMounted at " + local;
+        details->setText(text);
+        return;
+    }
     if (ids.size() != 1) {
         details->setText(ids.isEmpty() ? "Select a file to inspect" : info->text());
         return;

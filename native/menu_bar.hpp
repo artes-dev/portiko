@@ -65,7 +65,7 @@ void menuBarToggle(QMenu &menu) {
 }
 void populateMenuBar(QMenu &m, const QString &location) {
     const auto ctx = extensionContext();
-    const auto names = showingRecent() ? selection() : ctx.names;
+    const auto names = specialView() ? selection() : ctx.names;
     if (location == "file") {
         m.addAction(icon("plus"), "New Tab\tCtrl+T", this, [this] { addTab(currentFolder()); });
         auto create = m.addMenu(icon("folder"), "Create New");
@@ -102,7 +102,7 @@ void populateMenuBar(QMenu &m, const QString &location) {
             m.addAction("Clear Recent Files…", this, [this] { changeRecent(); });
         }
     } else if (location == "view") {
-        if (!showingRecent()) {
+        if (!specialView()) {
             fillViewMenu(m);
             fillSortMenu(*m.addMenu("Sort By"));
         }
@@ -114,9 +114,10 @@ void populateMenuBar(QMenu &m, const QString &location) {
         m.addAction(icon("next"), "Forward\tAlt+Right", this, [this] {
              travel(1);
          })->setEnabled(forward->isEnabled());
-        m.addAction(icon("up"), "Parent Folder\tAlt+Up", this, [this] { up(); })->setEnabled(!showingRecent());
+        m.addAction(icon("up"), "Parent Folder\tAlt+Up", this, [this] { up(); })->setEnabled(!specialView());
         m.addAction(icon("home"), "Home\tAlt+Home", this, [this] { navigate(home()); });
         m.addAction(icon("recent"), "Recent Files", this, [this] { navigate(RecentTree::location); });
+        m.addAction(icon("network"), "Network", this, [this] { navigate(Network::location); });
         m.addAction(icon("cloud"), "Connect to Server…", this, [this] { connectToServer(); });
         m.addAction(icon("trash"), "Trash", this, [this] { openTrash(); });
         m.addAction("Edit Location\tCtrl+L", this, [this] { editPath(); });

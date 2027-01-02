@@ -58,7 +58,11 @@ void shortcuts() {
             location->setText(currentFolder());
         else if (!filter->text().isEmpty())
             filter->clear();
-        else if (connecting) {
+        else if (showingNetwork() && network->discovery && network->discovery->busy()) {
+            network->discovery->stop();
+            presentNetwork();
+            say("Stopped · F5 to refresh");
+        } else if (connecting) {
             ++generation;
             connecting = false;
             say("Stopped · F5 to reconnect");
@@ -109,13 +113,18 @@ void openFile(const QString &file) {
 void open(QModelIndex idx) {
     if (!idx.isValid())
         return;
-    if (showingRecent()) {
-        if (idx.model() != recent->model())
+    if (specialView()) {
+        auto tree = showingNetwork() ? network->tree : recent;
+        if (idx.model() != tree->model())
             return;
-        if (idx.parent().isValid())
+        if (!idx.parent().isValid()) {
+            auto group = idx.siblingAtColumn(0);
+            tree->setExpanded(group, !tree->isExpanded(group));
+        } else if (showingNetwork()) {
+            navigate(idx.siblingAtColumn(0).data(Qt::UserRole).toString());
+        } else {
             openFile(recent->file(idx).path);
-        else if (recent->model()->hasChildren(idx))
-            recent->setExpanded(idx, !recent->isExpanded(idx));
+        }
         return;
     }
     auto e = files.rows.at(sorted.mapToSource(idx).row());
@@ -191,7 +200,7 @@ bool eventFilter(QObject *obj, QEvent *ev) override {
             return true;
         }
     }
-    if (ev->type() != QEvent::KeyPress || !(obj == list || obj == grid || obj == recent))
+    if (ev->type() != QEvent::KeyPress || obj != active())
         return false;
     auto k = static_cast<QKeyEvent *>(ev);
     // QLineEdit leaves Return unaccepted while the delegate queues the commit.
@@ -452,6 +461,8 @@ static QStringList localFiles(const QMimeData *data) {
     return names;
 }
 QString pasteTarget() const {
+    if (Network::server(remote))
+        return {};
     // KIO can still accept a transfer while a share connects or when only
     // kioclient is installed. Trash and virtual archives remain read-only.
     return readOnlyLocation() ? KdePlaces::address(remote) : path;

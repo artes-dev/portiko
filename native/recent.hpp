@@ -1,6 +1,5 @@
 // The recent list is a virtual, read-only location in ordinary tab history.
 RecentTree *recent = nullptr;
-bool returnToGrid = false;
 bool showingRecent() const { return remote == RecentTree::location; }
 
 // Keep reads behind any pending record/forget so a quick trip back to
@@ -67,55 +66,19 @@ void recentMenu(QMenu &menu) {
             ->setEnabled(!recent->entries.isEmpty());
     }
 }
-void recentMode(bool show) {
-    if (show == (recent && active() == recent))
-        return;
-    for (auto b : {gridBtn, listBtn, hiddenBtn, upButton, terminalButton})
-        b->setEnabled(!show);
-    if (!show) {
-        view(returnToGrid);
-        recent->clear();
-        recent->entries.clear();
-        recent->visibleFiles = 0;
-        return;
-    }
-    if (!recent) {
-        recent = new RecentTree;
-        views->addWidget(recent);
-        recent->installEventFilter(this);
-        recent->viewport()->installEventFilter(this);
-        connect(recent, &QTreeWidget::itemSelectionChanged, this, [this] {
-            if (!showingRecent())
-                return;
-            ++previewId;
-            if (playback && !inspectedIndex().isValid())
-                stopPlayback();
-            counts();
-            previewDelay.start();
-        });
-        connect(recent, &QTreeWidget::clicked, this, [this](const QModelIndex &idx) {
-            if (idx.parent().isValid() && singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
-                open(idx);
-        });
-        connect(recent, &QTreeWidget::doubleClicked, this, [this](const QModelIndex &idx) {
-            if (idx.parent().isValid() && !singleClick)
-                open(idx);
-        });
-        connect(recent, &QWidget::customContextMenuRequested, this, [this](QPoint pt) {
-            const auto idx = recent->indexAt(pt);
-            if (!idx.parent().isValid())
-                recent->clearSelection();
-            else if (!recent->selectionModel()->isSelected(idx))
-                recent->selectionModel()->setCurrentIndex(idx, QItemSelectionModel::ClearAndSelect |
-                                                                 QItemSelectionModel::Rows);
-            menu(recent->viewport()->mapToGlobal(pt));
-        });
-    }
-    returnToGrid = active() == grid;
-    views->setCurrentWidget(recent);
-    gridBtn->setChecked(false);
-    listBtn->setChecked(true);
-    zoomBar->hide();
+void setupRecent() {
+    recent = new RecentTree;
+    views->addWidget(recent);
+    setupTree(recent);
+    connect(recent, &QTreeWidget::itemSelectionChanged, this, [this] {
+        if (!showingRecent())
+            return;
+        ++previewId;
+        if (playback && !inspectedIndex().isValid())
+            stopPlayback();
+        counts();
+        previewDelay.start();
+    });
 }
 void presentRecent(QList<Recent::Item> items, int scroll) {
     recent->showEntries(std::move(items), filter->text(), prefs.value("recentFiles", true).toBool());

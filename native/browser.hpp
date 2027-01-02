@@ -1,10 +1,63 @@
 // Window methods. Each navigation owns a generation so stale jobs cannot
 // overwrite the active tab, including when a network directory is slow.
 QAbstractItemView *active() {
+    if (network && views->currentWidget() == network)
+        return network->tree;
     return static_cast<QAbstractItemView *>(views->currentWidget());
 }
+void setupTree(QTreeWidget *tree) {
+    tree->installEventFilter(this);
+    tree->viewport()->installEventFilter(this);
+    connect(tree, &QTreeWidget::clicked, this, [this](const QModelIndex &idx) {
+        if (idx.parent().isValid() && singleClick && QApplication::keyboardModifiers() == Qt::NoModifier)
+            open(idx);
+    });
+    connect(tree, &QTreeWidget::doubleClicked, this, [this](const QModelIndex &idx) {
+        if (idx.parent().isValid() && !singleClick)
+            open(idx);
+    });
+    connect(tree, &QWidget::customContextMenuRequested, this, [this, tree](QPoint point) {
+        const auto index = tree->indexAt(point);
+        if (!index.parent().isValid())
+            tree->clearSelection();
+        else if (!tree->selectionModel()->isSelected(index))
+            tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect |
+                                                              QItemSelectionModel::Rows);
+        menu(tree->viewport()->mapToGlobal(point));
+    });
+}
+bool returnToGrid = false;
+void switchView() {
+    auto previous = views->currentWidget();
+    const bool normal = previous == grid || previous == list;
+    if ((normal && !specialView()) || (showingRecent() && previous == recent) ||
+        (showingNetwork() && previous == network))
+        return;
+    if (previous == network) {
+        network->stop();
+        network->tree->clear();
+    } else if (previous == recent) {
+        recent->clear();
+        recent->entries.clear();
+        recent->visibleFiles = 0;
+    } else {
+        returnToGrid = previous == grid;
+    }
+    for (auto b : {gridBtn, listBtn, hiddenBtn, upButton, terminalButton})
+        b->setEnabled(!specialView());
+    if (!specialView())
+        return view(returnToGrid);
+    if (showingRecent() && !recent)
+        setupRecent();
+    if (showingNetwork() && !network)
+        setupNetwork();
+    views->setCurrentWidget(showingNetwork() ? static_cast<QWidget *>(network) : recent);
+    gridBtn->setChecked(false);
+    listBtn->setChecked(true);
+    zoomBar->hide();
+}
 void view(bool icons) {
-    if (showingRecent())
+    if (specialView())
         return;
     if (!icons && active() == grid)
         thumbnails->reset();
@@ -28,6 +81,8 @@ void layoutDetails() {
     }
 }
 void refilter(const QString &text) {
+    if (showingNetwork())
+        return presentNetwork(0);
     if (showingRecent())
         return presentRecent(recent->entries, 0);
     ++previewId;
@@ -71,7 +126,7 @@ void updateHidden() {
         say(sorted.rowCount() ? "" : "No items here");
 }
 void toggleHidden() {
-    if (showingRecent())
+    if (specialView())
         return;
     hidden = !hidden;
     hiddenBtn->setChecked(hidden);
@@ -145,7 +200,7 @@ void crumbsForPath() {
                 h->addWidget(label("/", "meta"));
             }
         }
-        auto current = button(showingRecent() ? "recent" : remote.isEmpty() ? "" : "cloud",
+        auto current = button(showingRecent() ? "recent" : showingNetwork() ? "network" : remote.isEmpty() ? "" : "cloud",
                               fontMetrics().elidedText(labelOf(folder), Qt::ElideMiddle, 118), folder,
                               [this] { editPath(); });
         current->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -299,7 +354,7 @@ void travel(int n) {
         scanner->waitForFinished(1);
 }
 void up() {
-    if (showingRecent())
+    if (specialView())
         return;
     navigate(remote.isEmpty() ? QDir::cleanPath(path + "/..") : Locations::parent(remote));
 }
@@ -312,9 +367,11 @@ void activate() {
     if (!startupScan && !snapshot && !path.isEmpty() && QDir::isAbsolutePath(path))
         startupScan = startListing(path, this);
     if (tabs->count() > 1) {
-        for (int i = 0; i < tabs->count(); ++i)
-            tabs->setTabIcon(i, icon(pages[i].history[pages[i].pos].path == RecentTree::location ? "recent" : "folder",
-                                     i == tabs->currentIndex() ? accent : iconInk));
+        for (int i = 0; i < tabs->count(); ++i) {
+            const auto &url = pages[i].history[pages[i].pos].path;
+            const auto symbol = url == RecentTree::location ? "recent" : url == Network::location ? "network" : "folder";
+            tabs->setTabIcon(i, icon(symbol, i == tabs->currentIndex() ? accent : iconInk));
+        }
     }
     tabs->setTabText(tabs->currentIndex(), labelOf(folder).replace("&", "&&"));
     tabs->setTabToolTip(tabs->currentIndex(), folder.toHtmlEscaped());
@@ -333,6 +390,10 @@ void activate() {
     active()->setFocus();
 }
 QStringList selection() {
+    if (showingNetwork()) {
+        const auto url = network->selected();
+        return url.isEmpty() ? QStringList{} : QStringList{url};
+    }
     if (showingRecent())
         return recent->paths();
     QStringList names;
@@ -358,6 +419,12 @@ bool selectNames(const QStringList &names, bool reveal = false, bool requireAll 
     return !matches.empty();
 }
 void counts() {
+    if (showingNetwork()) {
+        info->setText(QString("%1 network location%2").arg(network->visibleCount)
+                          .arg(network->visibleCount == 1 ? "" : "s"));
+        info->setToolTip(info->text());
+        return;
+    }
     if (showingRecent()) {
         auto text = QString("%1 recent file%2").arg(recent->visibleFiles).arg(recent->visibleFiles == 1 ? "" : "s");
         const int selected = recent->selectedItems().size();
@@ -456,7 +523,7 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
         searchIndex.reset();
     if (keep)
         scroll = active()->verticalScrollBar()->value();
-    recentMode(showingRecent());
+    switchView();
     if (!keep) {
         ++previewId;
         if (!files.rows.isEmpty())
@@ -478,6 +545,8 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
         say("");
     if (showingRecent())
         return loadRecent(scroll);
+    if (showingNetwork())
+        return loadNetwork(scroll);
     // A plain listing includes dotfiles so changing visibility is a local projection.
     // Recursive search still prunes hidden subtrees in the worker.
     const QString query = search.isEmpty() ? filter->text() : QString();
@@ -495,7 +564,9 @@ void load(bool keep = false, int scroll = 0, const std::optional<FolderCache::Sn
         connecting = true;
         counts();
         say("Connecting…");
-        if (virtualArchive()) {
+        // A server root lists shares. Mounting that root can return a FUSE
+        // path that cannot be opened even when KIO can enumerate the server.
+        if (virtualArchive() || (Network::server(remote) && !kioClient().isEmpty())) {
             listVirtual(scroll);
             return;
         }

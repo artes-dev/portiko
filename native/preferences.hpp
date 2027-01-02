@@ -81,7 +81,7 @@ void applyPreferences(bool refreshPreview = false) {
     const bool reloadHidden = hidden != prefs.value("hidden", false).toBool();
     hidden = prefs.value("hidden", false).toBool();
     hiddenBtn->setChecked(hidden);
-    if (showingRecent()) {
+    if (specialView()) {
         updateAddress();
         load(true);
     } else if (!path.isEmpty()) {

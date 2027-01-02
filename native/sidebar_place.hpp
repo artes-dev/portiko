@@ -19,7 +19,15 @@ struct Place {
                  (section == "Places" ? symbol : QString::fromLatin1(QUrl::toPercentEncoding(folder)));
     }
     QString key() const { return "sidebar/entries/" + id + "/"; }
-    bool drive() const { return section == "Drives"; }
+    bool drive() const { return section == "Devices" || section == "Remote"; }
+    bool hidden(const QSettings &settings) const {
+        auto keyNow = key() + "hidden";
+        if (!drive() || settings.contains(keyNow))
+            return settings.value(keyNow).toBool();
+        // Keep per-entry choices from before Devices and Remote were split.
+        const auto oldId = folder == "network:/" ? "Places/cloud" : "Drives/" + id.section('/', 1);
+        return settings.value("sidebar/entries/" + oldId + "/hidden").toBool();
+    }
     bool bookmark() const { return section == "Pinned"; }
     bool trash() const { return id == "Places/trash"; }
 };
@@ -44,7 +52,7 @@ template <class Label>
 inline QList<Place> driveEntries(const QByteArray &snapshot, Label labelOf,
                                  const Devices::Snapshot &info = {}) {
     QList<Place> result;
-    Place root("Drives", "File System", "drive", "/");
+    Place root("Devices", "File System", "drive", "/");
     QHash<QString, int> users;
     struct Mount {
         Place place;
@@ -68,7 +76,7 @@ inline QList<Place> driveEntries(const QByteArray &snapshot, Label labelOf,
         if (folder != "/" && !net &&
             (!block || info.ignored.contains(device) || !dataPath(folder) || (!topLevel && fs != "btrfs")))
             continue;
-        Place item("Drives", labelOf(folder), net ? "cloud" : "drive", folder);
+        Place item(net ? "Remote" : "Devices", labelOf(folder), net ? "cloud" : "drive", folder);
         item.mountId = QString::fromLatin1(fields[0]);
         item.fs = QString::fromLatin1(fs);
         item.device = device;

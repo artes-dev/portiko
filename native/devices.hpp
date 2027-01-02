@@ -121,7 +121,7 @@ inline void mount(QObject *context, const Volume &volume, std::function<void(QSt
     discover(context, [context, volume, done](Snapshot list, QString error) {
         if (!error.isEmpty() || !list.mountable.contains(volume))
             return done({}, error.isEmpty()
-                                ? "The drive changed or is already mounted. Refresh Drives and try again."
+                                ? "The drive changed or is already mounted. Refresh Devices and try again."
                                 : error);
         auto request = QDBusMessage::createMethodCall(service, volume.object, filesystem, "Mount");
         request.setInteractiveAuthorizationAllowed(true);
