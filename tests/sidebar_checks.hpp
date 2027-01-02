@@ -104,7 +104,64 @@ static void testTrashWindow(Window &w, const QString &base) {
     puts("Trash listing, filtering, restoring, refresh, cancellation and empty state passed");
 }
 
+static void testLocalDrives() {
+    QTemporaryDir labels;
+    expect(labels.isValid() && QFile::link("/dev/null", labels.filePath("My\\x20Disk%201")) &&
+               Devices::localLabels(QDir(labels.path())).labels.value("/dev/null") == "My Disk%201",
+           "Incorrect fallback label without UDisks");
+    // A single Btrfs volume can expose several subvolumes without ever
+    // mounting its top-level tree. The useful one need not be under /mnt.
+    const QByteArray system = "43 1 0:37 /@ / rw - btrfs /dev/nvme1n1p2 rw\n"
+                              "60 43 0:37 /@home /home rw - btrfs /dev/nvme1n1p2 rw\n"
+                              "61 43 259:2 / /boot rw - vfat /dev/nvme1n1p1 rw\n"
+                              "62 43 0:37 / /mnt/src-top rw - btrfs /dev/nvme1n1p2 rw\n";
+    const QByteArray services = "213 43 0:55 /@cache /mnt/cache rw - btrfs /dev/nvme0n1p1 rw\n"
+                                "211 43 0:55 /@docker /mnt/docker rw - btrfs /dev/nvme0n1p1 rw\n"
+                                "74 43 0:55 /@log /mnt/log rw - btrfs /dev/nvme0n1p1 rw\n";
+    const QByteArray scratch = "168 43 0:55 /@scratch /scratch rw - btrfs /dev/nvme0n1p1 rw\n";
+    const QDBusObjectPath drive("/org/freedesktop/UDisks2/drives/kingston");
+    Devices::Objects objects;
+    objects[drive][Devices::service + ".Drive"]["Model"] = "KINGSTON";
+    auto &volume = objects[QDBusObjectPath("/org/freedesktop/UDisks2/block_devices/nvme0n1p1")];
+    volume[Devices::blockDevice] = {{"Device", QByteArray("/dev/nvme0n1p1")},
+                                    {"Drive", QVariant::fromValue(drive)},
+                                    {"IdUsage", "filesystem"},
+                                    {"HintSystem", true}};
+    volume[Devices::filesystem]["MountPoints"] =
+        QVariant::fromValue(QList<QByteArray>{"/mnt/cache", "/mnt/docker", "/mnt/log", "/scratch"});
+    const auto unlabeled = Devices::parse(objects);
+    expect(unlabeled.labels.value("/dev/nvme0n1p1") == "KINGSTON" && unlabeled.mountable.isEmpty(),
+           "Mounted internal disk missing its model fallback or incorrectly offered for mounting");
+    volume[Devices::blockDevice]["IdLabel"] = "AUXSSD";
+    auto info = Devices::parse(objects);
+    for (const auto &layout : {system + services + scratch, system + scratch + services}) {
+        const auto mounts = Window::driveEntries(layout, info);
+        expect(mounts.size() == 2 && mounts[0].folder == "/" && !mounts[0].canUnmount,
+               "System subvolumes appeared as extra disks");
+        const auto &aux = mounts[1];
+        expect(aux.name == "AUXSSD" && aux.folder == "/scratch" && aux.device == "/dev/nvme0n1p1" &&
+                   !aux.canUnmount && !aux.offline,
+               "Secondary disk lost its label, primary mount or unmount protection");
+        auto extra = aux.otherFolders;
+        extra.sort();
+        expect(extra == QStringList{"/mnt/cache", "/mnt/docker", "/mnt/log"},
+               "Grouped drive lost a subvolume or repeated its primary path");
+    }
+    // Identical labels are not identities. This also checks a standalone
+    // filesystem mounted entirely outside the usual removable-drive roots.
+    info.labels.insert("/dev/nvme0n1p2", "AUXSSD");
+    const auto separate = Window::driveEntries(
+        system + scratch + "109 43 259:3 / /media/Archive\\040Files rw - ext4 /dev/nvme0n1p2 rw\n", info);
+    expect(separate.size() == 3 && separate[1].name == "AUXSSD" && separate[2].name == "AUXSSD" &&
+               separate[1].id != separate[2].id,
+           "Distinct volumes with the same label merged or lost their names");
+    for (const auto &item : separate)
+        if (item.folder == "/scratch")
+            expect(!item.canUnmount, "Non-removable system mount can be unmounted");
+}
+
 static void testSidebar(const QString &base) {
+    testLocalDrives();
     QSettings().clear();
     const auto dir = base + "/Folder with spaces & text";
     expect(QDir().mkpath(dir), "Could not create sidebar test folder");
@@ -228,8 +285,9 @@ static void testSidebar(const QString &base) {
                                              "11 1 0:2 / /mnt/root-copy rw - btrfs /dev/system rw\n"
                                              "12 1 0:3 / /media/Music\\040disk rw - vfat /dev/sdb1 rw\n"
                                              "13 1 0:4 / /mnt/Network rw - fuse.rclone remote rw\n");
-    expect(mounts.size() == 4 && !mounts[0].canUnmount && mounts[1].canUnmount && !mounts[2].canUnmount &&
-               mounts[3].canUnmount && mounts[3].folder == "/media/Music disk",
+    expect(mounts.size() == 3 && !mounts[0].canUnmount && mounts[1].canUnmount &&
+               mounts[1].folder == "/mnt/Network" && mounts[2].canUnmount &&
+               mounts[2].folder == "/media/Music disk",
            "Wrong drive capabilities");
     QTimer::singleShot(0, [] {
         auto msg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
@@ -239,6 +297,29 @@ static void testSidebar(const QString &base) {
     });
     w.releaseDrive(mounts[1], false);
     expect(w.path == dir, "Unmount cancellation changed folders");
+    Window::Place grouped("Drives", "AUXSSD", "drive", dir);
+    const auto alternate = dir + "/another volume";
+    expect(QDir().mkpath(alternate), "Cannot create an alternate mount fixture");
+    grouped.otherFolders = {alternate, dir + "/missing"};
+    QTimer::singleShot(0, [&] {
+        auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        expect(menu, "No drive menu");
+        QMenu *points = nullptr;
+        for (auto action : menu->actions()) {
+            if (action->text() == "Mount Points")
+                points = action->menu();
+            if (action->text() == "Unmount")
+                expect(!action->isEnabled(), "Grouped volume offered an unsafe unmount");
+        }
+        expect(points && points->actions().size() == 3 && points->actions()[1]->isEnabled() &&
+                   !points->actions()[2]->isEnabled(),
+               "Missing alternate mounts or unavailable directory was enabled");
+        menu->close();
+        points->actions()[1]->trigger();
+    });
+    w.sidebarMenu(blank->mapToGlobal(blank->rect().center()), grouped);
+    loaded(w);
+    expect(w.path == alternate, "Mount Points opened the wrong directory");
     w.close();
     puts("Sidebar actions, split view, hidden entries, bookmarks and mount checks passed");
 }

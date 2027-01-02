@@ -9,6 +9,7 @@ namespace Sidebar {
 struct Place {
     QString section, name, symbol, folder, id;
     QString mountId, fs, device;
+    QStringList otherFolders;
     std::optional<Devices::Volume> offline;
     bool canUnmount = false;
     Place(QString section = {}, QString name = {}, QString symbol = {}, QString folder = {})
@@ -23,11 +24,34 @@ struct Place {
     bool trash() const { return id == "Places/trash"; }
 };
 
+inline bool removablePath(const QString &folder) {
+    return folder.startsWith("/mnt/") || folder.startsWith("/media/") || folder.startsWith("/run/media/");
+}
+
+// Data disks may be mounted directly at /data, /scratch, etc. Exclude OS
+// trees and the usual service mounts rather than requiring a desktop prefix.
+inline bool dataPath(const QString &folder) {
+    if (removablePath(folder))
+        return true;
+    static const QSet<QString> system{"boot", "efi", "etc", "dev",  "proc", "sys",   "run",  "tmp",  "usr",
+                                      "var",  "opt", "bin", "sbin", "lib",  "lib64", "root", "snap", "nix"};
+    return folder.startsWith('/') && !folder.startsWith("/.") && folder != "/home" && folder != "/srv" &&
+           !system.contains(folder.section('/', 1, 1));
+}
+
 // Read the kernel snapshot without probing free space on remote filesystems.
-template <class Label> inline QList<Place> driveEntries(const QByteArray &snapshot, Label labelOf) {
-    QList<Place> local, remote;
+template <class Label>
+inline QList<Place> driveEntries(const QByteArray &snapshot, Label labelOf,
+                                 const Devices::Snapshot &info = {}) {
+    QList<Place> result;
     Place root("Drives", "File System", "drive", "/");
     QHash<QString, int> users;
+    struct Mount {
+        Place place;
+        bool topLevel;
+    };
+    QList<QList<Mount>> local;
+    QHash<QString, int> group;
     for (auto line : snapshot.split('\n')) {
         auto fields = line.split(' ');
         int sep = fields.indexOf("-");
@@ -40,9 +64,9 @@ template <class Label> inline QList<Place> driveEntries(const QByteArray &snapsh
             ++users[device];
         bool net = Mounts::network(fs);
         auto folder = Mounts::decode(fields[4]);
-        bool volume = block && (folder.startsWith("/mnt/") || folder.startsWith("/media/") ||
-                                folder.startsWith("/run/media/"));
-        if (folder != "/" && !volume && !net)
+        const bool topLevel = fields[3] == "/";
+        if (folder != "/" && !net &&
+            (!block || info.ignored.contains(device) || !dataPath(folder) || (!topLevel && fs != "btrfs")))
             continue;
         Place item("Drives", labelOf(folder), net ? "cloud" : "drive", folder);
         item.mountId = QString::fromLatin1(fields[0]);
@@ -53,14 +77,34 @@ template <class Label> inline QList<Place> driveEntries(const QByteArray &snapsh
             root.mountId = item.mountId;
         } else if (net) {
             item.canUnmount = true;
-            remote << item;
+            result << std::move(item);
         } else {
-            local << item;
+            if (!group.contains(device)) {
+                group.insert(device, local.size());
+                local.append(QList<Mount>{});
+            }
+            local[group.value(device)].append({std::move(item), topLevel});
         }
     }
-    for (auto &item : local)
-        item.canUnmount = users.value(item.device) == 1 && item.device != root.device;
-    remote.prepend(root);
-    return remote + local;
+    result.prepend(root);
+    for (auto &mounts : local) {
+        if (mounts.first().place.device == root.device)
+            continue;
+        // Prefer the whole filesystem, then the shallowest mount point.
+        // Btrfs may expose only subvolumes, in arbitrary mount order.
+        std::sort(mounts.begin(), mounts.end(), [](const Mount &a, const Mount &b) {
+            if (a.topLevel != b.topLevel)
+                return a.topLevel;
+            const auto x = a.place.folder.count('/'), y = b.place.folder.count('/');
+            return x == y ? a.place.folder < b.place.folder : x < y;
+        });
+        auto &item = mounts.first().place;
+        item.name = info.labels.value(item.device, item.name);
+        item.canUnmount = removablePath(item.folder) && users.value(item.device) == 1;
+        for (int i = 1; i < mounts.size(); ++i)
+            item.otherFolders << mounts.at(i).place.folder;
+        result << std::move(item);
+    }
+    return result;
 }
 } // namespace Sidebar

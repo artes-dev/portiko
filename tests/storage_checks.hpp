@@ -20,6 +20,7 @@ struct StorageService : QDBusVirtualObject {
     QList<RunnerMatch> matches;
     QVariantMap windowInfo;
     QString root, uuid = "test-uuid", lastUrl, chooserFile;
+    QString diskLabel = "Test disk";
     int mounts = 0;
     bool inserted = false;
     const QString block = Devices::objectRoot + "/block_devices/pk_test";
@@ -71,8 +72,9 @@ struct StorageService : QDBusVirtualObject {
         if (m.member() == "GetManagedObjects") {
             Devices::Objects objects;
             if (inserted) {
-                QVariantMap info{{"Device", QByteArray("/dev/pk_test")},
-                                 {"IdLabel", "Test disk"},
+                QVariantMap info{{"Device", QByteArray("/dev/pk_test").append('\0')},
+                                 {"IdLabel", diskLabel},
+                                 {"HintSystem", true},
                                  {"IdUUID", uuid},
                                  {"IdType", "ext4"},
                                  {"IdUsage", "filesystem"}};
@@ -80,10 +82,11 @@ struct StorageService : QDBusVirtualObject {
                 if (mounts)
                     points.append(root.toUtf8());
                 auto &interfaces = objects[QDBusObjectPath(block)];
-                interfaces[Devices::service + ".Block"] = info;
+                interfaces[Devices::blockDevice] = info;
                 interfaces[Devices::filesystem] = {{"MountPoints", QVariant::fromValue(points)}};
                 auto ignored = interfaces;
-                ignored[Devices::service + ".Block"]["HintIgnore"] = true;
+                ignored[Devices::blockDevice]["Device"] = QByteArray("/dev/pk_test2");
+                ignored[Devices::blockDevice]["HintIgnore"] = true;
                 objects[QDBusObjectPath(block + "2")] = ignored;
             }
             return bus.send(m.createReply(QVariant::fromValue(objects)));
@@ -355,8 +358,9 @@ static void testStorage(const QString &base) {
     auto signal = QDBusMessage::createSignal(Devices::objectRoot, Devices::manager, "InterfacesAdded");
     signal << QDBusObjectPath(service.block) << QVariant::fromValue(Devices::Interfaces{});
     bus.send(signal);
-    expect(QTest::qWaitFor([&] { return w.mountable.size() == 1; }, 3000), "Drive hotplug failed");
-    auto volume = w.mountable.first();
+    expect(QTest::qWaitFor([&] { return w.detection.mountable.size() == 1; }, 3000),
+           "Drive hotplug failed");
+    auto volume = w.detection.mountable.first();
     service.uuid = "replacement";
     bool rejected = false;
     Devices::mount(&w, volume,
@@ -371,10 +375,30 @@ static void testStorage(const QString &base) {
     }
     expect(drive, "Unmounted drive missing from sidebar");
     drive->click();
-    expect(QTest::qWaitFor([&] { return w.path == base && !w.mutation && w.mountable.isEmpty(); }, 3000) &&
+    expect(QTest::qWaitFor([&] { return w.path == base && !w.mutation && w.detection.mountable.isEmpty(); },
+                           3000) &&
                service.mounts == 1,
            "Mount did not open the selected device or refresh the sidebar");
     ready();
+    expect(w.detection.labels.value("/dev/pk_test") == service.diskLabel &&
+               w.detection.ignored.contains("/dev/pk_test2"),
+           "UDisks dropped the label of a mounted system disk or an ignored device");
+    // A filesystem rename can update only Block.IdLabel, without changing the mount table.
+    service.diskLabel = "Local projects";
+    auto change =
+        QDBusMessage::createSignal(service.block, "org.freedesktop.DBus.Properties", "PropertiesChanged");
+    change << Devices::blockDevice << QVariantMap{{"IdLabel", service.diskLabel}} << QStringList{};
+    expect(bus.send(change) &&
+               QTest::qWaitFor(
+                   [&] { return w.detection.labels.value("/dev/pk_test") == service.diskLabel; }, 3000),
+           "Mounted disk name did not update on a UDisks label change");
+    const auto disks = Window::driveEntries("1 1 0:1 / / rw - ext4 /dev/system rw\n"
+                                            "2 1 8:1 / /data rw - ext4 /dev/pk_test rw\n"
+                                            "3 1 8:2 / /media/hidden rw - ext4 /dev/pk_test2 rw\n",
+                                            w.detection);
+    expect(disks.size() == 2 && disks[1].name == service.diskLabel && disks[1].folder == "/data" &&
+               !disks[1].offline && service.mounts == 1,
+           "Mounted label lost, ignored device exposed or mounted drive offered for mounting again");
     const QString name = "open #1%.txt";
     QFile file(QDir(base).filePath(name));
     expect(file.open(QIODevice::WriteOnly), "Cannot create application chooser fixture");

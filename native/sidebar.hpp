@@ -23,15 +23,16 @@ void favorite(QString folder = {}) {
     sidebar();
 }
 
-static QList<Place> driveEntries(const QByteArray &snapshot) {
-    return Sidebar::driveEntries(snapshot, labelOf);
+static QList<Place> driveEntries(const QByteArray &snapshot, const Devices::Snapshot &info = {}) {
+    return Sidebar::driveEntries(snapshot, labelOf, info);
 }
-static QList<Place> drives() {
+QList<Place> drives() const {
     QFile file("/proc/self/mountinfo");
-    return driveEntries(file.open(QFile::ReadOnly) ? file.readAll() : QByteArray{});
+    return driveEntries(file.open(QFile::ReadOnly) ? file.readAll() : QByteArray{}, detection);
 }
 
-Devices::Volumes mountable;
+Devices::Snapshot detection = owner ? Devices::Snapshot{} : Devices::localLabels();
+QFileSystemWatcher *labelWatcher = nullptr;
 KdePlaces::Shares networkPlaces;
 KdePlaces::Watcher *placesWatcher = nullptr;
 QTimer driveRefresh;
@@ -41,16 +42,31 @@ void refreshDrives(bool explicitRequest = false) {
     if (explicitRequest && placesWatcher)
         placesWatcher->refresh(networkPlaces);
     Devices::discover(
-        this, [this, request = ++driveRequest, explicitRequest](Devices::Volumes next, QString error) {
+        this, [this, request = ++driveRequest, explicitRequest](Devices::Snapshot next, QString error) {
             if (request != driveRequest)
                 return;
-            if (explicitRequest && !error.isEmpty())
-                say("UDisks2 is unavailable. " + error);
+            if (!error.isEmpty()) {
+                if (explicitRequest)
+                    say("UDisks2 is unavailable. " + error);
+                if (!labelWatcher) {
+                    labelWatcher = new QFileSystemWatcher(this);
+                    connect(labelWatcher, &QFileSystemWatcher::directoryChanged, this,
+                            [this] { driveRefresh.start(); });
+                }
+                // The by-label directory disappears when the last label is removed.
+                for (const auto &dir : {QString("/dev/disk"), Devices::labelDirectory})
+                    if (!labelWatcher->directories().contains(dir))
+                        labelWatcher->addPath(dir);
+                next = Devices::localLabels();
+            } else if (labelWatcher) {
+                labelWatcher->deleteLater();
+                labelWatcher = nullptr;
+            }
             QStringList ids;
             for (const auto &drive : drives())
-                ids << drive.mountId;
-            if (explicitRequest || knownMounts != ids || next != mountable) {
-                mountable = std::move(next);
+                ids << drive.mountId << drive.otherFolders;
+            if (explicitRequest || knownMounts != ids || next != detection) {
+                detection = std::move(next);
                 sidebar();
             }
         });
@@ -76,8 +92,9 @@ void watchDrives() {
     for (auto signal : {"InterfacesAdded", "InterfacesRemoved"})
         bus.connect(Devices::service, Devices::objectRoot, Devices::manager, signal, &driveRefresh,
                     SLOT(start()));
-    bus.connect(Devices::service, {}, "org.freedesktop.DBus.Properties", "PropertiesChanged",
-                QStringList{Devices::filesystem}, {}, &driveRefresh, SLOT(start()));
+    for (const auto &interface : {Devices::filesystem, Devices::blockDevice})
+        bus.connect(Devices::service, {}, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                    QStringList{interface}, {}, &driveRefresh, SLOT(start()));
     refreshDrives();
 }
 enum class MountAction { Only, Open, Tab, Split };
@@ -112,9 +129,9 @@ void openTrash(bool empty = false, QString initial = {}) {
     host->highlight("trash:/");
     QStringList volumes;
     TrashDialog::Sources shares;
-    for (const auto &drive : drives()) {
+    for (const auto &drive : host->drives()) {
         if (drive.symbol == "drive" && drive.device.startsWith("/dev/"))
-            volumes << drive.folder;
+            volumes << drive.folder << drive.otherFolders;
         else if (drive.symbol == "cloud")
             shares.append({drive.folder, drive.folder});
     }
@@ -304,6 +321,16 @@ void sidebarMenu(QPoint global, Place item) {
         menu.addSeparator();
     } else if (!folder.isEmpty()) {
         if (item.drive() && !Locations::isUrl(folder)) {
+            if (!item.otherFolders.isEmpty()) {
+                auto points = menu.addMenu(icon("drive"), "Mount Points");
+                auto paths = item.otherFolders;
+                paths.prepend(folder);
+                for (const auto &path : std::as_const(paths)) {
+                    auto action = points->addAction(QString(path).replace("&", "&&"), target,
+                                                    [target, path] { target->navigate(path); });
+                    action->setEnabled(::access(QFile::encodeName(path).constData(), R_OK | X_OK) == 0);
+                }
+            }
             if (item.symbol == "cloud")
                 menu.addAction(icon("trash"), "Browse Remote Trash…", this,
                                [this, folder] { openTrash(false, folder); });
@@ -474,6 +501,8 @@ void sidebar() {
             b->setAccessibleDescription(b->accessibleName());
             b->setAccessibleName(item.name);
             b->setProperty("folder", item.folder);
+            if (!item.otherFolders.isEmpty())
+                b->setProperty("otherFolders", item.otherFolders);
             b->setProperty("placeName", item.name);
             b->setProperty("placeId", item.id);
             b->setCheckable(true);
@@ -528,13 +557,13 @@ void sidebar() {
     auto devices = drives();
     knownMounts.clear();
     for (const auto &drive : std::as_const(devices))
-        knownMounts << drive.mountId;
+        knownMounts << drive.mountId << drive.otherFolders;
     int afterNetwork = 1; // File System, mounted shares, KDE shares, then local volumes.
     while (afterNetwork < devices.size() && devices.at(afterNetwork).symbol == "cloud")
         ++afterNetwork;
     for (const auto &share : std::as_const(shares))
         devices.insert(afterNetwork++, Place("Drives", share.name, "cloud", share.url));
-    for (const auto &volume : mountable) {
+    for (const auto &volume : detection.mountable) {
         if (std::any_of(devices.cbegin(), devices.cend(),
                         [&](const Place &p) { return p.device == volume.device; }))
             continue;
@@ -570,6 +599,7 @@ void highlight(QString selected = {}) {
         selected = sidebarTarget()->currentFolder();
     for (int i = 0; i < places->count(); i++) {
         if (auto b = qobject_cast<QPushButton *>(places->itemAt(i)->widget()))
-            b->setChecked(b->property("folder").toString() == selected);
+            b->setChecked(b->property("folder").toString() == selected ||
+                          b->property("otherFolders").toStringList().contains(selected));
     }
 }

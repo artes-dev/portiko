@@ -8,6 +8,7 @@ inline const QString service = "org.freedesktop.UDisks2";
 inline const QString objectRoot = "/org/freedesktop/UDisks2";
 inline const QString manager = "org.freedesktop.DBus.ObjectManager";
 inline const QString filesystem = service + ".Filesystem";
+inline const QString blockDevice = service + ".Block";
 using Interfaces = QMap<QString, QVariantMap>;
 using Objects = QMap<QDBusObjectPath, Interfaces>;
 struct Volume {
@@ -16,14 +17,70 @@ struct Volume {
     bool operator==(const Volume &) const = default;
 };
 using Volumes = QList<Volume>;
-inline Volumes unmounted(const Objects &objects) {
-    Volumes result;
+struct Snapshot {
+    Volumes mountable;
+    QHash<QString, QString> labels;
+    QSet<QString> ignored;
+    bool operator==(const Snapshot &) const = default;
+};
+
+// udev maintains these links on tmpfs. They give us labels on first paint
+// and when UDisks is unavailable, without opening any block devices.
+inline const QString labelDirectory = "/dev/disk/by-label";
+inline Snapshot localLabels(const QDir &dir = QDir(labelDirectory)) {
+    Snapshot result;
+    const auto entries = dir.entryInfoList(QDir::System | QDir::Files | QDir::Hidden, QDir::Unsorted);
+    for (const auto &link : entries) {
+        const auto device = link.symLinkTarget();
+        if (!device.startsWith("/dev/"))
+            continue;
+        // udev encodes spaces and unsafe bytes as \xNN. Literal '%' is data.
+        auto encoded = link.fileName().toUtf8().replace("%", "%25").replace("\\x", "%");
+        result.labels.insert(device, QUrl::fromPercentEncoding(encoded));
+    }
+    return result;
+}
+
+inline QString deviceName(QByteArray bytes) {
+    if (bytes.endsWith('\0'))
+        bytes.chop(1);
+    if (!bytes.startsWith("/dev/") || bytes.contains('\0'))
+        return {};
+    return QFile::decodeName(bytes);
+}
+inline Snapshot parse(const Objects &objects) {
+    Snapshot result;
     for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
         const auto &interfaces = it.value();
-        auto block = interfaces.value(service + ".Block");
-        if (!interfaces.contains(filesystem) || block.value("HintIgnore").toBool() ||
-            block.value("IdUsage") != "filesystem")
+        const auto block = interfaces.value(blockDevice);
+        const auto device = deviceName(block.value("Device").toByteArray());
+        if (device.isEmpty())
             continue;
+        const auto preferred = deviceName(block.value("PreferredDevice").toByteArray());
+        if (block.value("HintIgnore").toBool()) {
+            result.ignored.insert(device);
+            if (!preferred.isEmpty())
+                result.ignored.insert(preferred);
+            continue;
+        }
+        if (!interfaces.contains(filesystem) || block.value("IdUsage") != "filesystem")
+            continue;
+        // The kernel tells us which paths are mounted in our namespace.
+        // UDisks supplies display names for both mounted and offline disks.
+        auto label = block.value("IdLabel").toString().trimmed();
+        if (label.isEmpty())
+            label = block.value("HintName").toString().trimmed();
+        if (label.isEmpty())
+            label = interfaces.value(service + ".Partition").value("Name").toString().trimmed();
+        if (label.isEmpty()) {
+            auto drive = block.value("Drive").value<QDBusObjectPath>();
+            label = objects.value(drive).value(service + ".Drive").value("Model").toString().trimmed();
+        }
+        if (!label.isEmpty()) {
+            result.labels.insert(device, label);
+            if (!preferred.isEmpty())
+                result.labels.insert(preferred, label);
+        }
         const auto paths = interfaces.value(filesystem).value("MountPoints");
         // A missing or malformed property is not evidence that the device is free.
         if (paths.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -34,24 +91,19 @@ inline Volumes unmounted(const Objects &objects) {
                    !paths.value<QList<QByteArray>>().isEmpty()) {
             continue;
         }
-        auto bytes = block.value("Device").toByteArray();
-        if (bytes.endsWith('\0'))
-            bytes.chop(1);
-        if (!bytes.startsWith("/dev/") || bytes.contains('\0'))
-            continue;
         Volume v{it.key().path(),
-                 QFile::decodeName(bytes),
+                 device,
                  block.value("IdUUID").toString(),
-                 block.value("IdLabel").toString(),
+                 label,
                  block.value("IdType").toString(),
                  block.value("Size").toULongLong()};
         if (v.label.isEmpty())
             v.label = QLocale().formattedDataSize(v.size) + " · " + QFileInfo(v.device).fileName();
-        result.append(v);
+        result.mountable.append(v);
     }
     return result;
 }
-inline void discover(QObject *context, std::function<void(Volumes, QString)> done) {
+inline void discover(QObject *context, std::function<void(Snapshot, QString)> done) {
     auto request = QDBusMessage::createMethodCall(service, objectRoot, manager, "GetManagedObjects");
     auto call = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(request, 5000), context);
     QObject::connect(call, &QDBusPendingCallWatcher::finished, context, [call, done] {
@@ -61,13 +113,13 @@ inline void discover(QObject *context, std::function<void(Volumes, QString)> don
             return done({}, reply.errorMessage());
         if (reply.signature() != "a{oa{sa{sv}}}")
             return done({}, "Invalid UDisks2 device list.");
-        done(unmounted(qdbus_cast<Objects>(reply.arguments().first())), {});
+        done(parse(qdbus_cast<Objects>(reply.arguments().first())), {});
     });
 }
 inline void mount(QObject *context, const Volume &volume, std::function<void(QString, QString)> done) {
     // A block object path can be reused after unplugging a drive.
-    discover(context, [context, volume, done](Volumes list, QString error) {
-        if (!error.isEmpty() || !list.contains(volume))
+    discover(context, [context, volume, done](Snapshot list, QString error) {
+        if (!error.isEmpty() || !list.mountable.contains(volume))
             return done({}, error.isEmpty()
                                 ? "The drive changed or is already mounted. Refresh Drives and try again."
                                 : error);

@@ -120,6 +120,8 @@ See the [rendering measurements and reproduction steps](benchmarks/rendering.md)
 
 ## Places and drives
 
+**Drives** lists mounted data volumes by filesystem label, including internal disks mounted at custom paths such as `/data`. For an unlabeled volume, Portiko uses the desktop’s suggested name, partition name, disk model or mount folder. If a volume has several mount points, click its name to open the main one or right-click it and choose **Mount Points** to pick another. Portiko prefers the filesystem root, then the shortest path by directory depth.
+
 Click **Trash** in Places or choose **Go → Trash** to review deleted items. Filter by name or original location, sort by deletion date or size, and press **F5** to refresh. **Restore** returns selected items to their original folders if those folders exist and the names are available.
 
 Use **Empty Trash…** in the window or right-click the sidebar icon. The confirmation covers the entire listing, including items hidden by the filter. Emptying permanently deletes those items and their folder contents. Portiko reads the freedesktop Trash in your home data directory and on local block devices shown under Drives.
